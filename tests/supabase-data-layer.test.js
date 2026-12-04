@@ -10,7 +10,7 @@ vm.runInNewContext(source, context, { filename: "supabase-data-layer.js" });
 function fakeClient(options = {}) {
   const calls = [];
   const rows = {
-    organization_members: [options.membership || {
+    organization_members: [Object.prototype.hasOwnProperty.call(options, 'membership') ? options.membership : {
       id: "membership-1", organization_id: "org-1", user_id: "user-1",
       display_name: "Owner", role: "owner", is_active: true
     }],
