@@ -1242,25 +1242,22 @@ html[lang="ar"] .sidebar, html[lang="ar"] .bottom-nav { direction:rtl; }
       <div><span class="login-badge">V7.1 • FARM OPERATIONS INTELLIGENCE</span></div>
     </div>
     <div id="login-error" class="alert alert-danger" style="display:none"></div>
-    <form id="login-form" autocomplete="off">
+    <form id="login-form" autocomplete="on">
       <div class="form-group">
-        <label class="form-label" for="login-user">اسم المستخدم</label>
-        <input id="login-user" class="form-control" type="text" placeholder="admin" value="admin" required autocomplete="username" />
+        <label class="form-label" for="login-user">البريد الإلكتروني</label>
+        <input id="login-user" class="form-control" type="email" placeholder="name@example.com" required autocomplete="username" inputmode="email" dir="ltr" />
       </div>
       <div class="form-group">
         <label class="form-label" for="login-pass">كلمة المرور</label>
-        <input id="login-pass" class="form-control" type="password" placeholder="••••" required autocomplete="current-password" />
+        <input id="login-pass" class="form-control" type="password" placeholder="••••••••" required autocomplete="current-password" />
       </div>
-      <div class="form-group" style="display:flex;align-items:center;justify-content:space-between">
-        <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;cursor:pointer">
-          <input type="checkbox" id="login-remember" checked /> تذكر الجلسة على هذا الجهاز
-        </label>
-        <button type="button" class="btn btn-ghost btn-xs" id="btn-emergency-reset">استعادة دخول المدير؟</button>
+      <div class="form-group" style="display:flex;justify-content:flex-end">
+        <button type="button" class="btn btn-ghost btn-xs" id="btn-forgot-password">نسيت كلمة المرور؟</button>
       </div>
       <button type="submit" class="btn btn-primary" style="width:100%;padding:11px" id="btn-login-submit">تسجيل الدخول</button>
     </form>
     <div style="margin-top:16px;padding-top:13px;border-top:1px solid var(--border);font-size:11px;color:var(--text-muted);text-align:center;line-height:1.8">
-      مساحة عمل محلية للمزرعة • تأكد من استخدام جهاز موثوق والاحتفاظ بنسخة احتياطية دورية.
+      تسجيل دخول آمن • تتم إدارة الحسابات والصلاحيات من خلال قاعدة البيانات المركزية.
     </div>
   </div>
 </div>
@@ -1329,8 +1326,20 @@ html[lang="ar"] .sidebar, html[lang="ar"] .bottom-nav { direction:rtl; }
 <!-- TOASTS -->
 <div id="toast-wrap"></div>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 "use strict";
+
+const SUPABASE_URL = "https://blhdqgzewggpubfxycwj.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_GrWD9OjPK9ypLZfFSX96Bg_7Rn8JU4Q";
+if (!window.supabase || !window.supabase.createClient) {
+  console.error("Supabase JavaScript SDK failed to load.");
+}
+const supabaseClient = window.supabase?.createClient
+  ? window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+      auth: { autoRefreshToken: true, persistSession: true, detectSessionInUrl: true }
+    })
+  : null;
 
 
 /* ============================================================================
@@ -1969,74 +1978,103 @@ const CloudSync = {
 /* --- 5. AUTH SERVICE --- */
 const AuthService = {
   currentUser: null,
-  getSession() {
+  _userFromMembership(authUser, member) {
+    const role = String(member.role || "viewer").toLowerCase();
+    const allSections = [...ALL_SECTIONS];
+    const sectionSets = {
+      owner: allSections,
+      admin: allSections,
+      accountant: ["dashboard","cycles","benchmark","warehouses","purchases","sales","suppliers","customers","partners","expenses","revenues","treasury","banks","cheques","hr","accounts","reports"],
+      supervisor: ["dashboard","cycles","benchmark","warehouses","reports"],
+      partner: ["dashboard","cycles","benchmark","warehouses","sales","purchases","partners","accounts","reports"],
+      viewer: ["dashboard","cycles","benchmark","reports"]
+    };
+    const sections = sectionSets[role] || sectionSets.viewer;
+    const canManage = role === "owner" || role === "admin";
+    const canOperate = canManage || role === "accountant" || role === "supervisor";
+    return {
+      id: authUser.id,
+      authUserId: authUser.id,
+      email: authUser.email,
+      name: member.display_name || authUser.email,
+      username: authUser.email,
+      role: ({owner:"مالك الشركة",admin:"مدير",accountant:"محاسب",supervisor:"مشرف العنبر",partner:"شريك",viewer:"مشاهدة فقط"})[role] || role,
+      roleKey: role,
+      active: member.is_active !== false,
+      organizationId: member.organization_id,
+      membershipId: member.id,
+      permissions: {
+        view: true,
+        add: canOperate,
+        edit: canOperate,
+        delete: canManage,
+        sections
+      }
+    };
+  },
+  async _loadCurrentUser(authUser) {
+    if (!supabaseClient || !authUser) return null;
+    const { data: member, error } = await supabaseClient
+      .from("organization_members")
+      .select("id, organization_id, user_id, display_name, role, is_active")
+      .eq("user_id", authUser.id)
+      .eq("is_active", true)
+      .maybeSingle();
+    if (error) throw error;
+    if (!member) throw new Error("حسابك موثّق، لكن لا توجد له عضوية نشطة في الشركة. تواصل مع مالك النظام.");
+    const user = this._userFromMembership(authUser, member);
+    if (!user.active) throw new Error("هذا الحساب موقوف. تواصل مع مدير الشركة.");
+    return user;
+  },
+  async getSession() {
+    if (!supabaseClient) return null;
+    const { data, error } = await supabaseClient.auth.getSession();
+    if (error) throw error;
+    if (!data.session) return null;
+    const { data: verified, error: verifyError } = await supabaseClient.auth.getUser();
+    if (verifyError || !verified.user) {
+      await supabaseClient.auth.signOut();
+      return null;
+    }
+    this.currentUser = await this._loadCurrentUser(verified.user);
+    return this.currentUser;
+  },
+  async login(email, password) {
+    if (!supabaseClient) return { ok:false, error:"تعذر تحميل خدمة تسجيل الدخول. تحقق من اتصال الإنترنت ثم أعد المحاولة." };
+    const normalizedEmail = String(email || "").trim().toLowerCase();
+    const { data, error } = await supabaseClient.auth.signInWithPassword({
+      email: normalizedEmail,
+      password: String(password || "")
+    });
+    if (error) return { ok:false, error:"تعذر تسجيل الدخول. تأكد من البريد الإلكتروني وكلمة المرور." };
     try {
-      const raw = sessionStorage.getItem(SESSION_KEY) || localStorage.getItem(SESSION_KEY);
-      if (!raw) return null;
-      const parsed = JSON.parse(raw);
-      const age = Date.now() - Number(parsed.ts || 0);
-      if (!parsed.ts || age > 7 * 24 * 60 * 60 * 1000) { this.clearSession(); return null; }
-      const u = DB.users.find(x => x.id === parsed.userId && x.active !== false);
-      return u || null;
-    } catch (e) { return null; }
+      this.currentUser = await this._loadCurrentUser(data.user);
+      return { ok:true, user:this.currentUser };
+    } catch (membershipError) {
+      await supabaseClient.auth.signOut();
+      this.currentUser = null;
+      return { ok:false, error:membershipError.message || "لا توجد عضوية نشطة لهذا الحساب." };
+    }
   },
-  saveSession(user, remember) {
-    const payload = JSON.stringify({ userId: user.id, ts: Date.now() });
-    sessionStorage.setItem(SESSION_KEY, payload);
-    if (remember) localStorage.setItem(SESSION_KEY, payload);
-    else localStorage.removeItem(SESSION_KEY);
+  async resetPassword(email) {
+    if (!supabaseClient) throw new Error("خدمة تسجيل الدخول غير متاحة حالياً.");
+    const redirectTo = window.location.origin + window.location.pathname;
+    const { error } = await supabaseClient.auth.resetPasswordForEmail(String(email || "").trim().toLowerCase(), { redirectTo });
+    if (error) throw error;
+    return true;
   },
-  clearSession() {
+  async updatePassword(password) {
+    if (!supabaseClient) throw new Error("خدمة تسجيل الدخول غير متاحة حالياً.");
+    const { error } = await supabaseClient.auth.updateUser({ password });
+    if (error) throw error;
+    return true;
+  },
+  async clearSession() {
     this.currentUser = null;
-    sessionStorage.removeItem(SESSION_KEY);
-    localStorage.removeItem(SESSION_KEY);
-  },
-  async login(username, password, remember = true) {
-    const uName = Utils.toEnDigits(String(username || "").trim()).toLowerCase();
-    const user = DB.users.find(u => String(u.username || "").trim().toLowerCase() === uName);
-    if (!user) return { ok: false, error: "اسم المستخدم غير موجود" };
-    if (user.active === false) return { ok: false, error: "هذا الحساب موقوف — تواصل مع المدير أو استخدم استعادة دخول المدير" };
-    const valid = await CryptoHelper.verifyPassword(password, user);
-    if (!valid) return { ok: false, error: "كلمة المرور غير صحيحة" };
-
-    // Transparently upgrade plaintext password to PBKDF2/SHA-256 hash
-    if (!user.passwordHash) {
-      const hashed = await CryptoHelper.hashPassword(password);
-      user.passwordHash = hashed.hash;
-      user.passwordSalt = hashed.salt;
-      user.passwordAlgo = hashed.algo;
-      // Keep compatibility marker cleared only if hash verified
-      user.password = "";
+    if (supabaseClient) {
+      const { error } = await supabaseClient.auth.signOut();
+      if (error) console.warn("Supabase sign-out:", error.message);
     }
-    this.currentUser = user;
-    this.saveSession(user, remember);
-    TxService.logAudit("تسجيل دخول", user.name);
-    StorageEngine.save(DB);
-    return { ok: true, user };
-  },
-  async emergencyResetAdmin(pinInput) {
-    if (StorageEngine.loadError) return { ok: false, error: "قاعدة البيانات في وضع الاستعادة. استورد نسخة احتياطية سليمة أولاً." };
-    const pin = Utils.toEnDigits(String(pinInput || "").trim());
-    const expected = Utils.toEnDigits(String(DB.settings.managerPin || "1234").trim());
-    if (!expected || pin !== expected) {
-      return { ok: false, error: "رمز PIN غير صحيح. لا يوجد رمز تجاوز عام." };
-    }
-    let admin = DB.users.find(u => String(u.username).toLowerCase() === "admin" || u.id === "USR-1");
-    if (!admin) {
-      admin = createDefaultDB().users[0];
-      DB.users.unshift(admin);
-    }
-    admin.username = "admin";
-    admin.active = true;
-    admin.password = "1234";
-    admin.mustChangePassword = true;
-    delete admin.passwordHash;
-    delete admin.passwordSalt;
-    delete admin.passwordAlgo;
-    admin.permissions = { view: true, add: true, edit: true, delete: true, sections: [...ALL_SECTIONS] };
-    TxService.logAudit("استعادة طوارئ للمدير", "إعادة ضبط كلمة مرور admin إلى 1234 دون مسح البيانات");
-    StorageEngine.save(DB, { skipCloud: true });
-    return { ok: true };
   },
   can(action, section) {
     const u = this.currentUser;
@@ -2044,16 +2082,13 @@ const AuthService = {
     const p = u.permissions || {};
     if (section && Array.isArray(p.sections) && !p.sections.includes(section)) return false;
     if (action === "view") return p.view !== false;
-    if (StorageEngine.loadError && action !== "view") return false;
     if (action === "add") return Boolean(p.add);
     if (action === "edit") return Boolean(p.edit);
     if (action === "delete") return Boolean(p.delete);
-    return true;
+    return false;
   },
   assert(action, section) {
-    if (!this.can(action, section)) {
-      throw new Error("ليس لديك صلاحية لتنفيذ هذا الإجراء");
-    }
+    if (!this.can(action, section)) throw new Error("ليس لديك صلاحية لتنفيذ هذا الإجراء");
   }
 };
 
@@ -5983,15 +6018,21 @@ window.DB = null;
 const App = {
   currentView: "dashboard",
   navCollapsed: (() => { try { return JSON.parse(localStorage.getItem("mar3y_erp_v7_nav_collapsed") || localStorage.getItem("mar3y_erp_v5_nav_collapsed") || "{}"); } catch (_) { return {}; } })(),
-  init() {
+  async init() {
     this.injectPWAManifest();
     window.DB = StorageEngine.load();
     this.applyTheme(Boolean(DB.settings.darkMode));
     this.bindGlobalEvents();
 
-    const existing = AuthService.getSession();
+    let existing = null;
+    try { existing = await AuthService.getSession(); }
+    catch (e) {
+      console.error("Session initialization failed:", e);
+      const errBox = document.getElementById("login-error");
+      errBox.textContent = e.message || "تعذر التحقق من جلسة الدخول.";
+      errBox.style.display = "flex";
+    }
     if (existing) {
-      AuthService.currentUser = existing;
       this.enterApp();
     } else {
       document.getElementById("login-farm-name").textContent = DB.settings.farmName || "Mar3y Poultry Farm";
@@ -6022,8 +6063,7 @@ const App = {
       try {
         const u = document.getElementById("login-user").value;
         const p = document.getElementById("login-pass").value;
-        const rem = document.getElementById("login-remember").checked;
-        const res = await AuthService.login(u, p, rem);
+        const res = await AuthService.login(u, p);
         if (!res.ok) {
           errBox.textContent = res.error;
           errBox.style.display = "flex";
@@ -6040,26 +6080,22 @@ const App = {
       }
     });
 
-    // Emergency Admin Reset (Non-Destructive)
-    document.getElementById("btn-emergency-reset").addEventListener("click", () => {
-      UI.openModal("استعادة دخول المدير (بدون مسح أي بيانات)", `
-        <div class="alert alert-info">تُعيد هذه الأداة تعيين كلمة مرور المدير إلى كلمة مؤقتة، ثم يُطلب تغييرها فور تسجيل الدخول. يلزم إدخال رمز PIN الذي ضبطه المدير من الإعدادات.</div>
-        <div class="form-group">
-          <label class="form-label">أدخل رمز PIN لاستعادة المدير</label>
-          <input id="f-reset-pin" class="form-control" placeholder="1234" />
-        </div>
-      `, `<button class="btn btn-secondary" onclick="UI.closeModal()">إلغاء</button>
-          <button class="btn btn-warning" id="btn-do-reset">استعادة دخول المدير</button>`);
-      document.getElementById("btn-do-reset").onclick = async () => {
-        const pin = document.getElementById("f-reset-pin").value;
-        const r = await AuthService.emergencyResetAdmin(pin);
-        if (!r.ok) return UI.toast(r.error, "danger");
-        UI.closeModal();
-        document.getElementById("login-user").value = "admin";
-        document.getElementById("login-pass").value = "1234";
-        UI.toast("تمت استعادة الحساب. استخدم كلمة المرور المؤقتة 1234 ثم عيّن كلمة جديدة فوراً.", "success");
-      };
+    // Password recovery is handled by Supabase Auth; no local PIN bypass exists.
+    document.getElementById("btn-forgot-password").addEventListener("click", async () => {
+      const email = document.getElementById("login-user").value.trim();
+      if (!email) {
+        UI.toast("اكتب بريدك الإلكتروني أولاً ثم اضغط نسيت كلمة المرور.", "warning");
+        document.getElementById("login-user").focus();
+        return;
+      }
+      try {
+        await AuthService.resetPassword(email);
+        UI.toast("لو البريد مسجل، هيوصلك رابط آمن لإعادة تعيين كلمة المرور.", "success");
+      } catch (e) {
+        UI.toast(e.message || "تعذر إرسال رابط الاستعادة.", "danger");
+      }
     });
+
 
     // Sidebar / Mobile Drawer
     const toggleDrawer = open => {
@@ -6088,10 +6124,11 @@ const App = {
     });
 
     // Logout
-    document.getElementById("btn-logout").addEventListener("click", () => {
-      AuthService.clearSession();
+    document.getElementById("btn-logout").addEventListener("click", async () => {
+      await AuthService.clearSession();
       document.getElementById("app-shell").style.display = "none";
       document.getElementById("login-screen").style.display = "flex";
+      document.getElementById("login-pass").value = "";
     });
 
     // Modal close
@@ -6105,9 +6142,8 @@ const App = {
     document.getElementById("app-shell").style.display = "block";
     this.refreshUI();
     const user = AuthService.currentUser;
-    const needsPassword = Boolean(user && user.mustChangePassword);
-    const needsPin = Boolean(user && (user.username === "admin" || user.id === "USR-1") && DB.settings.managerPinMustChange);
-    if (!StorageEngine.loadError && (needsPassword || needsPin)) this.openFirstRunSecuritySetup(needsPassword, needsPin);
+    // Password lifecycle is managed by Supabase Auth, never by localStorage.
+    // Legacy local password/PIN reset is intentionally not invoked.
   },
   openFirstRunSecuritySetup(changePassword, changePin) {
     const rows = [];
@@ -6506,7 +6542,7 @@ App.bindGlobalEvents = function() {
 const _v6OriginalThemeHandler = App.bindGlobalEvents;
 
 
-document.addEventListener("DOMContentLoaded", () => App.init());
+document.addEventListener("DOMContentLoaded", () => { App.init().catch(error => { console.error(error); const box=document.getElementById("login-error"); if(box){box.textContent="تعذر بدء التطبيق: "+(error.message||"خطأ غير معروف");box.style.display="flex";} }); });
 
 
 // Persist an explicit theme choice after the first V6 launch.
