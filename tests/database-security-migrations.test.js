@@ -116,3 +116,15 @@ test("purchase invoice foreign keys are covered by supporting indexes", () => {
   ];
   for (const name of expected) assert.match(sql, new RegExp("CREATE INDEX IF NOT EXISTS " + name));
 });
+
+
+test("inventory account mapping can only be changed through an authenticated finance RPC", () => {
+  const sql = migration("20261204181618_add_inventory_account_mapping_rpc.sql");
+  assert.match(sql, /CREATE OR REPLACE FUNCTION public\.set_inventory_item_account_mapping/);
+  assert.match(sql, /private\.has_org_role\(p_organization_id, ARRAY\['owner','admin','accountant'\]/);
+  assert.match(sql, /'feed_inventory','medicine_inventory','supplies_inventory'/);
+  assert.match(sql, /UPDATE public\.inventory_items/);
+  assert.match(sql, /inventory_item\.account_mapped/);
+  assert.match(sql, /REVOKE ALL ON FUNCTION public\.set_inventory_item_account_mapping\(uuid, uuid, text\) FROM PUBLIC, anon/);
+  assert.match(sql, /GRANT EXECUTE ON FUNCTION public\.set_inventory_item_account_mapping\(uuid, uuid, text\) TO authenticated/);
+});
