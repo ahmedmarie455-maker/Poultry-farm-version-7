@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mar3y PWA Diagnostic</title>
+<style>
+body{font:16px system-ui,sans-serif;background:#071a1b;color:#e8f1ef;margin:0;padding:20px}
+main{max-width:720px;margin:auto}h1{font-size:22px}p{color:#b7c9c5}
+.item{background:#102b2a;border:1px solid #28504b;border-radius:12px;padding:14px;margin:10px 0;overflow-wrap:anywhere}
+.ok{color:#6ee7b7}.bad{color:#fca5a5}.wait{color:#fde68a}small{color:#9db3af}
+button{background:#0f766e;color:white;border:0;padding:12px 16px;border-radius:10px;font-size:16px}
+</style>
+</head>
+<body><main>
+<h1>Mar3y PWA Diagnostic</h1>
+<p>This page checks whether Chrome can see the app manifest, icons, and service worker.</p>
+<div id="results"></div>
+<button onclick="run()">Run checks again</button>
+</main>
+<script>
+const base=new URL('./',location.href);
+const out=document.getElementById('results');
+function row(label,value,cls='wait'){const d=document.createElement('div');d.className='item';d.innerHTML='<strong>'+label+'</strong><br><span class="'+cls+'"></span>';d.querySelector('span').textContent=value;out.appendChild(d)}
+async function run(){
+ out.innerHTML='';
+ row('Browser',navigator.userAgent,'wait');
+ row('Secure context',String(isSecureContext),isSecureContext?'ok':'bad');
+ row('Service Worker API',String('serviceWorker' in navigator),'serviceWorker' in navigator?'ok':'bad');
+ try{
+  const u=new URL('manifest.webmanifest',base);
+  const res=await fetch(u,{cache:'no-store'});
+  row('Manifest HTTP',res.status+' '+res.statusText,res.ok?'ok':'bad');
+  const m=await res.json();
+  row('Manifest display',m.display,m.display==='standalone'?'ok':'bad');
+  row('Manifest start_url / scope',m.start_url+' / '+m.scope,'ok');
+  for(const icon of (m.icons||[])){
+   try{
+    const iu=new URL(icon.src,u);
+    const ir=await fetch(iu,{cache:'no-store'});
+    if(!ir.ok)throw new Error('HTTP '+ir.status);
+    const blob=await ir.blob(), bitmap=await createImageBitmap(blob);
+    row('Icon '+icon.sizes,ir.status+'; decoded '+bitmap.width+'×'+bitmap.height+'; '+blob.type,
+      (bitmap.width+'x'+bitmap.height)===icon.sizes?'ok':'bad');
+   }catch(e){row('Icon '+icon.src,String(e),'bad')}
+  }
+ }catch(e){row('Manifest error',String(e),'bad')}
+ try{
+  const swURL=new URL('sw.js',base);
+  const swRes=await fetch(swURL,{cache:'no-store'});
+  row('Service Worker script',swRes.status+' '+swRes.statusText,swRes.ok?'ok':'bad');
+  const reg=await navigator.serviceWorker.getRegistration(base.pathname);
+  row('Service Worker registration',reg?'FOUND':'NOT FOUND',reg?'ok':'bad');
+  if(reg){
+   row('Registration scope',reg.scope,'ok');
+   row('Active worker',reg.active?reg.active.state:'none',reg.active?'ok':'bad');
+   row('Waiting worker',reg.waiting?reg.waiting.state:'none',reg.waiting?'wait':'ok');
+  }
+  row('Page controlled by SW',String(!!navigator.serviceWorker.controller),navigator.serviceWorker.controller?'ok':'wait');
+ }catch(e){row('Service Worker error',String(e),'bad')}
+ row('Install prompt event','This event can only be observed on the app page during Chrome’s installability evaluation.','wait');
+}
+run();
+</script></body></html>
