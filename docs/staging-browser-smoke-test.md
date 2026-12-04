@@ -40,12 +40,12 @@ Test the Supabase Auth and organization-scoped read path without changing the pr
 
 ## Database grant hardening
 
-The public table-grant hardening migration, `20261204171240_harden_public_table_grants.sql`, and four subsequent database-function hardening migrations were applied to Staging and verified. Staging now has all eighteen migration-history entries tracked in the repository.
+The public table-grant hardening migration, `20261204171240_harden_public_table_grants.sql`, and four subsequent database-function hardening migrations were applied to Staging and verified. Staging now has all twenty-one migration-history entries tracked in the repository.
 
 - `anon` has no table or sequence privileges on the application's public schema.
 - `authenticated` retains CRUD table privileges, but no longer has `TRUNCATE`, `REFERENCES`, or `TRIGGER` table privileges.
 - PostgreSQL default privileges for future public tables/sequences created by the migration role `postgres` were tightened for the same boundary.
-- RLS remains enabled on all 19 public application tables; policies are scoped to authenticated organization members and roles.
+- RLS is enabled on all 21 public application tables, including the two new purchase tables; policies are scoped to authenticated organization members and roles.
 - All ten application functions in the `public` and `private` schemas that have an explicit `search_path` now omit `public` from that path.
 - Trigger-only functions no longer grant `EXECUTE` to `PUBLIC`, `anon`, or `authenticated`. The production-cycle start RPC remains available to authenticated users but is no longer callable by `anon`.
 - Partner ownership and profit-share records are now readable only by `owner`, `admin`, and `accountant`; storekeepers, farm managers, and viewers cannot query these records directly through the Data API.
@@ -79,3 +79,21 @@ Migration `20261204180145_make_journal_posting_idempotent.sql` makes `post_journ
 ### Rollback-only SQL verification of posting retry
 
 A Staging SQL test ran as the authenticated owner using a temporary balanced EGP journal dated within the open accounting period. The first RPC call posted it, the second call returned the same journal ID, and the audit query showed exactly one `journal.posted` event. The test was enclosed in an explicit transaction and rolled back; a follow-up query confirmed zero rows remain for the test journal ID. This validates the actual database behavior without retaining test financial records.
+
+
+## Atomic purchase invoice — Staging-only first transaction slice
+
+Migrations `20261204180834_create_atomic_purchase_invoice.sql`, `20261204181433_index_purchase_invoice_foreign_keys.sql`, and `20261204181618_add_inventory_account_mapping_rpc.sql` are applied and tracked. Staging now has 21 migrations.
+
+- `create_purchase_invoice(jsonb)` is the first atomic document RPC. It validates finance-role membership, supplier/cycle/partner/item/warehouse organization scope, date/open period, and active postable inventory accounts. It inserts the purchase header and lines, stock receipt movements, balanced journal, and audit events in one transaction.
+- It supports supplier credit and direct partner funding only. Partner-paid amount credits partner capital (3100); the unpaid remainder credits supplier payables (2110). It does not record company cash/bank activity. Company-funded cash/bank settlements are intentionally unsupported until cloud treasury account mapping and payment allocation are implemented.
+- The same idempotency key with the same payload returns the original invoice and journal. Reusing a key with a different payload is rejected.
+- Purchase invoice tables grant authenticated users SELECT only; direct INSERT/UPDATE/DELETE table privileges are revoked. Finance-only RLS limits document reads. The only current write route is the SECURITY DEFINER RPC, which checks `auth.uid()` and owner/admin/accountant membership.
+- Inventory items require a finance-approved account mapping before a cloud purchase can post. `set_inventory_item_account_mapping(uuid,uuid,text)` permits only owner/admin/accountant, supports only feed/medicine/supplies inventory accounts, validates the target account is active/postable, and records an audit event. Storekeepers cannot change this mapping.
+- All nine new purchase foreign-key relationships have supporting indexes; the performance advisor no longer reports unindexed foreign keys after this addition.
+- A rollback-only SQL integration test created a two-line invoice worth EGP 320, with EGP 100 partner capital and EGP 220 supplier payable. It created two stock movements, four journal lines, balanced debits/credits at EGP 320, and one purchase audit event. A retry returned the same invoice/journal, without duplicate documents or stock movements. The explicit transaction was rolled back; follow-up checks confirmed no supplier, warehouse, item, partner, purchase, journal, mapping, or audit fixtures remained.
+- A separate rollback-only role test confirmed a finance-role mapping succeeds and is audited once, while the same user's temporary storekeeper role is denied from changing it. The test restored the membership and rolled back.
+
+**Important UI boundary:** the Supabase transaction client is now loaded by the app shell and covered by unit tests, but the existing legacy Purchases screen still uses its local transaction engine. The purchase RPC is not yet wired into that screen. Do not enter production purchases expecting this staging RPC to update the visible local app, and do not treat the current screen as cloud-synced.
+
+Current checks: 21 public tables with RLS, zero anon table grants, zero application functions with an explicit `search_path` containing `public`; `anon` cannot execute either purchase RPC and cannot insert purchase tables. Security Advisor still reports five authenticated-callable SECURITY DEFINER endpoints (organization creation, journal post/reversal, purchase invoice creation, and inventory account mapping) plus the existing leaked-password protection warning. These are visible warnings, not waived controls; their bodies and role checks remain subject to review.
