@@ -1885,6 +1885,44 @@ const StorageEngine = {
   }
 };
 
+const CloudMigrationPreview = {
+  run() {
+    try {
+      if (!window.CloudMigrationPlanner || typeof window.CloudMigrationPlanner.preview !== "function") {
+        throw new Error("أداة فحص الترحيل غير متاحة. حدّث التطبيق ثم أعد المحاولة.");
+      }
+      const report = window.CloudMigrationPlanner.preview(window.DB);
+      const rows = Object.entries(report.counts)
+        .filter(([, count]) => count > 0)
+        .map(([key, count]) => `<tr><td style="padding:5px 8px;border-bottom:1px solid var(--border)">${Utils.esc(key)}</td><td style="padding:5px 8px;text-align:center;border-bottom:1px solid var(--border);font-weight:700">${count}</td></tr>`)
+        .join("");
+      const issues = [...report.errors.map(item => Object.assign({ severity: "error" }, item)),
+        ...report.warnings.map(item => Object.assign({ severity: "warning" }, item))];
+      const issueHtml = issues.length
+        ? `<div style="margin-top:14px"><strong>الملاحظات (${issues.length})</strong><div style="max-height:220px;overflow:auto;margin-top:7px">${issues.slice(0, 80).map(item => `<div style="padding:7px 9px;margin-bottom:5px;border:1px solid var(--border);border-radius:8px"><div style="font-weight:700;color:${item.severity === "error" ? "var(--danger)" : "var(--warning)"}">${item.severity === "error" ? "خطأ" : "تحذير"} · ${Utils.esc(item.code)}</div><div style="font-size:11px;color:var(--text-muted);direction:ltr;text-align:left">${Utils.esc(item.path)}</div><div style="font-size:12px;margin-top:3px">${Utils.esc(item.message)}</div></div>`).join("")}${issues.length > 80 ? `<div style="font-size:11px;color:var(--text-muted)">تم عرض أول 80 ملاحظة فقط.</div>` : ""}</div></div>`
+        : `<p style="margin-top:12px;color:var(--success)">لم يتم اكتشاف أخطاء في المجموعات التي تم فحصها.</p>`;
+      const status = report.validLocalData
+        ? `<div class="alert alert-success">البيانات المحلية اجتازت فحوصات البنية والروابط الحالية.</div>`
+        : `<div class="alert alert-danger">هناك أخطاء يجب إصلاحها قبل التفكير في الترحيل.</div>`;
+      UI.openModal("معاينة ترحيل البيانات إلى Supabase", `
+        ${status}
+        <div class="grid grid-2" style="margin:10px 0">
+          <div class="stat-card"><div class="stat-label">إجمالي السجلات المفحوصة</div><div class="stat-value">${report.totalRecords}</div></div>
+          <div class="stat-card"><div class="stat-label">أخطاء / تحذيرات</div><div class="stat-value">${report.errors.length} / ${report.warnings.length}</div></div>
+        </div>
+        <div style="padding:9px 11px;border:1px solid var(--border);border-radius:9px;font-size:12px">
+          <strong>حالة الاتصال والكتابة:</strong> لا يوجد رفع إلى Supabase من هذه الأداة، والمزامنة المالية ما زالت معطلة لحين اكتمال مخطط المستندات والقيود.
+        </div>
+        <div style="margin-top:12px"><strong>السجلات حسب القسم</strong><div style="max-height:180px;overflow:auto;margin-top:5px"><table style="width:100%;font-size:12px;border-collapse:collapse"><thead><tr><th style="text-align:right;padding:5px 8px">القسم</th><th style="padding:5px 8px">عدد السجلات</th></tr></thead><tbody>${rows || `<tr><td colspan="2" style="padding:8px;text-align:center;color:var(--text-muted)">لا توجد سجلات محلية في المجموعات المفحوصة.</td></tr>`}</tbody></table></div></div>
+        ${issueHtml}
+        <p style="font-size:11px;color:var(--text-muted);margin-top:12px">${Utils.esc(report.note)}</p>
+      `, `<button type="button" class="btn btn-secondary" onclick="UI.closeModal()">إغلاق</button>`, true);
+    } catch (error) {
+      UI.toast(error.message || "تعذر فحص البيانات المحلية.", "danger");
+    }
+  }
+};
+
 /* --- 4. GOOGLE APPS SCRIPT CLOUD SYNC --- */
 const CloudSync = {
   _timer: null,
@@ -5689,6 +5727,10 @@ Views.settings = function() {
           <button class="btn btn-primary btn-sm" onclick="Views._saveCloudSettings()">💾 حفظ الرابط</button>
           <button class="btn btn-success btn-sm" onclick="CloudSync.push(false)">⬆️ رفع للسحابة الآن</button>
           <button class="btn btn-warning btn-sm" onclick="UI.confirm('السحب السحابي سيستبدل قاعدة البيانات المحلية الحالية. سيتم إنشاء نقطة استعادة قبل التنفيذ. هل تريد المتابعة؟',()=>CloudSync.pull(false))">⬇️ سحب من السحابة</button>
+        </div>
+        <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border)">
+          <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px">أداة فحص محلية فقط: تكشف السجلات المكررة والروابط المفقودة والأرقام غير الصحيحة، ولا ترفع أي بيانات.</div>
+          <button class="btn btn-secondary btn-sm" type="button" onclick="CloudMigrationPreview.run()">🧪 فحص جاهزية البيانات للترحيل إلى Supabase</button>
         </div>
       </div>
     </div>
