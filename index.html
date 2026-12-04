@@ -2102,6 +2102,21 @@ const AuthService = {
   },
   assert(action, section) {
     if (!this.can(action, section)) throw new Error("ليس لديك صلاحية لتنفيذ هذا الإجراء");
+  },
+  _cloudDataLayer() {
+    if (!this.currentUser) throw new Error("يجب تسجيل الدخول أولاً.");
+    if (!window.SupabaseDataLayer || !supabaseClient) throw new Error("طبقة البيانات السحابية غير متاحة.");
+    return window.SupabaseDataLayer.create(supabaseClient);
+  },
+  async loadCloudWorkspace() {
+    const user = this.currentUser;
+    if (!user || !user.organizationId) throw new Error("لا توجد مؤسسة نشطة مرتبطة بالحساب.");
+    return this._cloudDataLayer().loadWorkspace(user.organizationId);
+  },
+  async listCloudJournalEntries(options = {}) {
+    const user = this.currentUser;
+    if (!user || !user.organizationId) throw new Error("لا توجد مؤسسة نشطة مرتبطة بالحساب.");
+    return this._cloudDataLayer().listJournalEntries(user.organizationId, options);
   }
 };
 
