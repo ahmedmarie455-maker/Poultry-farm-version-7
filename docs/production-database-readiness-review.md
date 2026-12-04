@@ -58,7 +58,7 @@ The production project was not modified. No Auth password-security setting was c
 
 ## Staging hardening update — 4 December 2026
 
-The separate Staging project has since received and verified fifteen tracked migrations. In addition to the organization-scoped stock-cycle reference and public table-grant hardening described above:
+The separate Staging project has since received and verified eighteen tracked migrations. In addition to the organization-scoped stock-cycle reference and public table-grant hardening described above:
 
 - The three public authenticated-callable `SECURITY DEFINER` RPCs now use the restricted `pg_catalog, auth, pg_temp` search path.
 - All remaining public and private application functions with explicit search paths were hardened so none includes `public` in its search path.
@@ -68,3 +68,14 @@ The separate Staging project has since received and verified fifteen tracked mig
 - The latest GitHub Actions validation passed on the current feature branch, including JavaScript parsing, auth regression checks, migration-history completeness, and unit tests.
 
 These changes are Staging-only. The Production project and its Auth settings remain unchanged.
+
+
+## Additional Staging hardening — 4 December 2026
+
+- Migration `20261204175231_restrict_partner_financial_visibility.sql` restricts partner ownership and profit-share reads to owner, admin, and accountant roles.
+- Migration `20261204175330_restrict_financial_read_visibility.sql` restricts reads of the chart of accounts, accounting periods, journal headers, and journal lines to the same finance roles. This closes direct Data API reads that UI navigation permissions alone could not protect.
+- Migration `20261204180145_make_journal_posting_idempotent.sql` makes retries of an already-committed journal post return the existing journal ID after authorization, without creating another audit event.
+- All eighteen migration versions are tracked in the feature branch and applied in Staging. The latest CI run must pass on the final PR head before considering this branch validated.
+- Staging verification after the finance read-policy changes: 19 public tables have RLS enabled, zero anon table grants, and zero public/private application functions with an explicit search_path containing `public`.
+
+These additional changes are Staging-only. The connected Production project was not changed, migrated, or deployed. The PR remains Draft. The Auth leaked-password protection warning and live recovery-email test remain unresolved.
