@@ -131,7 +131,7 @@ test("inventory account mapping can only be changed through an authenticated fin
 
 
 test("purchase partner-funded amount precision is enforced by a database trigger", () => {
-  const sql = migration("20261204181822_guard_purchase_partner_amount_precision.sql");
+  const sql = migration("20261204182233_guard_purchase_partner_amount_precision.sql");
   assert.match(sql, /CREATE OR REPLACE FUNCTION private\.guard_purchase_partner_amount_precision/);
   assert.match(sql, /v_raw_amount !~ '\^\[0-9\]\+\(\[\.\]\[0-9\]\{1,2\}\)\?\$'/);
   assert.match(sql, /v_parsed_amount <> NEW\.partner_capital_amount/);
