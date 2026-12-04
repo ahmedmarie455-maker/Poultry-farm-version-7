@@ -22,6 +22,8 @@ jobs:
           const fs = require('node:fs');
           const vm = require('node:vm');
           const html = fs.readFileSync('index.html', 'utf8');
+          const dataLayer = fs.readFileSync('js/supabase-data-layer.js', 'utf8');
+          new vm.Script(dataLayer, { filename: 'supabase-data-layer.js' });
           const openTags = [...html.matchAll(/<script\b[^>]*>/gi)];
           const scripts = [];
           for (const tag of openTags) {
@@ -42,7 +44,10 @@ jobs:
             'PASSWORD_RECOVERY',
             'updateUser({ password })',
             'StorageEngine.saveSnapshot("قبل استيراد ملف JSON")',
-            'StorageEngine.recover(importedDB)'
+            'StorageEngine.recover(importedDB)',
+            'SupabaseDataLayer.create',
+            'async loadWorkspace(organizationId)',
+            'writesEnabled: false'
           ];
           for (const marker of required) {
             if (!html.includes(marker)) throw new Error('Missing required implementation: ' + marker);
