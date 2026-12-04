@@ -2031,19 +2031,20 @@ const AuthService = {
       admin: allSections,
       accountant: ["dashboard","cycles","benchmark","warehouses","purchases","sales","suppliers","customers","partners","expenses","revenues","treasury","banks","cheques","hr","accounts","reports"],
       supervisor: ["dashboard","cycles","benchmark","warehouses","reports"],
+      storekeeper: ["dashboard","warehouses","reports"],
       partner: ["dashboard","cycles","benchmark","warehouses","sales","purchases","partners","accounts","reports"],
       viewer: ["dashboard","cycles","benchmark","reports"]
     };
     const sections = sectionSets[role] || sectionSets.viewer;
     const canManage = role === "owner" || role === "admin";
-    const canOperate = canManage || role === "accountant" || role === "supervisor";
+    const canOperate = canManage || role === "accountant" || role === "supervisor" || role === "storekeeper";
     return {
       id: authUser.id,
       authUserId: authUser.id,
       email: authUser.email,
       name: member.display_name || authUser.email,
       username: authUser.email,
-      role: ({owner:"مالك الشركة",admin:"مدير",accountant:"محاسب",supervisor:"مشرف العنبر",partner:"شريك",viewer:"مشاهدة فقط"})[role] || role,
+      role: ({owner:"مالك الشركة",admin:"مدير",accountant:"محاسب",supervisor:"مشرف العنبر",storekeeper:"أمين المخزن",partner:"شريك",viewer:"مشاهدة فقط"})[role] || role,
       roleKey: role,
       databaseRole,
       active: member.is_active !== false,
