@@ -48,7 +48,7 @@ test("trigger functions are internal-only and cycle start requires authenticatio
 
 
 test("partner ownership and profit-share data is visible only to finance roles", () => {
-  const sql = migration("20261204175400_restrict_partner_financial_visibility.sql");
+  const sql = migration("20261204175231_restrict_partner_financial_visibility.sql");
   assert.match(sql, /DROP POLICY IF EXISTS partners_select_member/i);
   assert.match(sql, /CREATE POLICY partners_select_finance/i);
   assert.match(sql, /ARRAY\['owner','admin','accountant'\]::text\[\]/);
@@ -57,7 +57,7 @@ test("partner ownership and profit-share data is visible only to finance roles",
 
 
 test("chart of accounts and journal data are finance-role only", () => {
-  const sql = migration("20261204175630_restrict_financial_read_visibility.sql");
+  const sql = migration("20261204175330_restrict_financial_read_visibility.sql");
   for (const [oldName, newName] of [
     ["accounts_select_member", "accounts_select_finance"],
     ["periods_select_member", "periods_select_finance"],
