@@ -155,10 +155,6 @@ BEGIN
   v_supplier_id := NULLIF(p_request->>'supplier_id','')::uuid;
   v_cycle_id := NULLIF(p_request->>'cycle_id','')::uuid;
   v_partner_id := NULLIF(p_request->>'partner_id','')::uuid;
-  IF NULLIF(p_request->>'partner_capital_amount','') IS NOT NULL
-     AND NULLIF(p_request->>'partner_capital_amount','') !~ '^[0-9]+([.][0-9]{1,2})?$' THEN
-    RAISE EXCEPTION 'partner_capital_amount supports at most two decimal places';
-  END IF;
   v_partner_amount := COALESCE(NULLIF(p_request->>'partner_capital_amount','')::numeric,0);
   v_notes := NULLIF(trim(p_request->>'notes'),'');
   v_line_count := CASE WHEN jsonb_typeof(p_request->'lines') = 'array'
