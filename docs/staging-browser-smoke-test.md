@@ -40,7 +40,7 @@ Test the Supabase Auth and organization-scoped read path without changing the pr
 
 ## Database grant hardening
 
-The public table-grant hardening migration, `20261204171240_harden_public_table_grants.sql`, and four subsequent database-function hardening migrations were applied to Staging and verified. Staging now has all sixteen migration-history entries tracked in the repository.
+The public table-grant hardening migration, `20261204171240_harden_public_table_grants.sql`, and four subsequent database-function hardening migrations were applied to Staging and verified. Staging now has all seventeen migration-history entries tracked in the repository.
 
 - `anon` has no table or sequence privileges on the application's public schema.
 - `authenticated` retains CRUD table privileges, but no longer has `TRUNCATE`, `REFERENCES`, or `TRIGGER` table privileges.
@@ -66,3 +66,7 @@ No Auth URL configuration, email template, leaked-password protection setting, o
 ## Partner financial visibility
 
 Migration `20261204175400_restrict_partner_financial_visibility.sql` narrows the partners table SELECT policy from any active organization member to `owner`, `admin`, and `accountant`. This protects partner ownership percentages and profit-share details from operational roles that do not need them. The policy was applied and queried in Staging. Insert/update policies remain limited to the same finance roles.
+
+## Finance-only read access
+
+Migration `20261204175630_restrict_financial_read_visibility.sql` restricts SELECT access on `accounts`, `accounting_periods`, `journal_entries`, and `journal_lines` to `owner`, `admin`, and `accountant`. Before this change, any active organization member could query these financial tables directly through the Data API even though the UI hid finance screens from operational roles. The four updated policies were applied and verified in Staging; write policies were not broadened.
