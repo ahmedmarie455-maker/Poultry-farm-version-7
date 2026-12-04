@@ -45,3 +45,12 @@ test("trigger functions are internal-only and cycle start requires authenticatio
   }
   assert.match(sql, /REVOKE EXECUTE ON FUNCTION public\.start_production_cycle\(uuid, date, integer\) FROM PUBLIC, anon/i);
 });
+
+
+test("partner ownership and profit-share data is visible only to finance roles", () => {
+  const sql = migration("20261204175400_restrict_partner_financial_visibility.sql");
+  assert.match(sql, /DROP POLICY IF EXISTS partners_select_member/i);
+  assert.match(sql, /CREATE POLICY partners_select_finance/i);
+  assert.match(sql, /ARRAY\['owner','admin','accountant'\]::text\[\]/);
+  assert.doesNotMatch(sql, /has_org_role\(organization_id, NULL\)/i);
+});
