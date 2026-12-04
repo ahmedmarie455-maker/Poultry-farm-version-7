@@ -1,48 +1,20 @@
 <!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Mar3y PWA Icon Diagnostic v3</title>
-<style>
-:root{color-scheme:dark}body{font:16px system-ui,sans-serif;background:#071a1b;color:#e8f1ef;margin:0;padding:18px}main{max-width:760px;margin:auto}h1{font-size:22px}.muted{color:#b7c9c5}.item{background:#102b2a;border:1px solid #28504b;border-radius:12px;padding:13px;margin:10px 0;overflow-wrap:anywhere}.ok{color:#6ee7b7}.bad{color:#fca5a5}.wait{color:#fde68a}button,.link{display:inline-block;background:#0f766e;color:white;border:0;padding:12px 15px;border-radius:10px;font-size:16px;text-decoration:none;margin:5px 4px 5px 0}code{word-break:break-all}
-</style>
-</head>
-<body><main>
-<h1>Mar3y PWA Diagnostic v3</h1>
-<p class="muted">This test checks the published icon using multiple independent decoding methods. It does not modify your app data.</p>
-<a class="link" href="./icons/icon-192.png?direct=1" target="_blank" rel="noopener">Open 192px icon in a new tab</a>
-<button id="run">Run checks again</button>
-<div id="results"></div>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mar3y PWA Diagnostic v4</title>
+<style>:root{color-scheme:dark}body{font:16px system-ui,sans-serif;background:#071a1b;color:#e8f1ef;margin:0;padding:18px}main{max-width:760px;margin:auto}h1{font-size:22px}.muted{color:#b7c9c5}.item{background:#102b2a;border:1px solid #28504b;border-radius:12px;padding:13px;margin:10px 0;overflow-wrap:anywhere}.ok{color:#6ee7b7}.bad{color:#fca5a5}.warn{color:#fde68a}button,.link{display:inline-block;background:#0f766e;color:white;border:0;padding:12px 15px;border-radius:10px;font-size:16px;text-decoration:none;margin:5px 4px 5px 0}</style></head>
+<body><main><h1>Mar3y PWA Diagnostic v4</h1><p class="muted">Checks both the network icon and the exact icon URL used by the app. Image.decode() is the primary browser image test; createImageBitmap() is supplemental only.</p>
+<a class="link" href="./icons/icon-192.png" target="_blank" rel="noopener">Open 192px icon</a><button id="run">Run checks again</button><div id="results"></div>
 <script>
 const out=document.getElementById('results');
-function row(label,value,ok=null){const d=document.createElement('div');d.className='item';const strong=document.createElement('strong');strong.textContent=label;const span=document.createElement('div');span.className=ok===true?'ok':ok===false?'bad':'wait';span.textContent=value;d.append(strong,span);out.append(d)}
-async function run(){
- out.innerHTML='';
- row('Browser',navigator.userAgent);
- row('Page URL',location.href);
- row('Service Worker controller',navigator.serviceWorker?.controller?.scriptURL||'No controlling service worker',!!navigator.serviceWorker?.controller);
- try{
-  const mr=await fetch('./manifest.webmanifest?diag='+Date.now(),{cache:'no-store'});
-  row('Manifest request',mr.status+' '+mr.statusText+'; '+(mr.headers.get('content-type')||'no content-type'),mr.ok);
-  const manifest=await mr.json();
-  const icon=(manifest.icons||[]).find(x=>x.sizes==='192x192');
-  if(!icon) throw new Error('No 192x192 icon entry in manifest');
-  const url=new URL(icon.src,location.href);
-  url.searchParams.set('diag',String(Date.now()));
-  row('Icon URL',url.href);
-  const response=await fetch(url.href,{cache:'no-store'});
-  row('Icon HTTP response',response.status+' '+response.statusText+'; type='+(response.headers.get('content-type')||'missing'),response.ok);
-  const blob=await response.blob();
-  row('Downloaded blob',blob.size+' bytes; MIME='+blob.type,blob.size>0 && blob.type==='image/png');
-  const bytes=new Uint8Array(await blob.slice(0,8).arrayBuffer());
-  const signature=Array.from(bytes).map(x=>x.toString(16).padStart(2,'0')).join(' ');
-  row('PNG signature',signature,signature==='89 50 4e 47 0d 0a 1a 0a');
-  try{const bitmap=await createImageBitmap(blob);row('createImageBitmap',bitmap.width+' × '+bitmap.height,bitmap.width===192&&bitmap.height===192);bitmap.close()}catch(e){row('createImageBitmap failed',e.name+': '+e.message,false)}
-  try{const objectURL=URL.createObjectURL(blob);const img=new Image();img.src=objectURL;await img.decode();row('Image.decode()',img.naturalWidth+' × '+img.naturalHeight,img.naturalWidth===192&&img.naturalHeight===192);URL.revokeObjectURL(objectURL)}catch(e){row('Image.decode() failed',e.name+': '+e.message,false)}
- }catch(e){row('Diagnostic failed',e.name+': '+e.message,false)}
- try{const keys=await caches.keys();row('Cache Storage keys',keys.length?keys.join(', '):'No caches found')}catch(e){row('Cache Storage',e.message,false)}
-}
-document.getElementById('run').addEventListener('click',run);
-run();
+function row(label,value,status='warn'){const d=document.createElement('div');d.className='item';const b=document.createElement('strong');b.textContent=label;const s=document.createElement('div');s.className=status;s.textContent=value;d.append(b,s);out.append(d)}
+async function decodeBlob(blob,label){try{const u=URL.createObjectURL(blob);const img=new Image();img.src=u;await img.decode();const result=img.naturalWidth+' × '+img.naturalHeight;URL.revokeObjectURL(u);row(label,result,img.naturalWidth===192&&img.naturalHeight===192?'ok':'bad');return img.naturalWidth===192&&img.naturalHeight===192}catch(e){row(label+' failed',e.name+': '+e.message,'bad');return false}}
+async function run(){out.innerHTML='';row('Browser',navigator.userAgent);row('Page URL',location.href);row('Service Worker controller',navigator.serviceWorker?.controller?.scriptURL||'None',navigator.serviceWorker?.controller?'ok':'warn');
+try{const mr=await fetch('./manifest.webmanifest',{cache:'no-store'});row('Manifest HTTP',mr.status+'; '+mr.headers.get('content-type'),mr.ok?'ok':'bad');const m=await mr.json();const item=(m.icons||[]).find(x=>x.sizes==='192x192');if(!item)throw Error('192x192 icon missing from manifest');const iconURL=new URL(item.src,location.href);
+const netURL=new URL(iconURL);netURL.searchParams.set('diag',Date.now());
+const nr=await fetch(netURL,{cache:'no-store'});row('Fresh network icon',nr.status+'; '+nr.headers.get('content-type'),nr.ok?'ok':'bad');const nb=await nr.blob();row('Network file size',nb.size+' bytes; '+nb.type,nb.size>0&&nb.type==='image/png'?'ok':'bad');const netOK=await decodeBlob(nb,'Network Image.decode()');
+try{const bm=await createImageBitmap(nb);row('createImageBitmap (supplemental)',bm.width+' × '+bm.height,'ok');bm.close()}catch(e){row('createImageBitmap (supplemental)',e.name+': '+e.message,'warn')}
+const cr=await fetch(iconURL,{cache:'no-store'});row('Exact manifest URL',cr.status+'; '+cr.headers.get('content-type'),cr.ok?'ok':'bad');const cb=await cr.blob();const cacheOK=await decodeBlob(cb,'Exact URL Image.decode()');
+try{const keys=await caches.keys();row('Cache Storage',keys.length?keys.join(', '):'No caches');for(const key of keys){const cache=await caches.open(key);const hit=await cache.match(iconURL.href);if(hit){const b=await hit.blob();row('Service Worker cached icon',b.size+' bytes; '+b.type,'ok');await decodeBlob(b,'Cached icon Image.decode()')}}}catch(e){row('Cache inspection',e.message,'bad')}
+row('Overall browser image result',netOK&&cacheOK?'PASS — both fresh and exact URL images decode at 192×192':'FAIL — at least one browser image decode failed',netOK&&cacheOK?'ok':'bad');
+}catch(e){row('Diagnostic failed',e.name+': '+e.message,'bad')}}
+document.getElementById('run').addEventListener('click',run);run();
 </script></main></body></html>
