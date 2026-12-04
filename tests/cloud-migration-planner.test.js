@@ -66,6 +66,7 @@ test("invalid dates, financial amounts, and stock movements are rejected", () =>
   db.expenses[0].amount = -10;
   db.stockTx[0].qty = 0;
   db.stockTx[0].direction = "sideways";
+  db.purchases[0].total = 250;
   db.purchases[0].paid = 200;
   db.purchases[0].remaining = 10;
   db.treasuryTx.push({ id: "TTX-1", date: "2026-12-02", amount: 25, treasuryId: "TR-MISSING" });
