@@ -100,3 +100,8 @@ These changes are Staging-only. Production remains at nine migration-history ent
 ## Partner contribution precision guard
 
 Migration `20261204181822_guard_purchase_partner_amount_precision.sql` adds a server-side trigger on purchase invoice headers. It checks the original request payload before accepting the rounded numeric column value, rejecting partner-funded amounts with more than two decimal places or a payload/value mismatch. This closes a direct-RPC input gap that a browser-only decimal validator could not enforce. A rollback-only Staging test submitted EGP 100.123; the RPC rejected it and no invoice or journal remained. The trigger function has no EXECUTE grant for anon or authenticated users; it only runs as a table trigger.
+
+
+## Staging-only application service gate
+
+The app-level `AuthService` now exposes `createCloudPurchaseInvoice`, `setCloudInventoryAccountMapping`, and `listCloudPurchaseInvoices`. The write wrappers hard-stop unless `?backend=staging` is explicitly selected, derive the organization ID from the active membership (rather than trusting a form-supplied organization), and require owner/admin/accountant membership. The shared transaction client remains loaded in the app shell and the service worker cache was bumped to v18. This is still a service/API integration only: the legacy Purchases screen has not been connected to these methods.
