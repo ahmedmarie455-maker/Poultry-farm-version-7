@@ -63,3 +63,11 @@ test("cloud purchase UI does not expose unsupported cash settlement, edit or del
   assert.match(cloudUI, /لا يوجد حالياً سداد نقدي أو بنكي/);
   assert.doesNotMatch(cloudUI, /Views\._openPurchaseModal|Views\._deletePurchase|نقدي \(خزنة\)|تحويل بنكي/);
 });
+
+test("inventory account mapping cannot be inserted or updated through direct authenticated table writes", () => {
+  const migration = fs.readFileSync("supabase/migrations/20261204184700_restrict_inventory_item_mapping_column.sql", "utf8");
+  assert.match(migration, /REVOKE INSERT, UPDATE ON TABLE public\.inventory_items FROM authenticated/);
+  assert.match(migration, /GRANT INSERT \([\s\S]*?notes\s*\) ON TABLE public\.inventory_items TO authenticated/);
+  assert.match(migration, /GRANT UPDATE \([\s\S]*?updated_at\s*\) ON TABLE public\.inventory_items TO authenticated/);
+  assert.doesNotMatch(migration, /GRANT (?:INSERT|UPDATE) \([\s\S]*?inventory_account_key[\s\S]*?\) ON TABLE public\.inventory_items TO authenticated/);
+});
