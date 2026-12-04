@@ -58,7 +58,7 @@ The production project was not modified. No Auth password-security setting was c
 
 ## Staging hardening update — 4 December 2026
 
-The separate Staging project has since received and verified eighteen tracked migrations. In addition to the organization-scoped stock-cycle reference and public table-grant hardening described above:
+The separate Staging project has since received and verified twenty-one tracked migrations. In addition to the organization-scoped stock-cycle reference and public table-grant hardening described above:
 
 - The three public authenticated-callable `SECURITY DEFINER` RPCs now use the restricted `pg_catalog, auth, pg_temp` search path.
 - All remaining public and private application functions with explicit search paths were hardened so none includes `public` in its search path.
@@ -75,7 +75,23 @@ These changes are Staging-only. The Production project and its Auth settings rem
 - Migration `20261204175231_restrict_partner_financial_visibility.sql` restricts partner ownership and profit-share reads to owner, admin, and accountant roles.
 - Migration `20261204175330_restrict_financial_read_visibility.sql` restricts reads of the chart of accounts, accounting periods, journal headers, and journal lines to the same finance roles. This closes direct Data API reads that UI navigation permissions alone could not protect.
 - Migration `20261204180145_make_journal_posting_idempotent.sql` makes retries of an already-committed journal post return the existing journal ID after authorization, without creating another audit event.
-- All eighteen migration versions are tracked in the feature branch and applied in Staging. The latest CI run must pass on the final PR head before considering this branch validated.
-- Staging verification after the finance read-policy changes: 19 public tables have RLS enabled, zero anon table grants, and zero public/private application functions with an explicit search_path containing `public`.
+- All twenty-one migration versions are tracked in the feature branch and applied in Staging. The latest CI run must pass on the final PR head before considering this branch validated.
+- Staging verification after the finance read-policy changes: 21 public tables have RLS enabled, zero anon table grants, and zero public/private application functions with an explicit search_path containing `public`.
 
 These additional changes are Staging-only. The connected Production project was not changed, migrated, or deployed. The PR remains Draft. The Auth leaked-password protection warning and live recovery-email test remain unresolved.
+
+
+## First purchase command and inventory mapping — Staging only
+
+Three further migrations (versions `20261204180834`, `20261204181433`, and `20261204181618`) add a narrow atomic purchase invoice command, purchase FK indexes, and a finance-only inventory-account mapping RPC.
+
+- Staging now has 21 public tables with RLS enabled, zero anon table grants, and zero application functions with explicit `search_path` containing `public`.
+- Purchase invoice header/line tables expose SELECT only to authenticated finance roles; direct INSERT/UPDATE/DELETE grants are revoked. The write path is the validated SECURITY DEFINER purchase RPC.
+- The purchase RPC atomically creates the purchase document/lines, stock receipts, balanced posted journal, and audit records. It checks finance membership, same-organization supplier/partner/cycle/item/warehouse references, configured active/postable inventory account, and an open accounting period. Same-key/same-payload retry returns the original result; same key with changed payload is rejected.
+- Supported accounting is limited to inventory debit, partner capital 3100 for personally funded amount, and supplier payable 2110 for the unpaid remainder. Cash/bank purchase payment is not supported yet; treasury account mapping and payment allocations remain unimplemented.
+- Finance-only inventory mapping is restricted to owner/admin/accountant and logged. A rollback-only Staging test succeeded for the mapping; a temporary storekeeper role was denied. Purchase RPC integration tests passed with a two-line invoice EGP 320, two stock movements, balanced 320/320 journal, EGP 100 partner capital, EGP 220 supplier payable, one audit event and no duplicates on retry. All fixtures were rolled back and verified absent.
+- The RPC transaction client is loaded in the app shell but has not yet replaced or been connected to the legacy local Purchases UI. The old UI remains local; there is no general cloud sync for financial operations.
+- The performance advisor no longer reports unindexed foreign keys for the new purchase tables after nine supporting indexes were added. Remaining unused-index notices reflect the nearly empty Staging workload and are not grounds for deletion.
+- Security Advisor now shows five authenticated-callable SECURITY DEFINER function warnings, including the purchase and inventory-mapping RPCs, plus the unchanged leaked-password-protection warning. These endpoints are intentionally available only to authenticated users and enforce role checks internally; keep reviewing the bodies and grants.
+
+These changes are Staging-only. Production remains at nine migration-history entries with no schema/auth changes, and the PR remains Draft/unmerged.
