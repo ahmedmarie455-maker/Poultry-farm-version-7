@@ -1,6 +1,6 @@
 /* Mar3y ERP PWA service worker. Cache v3 fixes install assets and static manifest. */
-const CACHE_VERSION = 'mar3y-erp-v3';
-const APP_SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.svg', './icons/icon-512.svg'];
+const CACHE_VERSION = 'mar3y-erp-v4';
+const APP_SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_VERSION).then(cache => cache.addAll(APP_SHELL)).then(() => self.skipWaiting()));
 });
