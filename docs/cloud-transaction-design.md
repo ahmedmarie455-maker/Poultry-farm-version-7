@@ -67,3 +67,22 @@ The code/schema phase must settle these before enabling financial writes:
 - behavior for closed periods, posted-document edits, voids, and reversals.
 
 Partner-funded company costs are no longer an open policy decision: credit partner capital (3100) as confirmed by the user, keep loans in 2200, and do not automatically mutate ownership or explicit profit-share percentages. The remaining posting rules still need to be implemented and tested; keep cloud writes disabled. Posted financial documents must not be hard-deleted; corrections should use audited reversals/credit notes.
+
+## Partner profit allocation and management incentive policy
+
+The following allocation policy is confirmed for the next partner-management design:
+
+- Keep each real person as one partner record. A partner who also manages the farm must not be duplicated as a second "management partner".
+- Calculate each partner's investment-profit percentage automatically from eligible capital contributions, following the v7.1 behavior: eligible establishment/CAPEX and operating/OPEX contributions participate in the basis. Partner loans, refundable deposits, management incentives, and profit withdrawals are excluded. Capital returns reduce the contributing partner's eligible basis. Explicit ownership percentages remain separate and are not recalculated by contributions.
+- Calculate the manager's incentive as a separate percentage of distributable profit **before** deducting the manager incentive. Deduct that incentive from the distributable profit pool first, then allocate the remaining investor pool among partners by their investment-profit percentages.
+- A person who is both a contributing partner and the manager receives both entitlements: their partner allocation plus the separate management incentive. The incentive must never be added to their capital contribution or investment-profit basis.
+- Store the allocation rate, calculation base, period, calculated amount, approval/status, and resulting payable/settlement separately so historical approved allocations remain reproducible if later contributions or settings change.
+- Do not assume a management incentive is an operating expense. Under this selected policy it is modeled initially as a profit-allocation/appropriation made from distributable profit before partner allocations. The final chart-of-accounts treatment, tax treatment, and legal agreement wording must be confirmed with the company's Egyptian accountant/legal adviser before production posting. If the parties instead structure it as a service fee or salary, it must be recognized as an expense before determining distributable profit, not deducted again as a profit allocation.
+
+Formula:
+- management incentive = distributable profit before incentive × management rate;
+- investor pool = distributable profit before incentive − management incentive;
+- partner allocation = investor pool × partner investment-profit percentage.
+
+The management rate is an independently configurable agreement term; do not hard-code the illustrative 10% used in examples. The policy for periods with zero or negative distributable profit must prevent a positive percentage-based incentive unless a separately approved fixed/minimum compensation arrangement exists.
+
