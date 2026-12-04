@@ -108,3 +108,8 @@ The deliberately limited posting rule is: debit the item's finance-approved inve
 A rollback-only Staging integration test passed: a two-line EGP 320 invoice generated two stock movements and a balanced journal (EGP 320 debit and credit), with EGP 100 partner capital and EGP 220 supplier payable. A retry returned the same invoice and journal and produced no duplicates. One audit event was generated. The entire test transaction was rolled back and fixture queries returned zero. A separate role test showed finance mapping succeeds with one audit event while a temporary storekeeper membership is rejected; that test also rolled back.
 
 Not included: cash/bank settlements, supplier payment allocations, purchase returns/credit notes, posting edits/reversals through a full business UI, sales invoices and receipts, expense/revenue transactions, partner loan workflows, WIP consumption/COGS, or local-to-cloud migration. Cloud transaction client unit tests exist, but the legacy UI remains local-storage based for purchases. Do not represent the whole finance engine as enabled.
+
+
+## Staging-only application service gate
+
+The app-level `AuthService` now exposes `createCloudPurchaseInvoice`, `setCloudInventoryAccountMapping`, and `listCloudPurchaseInvoices`. The write wrappers hard-stop unless `?backend=staging` is explicitly selected, derive the organization ID from the active membership (rather than trusting a form-supplied organization), and require owner/admin/accountant membership. The shared transaction client remains loaded in the app shell and the service worker cache was bumped to v18. This is still a service/API integration only: the legacy Purchases screen has not been connected to these methods.
