@@ -69,3 +69,14 @@ test("chart of accounts and journal data are finance-role only", () => {
   }
   assert.equal((sql.match(/ARRAY\['owner','admin','accountant'\]::text\[\]/g) || []).length, 4);
 });
+
+
+test("journal posting safely returns success when a committed post is retried", () => {
+  const sql = migration("20261204180145_make_journal_posting_idempotent.sql");
+  assert.match(sql, /SELECT \* INTO v_entry[\s\S]*?FOR UPDATE/i);
+  assert.match(sql, /IF NOT public\.has_org_role\(v_entry\.organization_id, ARRAY\['owner','admin','accountant'\]\)/);
+  assert.match(sql, /IF v_entry\.status = 'posted' THEN\s+RETURN p_entry_id;\s+END IF;/);
+  assert.match(sql, /IF v_entry\.status <> 'draft' THEN/);
+  assert.match(sql, /'journal\.posted'/);
+  assert.match(sql, /SET search_path = pg_catalog, auth, pg_temp/);
+});
