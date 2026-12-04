@@ -54,3 +54,17 @@ The new composite foreign key was queried after migration and confirmed present 
 Important migration-history detail: Supabase's `apply_migration` tool initially assigned execution-time version identifiers to the first nine staging entries. After all SQL had applied successfully, the staging-only migration metadata was reconciled to the exact original production version/name pairs, without changing any stored SQL statements or rerunning schema migrations. The tenth migration uses its exact returned version (`20261204164341`) and its matching repository filename. The resulting staging migration list now matches the nine production version/name pairs and includes the tenth reviewed migration.
 
 The production project was not modified. No Auth password-security setting was changed. The `partner` role remains intentionally unsupported by the current database membership constraint pending a permission-matrix decision.
+
+
+## Staging hardening update — 4 December 2026
+
+The separate Staging project has since received and verified fifteen tracked migrations. In addition to the organization-scoped stock-cycle reference and public table-grant hardening described above:
+
+- The three public authenticated-callable `SECURITY DEFINER` RPCs now use the restricted `pg_catalog, auth, pg_temp` search path.
+- All remaining public and private application functions with explicit search paths were hardened so none includes `public` in its search path.
+- Trigger-only functions no longer grant execution to `PUBLIC`, `anon`, or `authenticated`; the cycle-start RPC is no longer executable by `anon`.
+- The three advisor warnings for authenticated-callable `SECURITY DEFINER` RPCs remain intentionally visible because these are authenticated API entry points. Their grants and authorization checks must continue to be reviewed; the warning is not being suppressed.
+- Staging's leaked-password protection remains disabled. It is still a security-readiness item and was not changed through this work.
+- The latest GitHub Actions validation passed on the current feature branch, including JavaScript parsing, auth regression checks, migration-history completeness, and unit tests.
+
+These changes are Staging-only. The Production project and its Auth settings remain unchanged.
