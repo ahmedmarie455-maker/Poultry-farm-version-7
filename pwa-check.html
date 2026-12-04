@@ -53,14 +53,19 @@ async function run(){
   const swURL=new URL('sw.js',base);
   const swRes=await fetch(swURL,{cache:'no-store'});
   row('Service Worker script',swRes.status+' '+swRes.statusText,swRes.ok?'ok':'bad');
-  const reg=await navigator.serviceWorker.getRegistration(base.pathname);
-  row('Service Worker registration',reg?'FOUND':'NOT FOUND',reg?'ok':'bad');
-  if(reg){
+  let reg=null;
+  try {
+   reg=await navigator.serviceWorker.register('./sw.js',{scope:'./'});
+   await navigator.serviceWorker.ready;
+   row('Service Worker registration','REGISTERED','ok');
    row('Registration scope',reg.scope,'ok');
    row('Active worker',reg.active?reg.active.state:'none',reg.active?'ok':'bad');
    row('Waiting worker',reg.waiting?reg.waiting.state:'none',reg.waiting?'wait':'ok');
+  } catch(e) {
+   row('Service Worker registration failed',e.name+': '+e.message,'bad');
   }
   row('Page controlled by SW',String(!!navigator.serviceWorker.controller),navigator.serviceWorker.controller?'ok':'wait');
+  row('Install prompt event','Return to the main app page after this check. Chrome evaluates installation there.','wait');
  }catch(e){row('Service Worker error',String(e),'bad')}
  row('Install prompt event','This event can only be observed on the app page during Chrome’s installability evaluation.','wait');
 }
