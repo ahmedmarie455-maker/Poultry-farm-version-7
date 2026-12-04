@@ -1,0 +1,75 @@
+const { test, expect } = require("@playwright/test");
+
+test("Staging mode loads the application shell without JavaScript exceptions", async ({ page }) => {
+  const pageErrors = [];
+  const supabaseHosts = [];
+
+  page.on("pageerror", error => pageErrors.push(error.message));
+  page.on("request", request => {
+    try {
+      const url = new URL(request.url());
+      if (url.hostname.endsWith(".supabase.co")) supabaseHosts.push(url.hostname);
+    } catch (_) {}
+  });
+
+  await page.goto("/?backend=staging", { waitUntil: "domcontentloaded" });
+
+  await expect(page).toHaveTitle(/^\[STAGING\]/);
+  await expect(page.locator("#environment-banner")).toBeVisible();
+  await expect(page.locator("#login-screen")).toBeVisible();
+  await expect(page.locator("#login-user")).toBeVisible();
+  await expect(page.locator("#login-pass")).toBeVisible();
+  await expect(page.locator("#btn-login-submit")).toBeVisible();
+
+  await page.waitForFunction(() => Boolean(window.supabase && window.supabase.createClient));
+
+  expect([...new Set(supabaseHosts)]).toEqual(
+    supabaseHosts.length ? ["kdzuqqxrykbugpovvbgj.supabase.co"] : []
+  );
+  expect(pageErrors).toEqual([]);
+});
+
+test("Staging owner can sign in and load the cloud purchases workspace without creating records", async ({ page }) => {
+  const email = process.env.STAGING_E2E_EMAIL;
+  const password = process.env.STAGING_E2E_PASSWORD;
+  test.skip(!email || !password, "Set STAGING_E2E_EMAIL and STAGING_E2E_PASSWORD GitHub Actions secrets to enable the authenticated Staging browser journey.");
+
+  const pageErrors = [];
+  const supabaseHosts = [];
+  const restWriteRequests = [];
+
+  page.on("pageerror", error => pageErrors.push(error.message));
+  page.on("request", request => {
+    try {
+      const url = new URL(request.url());
+      if (url.hostname.endsWith(".supabase.co")) supabaseHosts.push(url.hostname);
+      if (url.pathname.startsWith("/rest/v1/") && request.method() !== "GET") {
+        restWriteRequests.push({ method: request.method(), path: url.pathname });
+      }
+    } catch (_) {}
+  });
+
+  await page.goto("/?backend=staging", { waitUntil: "domcontentloaded" });
+  await expect(page.locator("#environment-banner")).toBeVisible();
+  await page.locator("#login-user").fill(email);
+  await page.locator("#login-pass").fill(password);
+  await page.locator("#btn-login-submit").click();
+
+  await expect(page.locator("#login-screen")).toBeHidden({ timeout: 45_000 });
+  await expect(page.locator("#app-shell")).toBeVisible();
+  await expect(page.locator("#sb-user-role")).not.toBeEmpty();
+
+  const purchasesNav = page.locator("#sidebar-nav .nav-item").filter({ hasText: "المشتريات" }).first();
+  await expect(purchasesNav).toBeVisible();
+  await purchasesNav.click();
+  await expect(page.locator("#main-content")).toContainText("البيانات الأساسية السحابية");
+
+  await page.getByRole("button", { name: "تحميل بيانات Staging" }).click();
+  await expect(page.locator("#main-content")).toContainText("الموردون:", { timeout: 30_000 });
+  await expect(page.locator("#main-content")).toContainText("سجل فواتير الشراء");
+  await expect(page.locator("#main-content")).toContainText("Supabase");
+
+  expect([...new Set(supabaseHosts)]).toEqual(["kdzuqqxrykbugpovvbgj.supabase.co"]);
+  expect(restWriteRequests).toEqual([]);
+  expect(pageErrors).toEqual([]);
+});
