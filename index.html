@@ -1979,7 +1979,10 @@ const CloudSync = {
 const AuthService = {
   currentUser: null,
   _userFromMembership(authUser, member) {
-    const role = String(member.role || "viewer").toLowerCase();
+    const databaseRole = String(member.role || "viewer").toLowerCase();
+    // Supabase RLS policies use "farm_manager"; the UI historically calls this role "supervisor".
+    // Normalize only for presentation/section gating; keep the database role available for diagnostics.
+    const role = databaseRole === "farm_manager" ? "supervisor" : databaseRole;
     // Keep legacy local user administration disabled until server-backed invitations exist.
     const allSections = ALL_SECTIONS.filter(section => section !== "users");
     const sectionSets = {
@@ -2001,6 +2004,7 @@ const AuthService = {
       username: authUser.email,
       role: ({owner:"مالك الشركة",admin:"مدير",accountant:"محاسب",supervisor:"مشرف العنبر",partner:"شريك",viewer:"مشاهدة فقط"})[role] || role,
       roleKey: role,
+      databaseRole,
       active: member.is_active !== false,
       organizationId: member.organization_id,
       membershipId: member.id,
