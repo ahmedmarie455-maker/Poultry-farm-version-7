@@ -2,9 +2,10 @@ name: ERP static validation
 
 on:
   pull_request:
-    branches: [main, feature/supabase-auth-integration]
+    branches: [main, feature/supabase-auth-integration, feature/purchases-cloud-ui]
   push:
-    branches: [feature/supabase-auth-integration]
+    branches: [feature/supabase-auth-integration, feature/purchases-cloud-ui]
+  workflow_dispatch:
 
 jobs:
   validate:
@@ -129,3 +130,26 @@ jobs:
 
       - name: Run Supabase and migration-planner unit tests
         run: node --test tests/supabase-data-layer.test.js tests/cloud-migration-planner.test.js tests/partner-allocation-engine.test.js tests/auth-recovery-regression.test.js tests/database-security-migrations.test.js tests/supabase-transaction-layer.test.js tests/cloud-purchase-ui-regression.test.js
+
+      - name: Install pinned Playwright Test
+        run: npm install --no-save --no-package-lock @playwright/test@1.65.2
+
+      - name: Install Chromium and system dependencies
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Staging browser smoke tests
+        env:
+          STAGING_E2E_EMAIL: ${{ secrets.STAGING_E2E_EMAIL }}
+          STAGING_E2E_PASSWORD: ${{ secrets.STAGING_E2E_PASSWORD }}
+        run: npx playwright test --config=playwright.config.cjs
+
+      - name: Upload browser traces and results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: staging-browser-smoke-results
+          path: |
+            test-results/
+            playwright-report/
+          if-no-files-found: ignore
+          retention-days: 7
