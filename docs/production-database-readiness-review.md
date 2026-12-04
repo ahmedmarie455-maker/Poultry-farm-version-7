@@ -1,0 +1,44 @@
+# Production Supabase readiness review — 4 December 2026
+
+## Scope
+
+Read-only review of the connected production Supabase project and the current feature branch. No SQL was executed, no schema or Auth settings were changed, and no migration was replayed.
+
+## Current database advisor results
+
+### Security
+
+- Three authenticated-callable `SECURITY DEFINER` RPCs were reported:
+  - `public.create_organization(text,text)`
+  - `public.post_journal_entry(uuid)`
+  - `public.reverse_journal_entry(uuid,date,text)`
+- These are intentional API entry points in the current design. The reviewed definitions check `auth.uid()`; journal posting and reversal additionally check the caller's organization role. Their fixed search paths and explicit grants were reviewed. Keep their bodies and grants under review whenever they change; do not treat the advisor warning as proof that the functions are safe by itself.
+- Supabase Auth leaked-password protection is disabled. Enable it in the project's Auth password-security settings before treating this as production-ready.
+
+### Performance
+
+- The advisor reports nine foreign keys without covering indexes, mainly on production-cycle child tables and creator/user references. Add appropriate indexes in a reviewed follow-up migration after staging verification.
+- It also reports 34 unused indexes. This project has very little observed workload, so do not remove these indexes based only on this early signal.
+
+### Health
+
+- No health advisor findings were returned at the time of review.
+
+## Code/schema findings to resolve before cloud operational writes
+
+1. **The browser data layer is read-only, but the database is not universally read-only.** RLS and grants currently permit selected authenticated roles to insert/update production cycles, daily logs, vaccinations, checklist items, master data, and stock movements. The UI does not currently integrate a complete operational write workflow, but a caller with a valid session can use the Data API where grants and policies permit it. Documentation must distinguish these two boundaries.
+2. **Stock movement cycle reference is not organization-scoped.** `stock_movements.cycle_id` is a nullable UUID without a foreign key to `production_cycles(id, organization_id)`. The item and warehouse references are organization-scoped, but the cycle reference can be missing or point to a cycle outside the movement's organization. Add a composite foreign key (and its supporting index) before relying on cycle-level inventory reporting.
+3. **Partner membership role mismatch.** The UI contains a `partner` role mapping, but the `organization_members.role` check constraint does not currently allow `partner`. Do not assign that role until a reviewed schema migration and role-policy decision support it.
+4. **Storekeeper UI mapping corrected on this branch.** The UI previously treated the database `storekeeper` role as a viewer. It now maps the role to the warehouse section only, with add/edit capability limited by the existing UI permission gates. The database remains the authority; this UI mapping does not grant extra database privileges.
+
+## Required follow-up
+
+- Create/use a separate staging Supabase project and test migrations, RLS, RPCs, and operational writes there.
+- Add the stock-movement cycle composite foreign key and missing FK indexes in a new reviewed migration.
+- Decide whether `partner` is a supported membership role; if yes, add it deliberately with a defined permission matrix.
+- Enable leaked-password protection in Auth settings.
+- Keep financial document/payment/journal posting disabled until atomic, idempotent RPCs, accounting policies, and reconciliation tests are complete.
+
+## Boundary
+
+This review did not change the production project. The existing nine migration-history entries remain unchanged. The PR remains Draft and must not be merged or deployed based solely on passing static CI.
