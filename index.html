@@ -5748,13 +5748,16 @@ Views._importBackup = function(input) {
     }
     UI.confirm("سيتم استبدال البيانات الحالية بمحتويات الملف. سيُنشئ النظام نقطة استعادة محلية قبل الاستيراد. هل تريد المتابعة؟", () => {
       try {
-        // The verified Supabase identity is independent from imported legacy user records.
+        const previousDB = window.DB;
+        const snapshotSaved = StorageEngine.saveSnapshot("قبل استيراد ملف JSON");
+        if (!snapshotSaved && !StorageEngine.loadError) throw new Error("تعذر إنشاء نقطة استعادة. صدّر نسخة من البيانات الحالية أولاً.");
+        const importedDB = normalizeDB(parsed);
+        InventoryEngine.recalculateMWAC(importedDB, false);
+        if (!StorageEngine.recover(importedDB)) throw new Error("تعذر حفظ الملف المستورد في التخزين المحلي");
+        window.DB = importedDB;
         UI.toast("تم استيراد النسخة الاحتياطية وترقيتها إلى V7 بنجاح!", "success");
         if (AuthService.currentUser) {
           App.refreshUI();
-          if (AuthService.currentUser.mustChangePassword || ((AuthService.currentUser.username === "admin" || AuthService.currentUser.id === "USR-1") && DB.settings.managerPinMustChange)) {
-            App.openFirstRunSecuritySetup(Boolean(AuthService.currentUser.mustChangePassword), Boolean((AuthService.currentUser.username === "admin" || AuthService.currentUser.id === "USR-1") && DB.settings.managerPinMustChange));
-          }
         } else {
           document.getElementById("app-shell").style.display = "none";
           document.getElementById("login-screen").style.display = "flex";
@@ -6010,6 +6013,13 @@ const App = {
     window.DB = StorageEngine.load();
     this.applyTheme(Boolean(DB.settings.darkMode));
     this.bindGlobalEvents();
+    if (supabaseClient) {
+      supabaseClient.auth.onAuthStateChange((event) => {
+        if (event === "PASSWORD_RECOVERY") {
+          setTimeout(() => this.openPasswordRecoveryModal(), 0);
+        }
+      });
+    }
 
     let existing = null;
     try { existing = await AuthService.getSession(); }
@@ -6026,6 +6036,44 @@ const App = {
       document.getElementById("login-screen").style.display = "flex";
       document.getElementById("app-shell").style.display = "none";
     }
+  },
+  openPasswordRecoveryModal() {
+    if (this._passwordRecoveryOpen) return;
+    this._passwordRecoveryOpen = true;
+    UI.openModal(
+      "تعيين كلمة مرور جديدة",
+      `<div class="form-group">
+        <label class="form-label" for="recovery-new-password">كلمة المرور الجديدة</label>
+        <input id="recovery-new-password" class="form-control" type="password" minlength="6" autocomplete="new-password" placeholder="6 أحرف على الأقل" />
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="recovery-confirm-password">تأكيد كلمة المرور</label>
+        <input id="recovery-confirm-password" class="form-control" type="password" minlength="6" autocomplete="new-password" placeholder="أعد كتابة كلمة المرور" />
+      </div>
+      <div class="form-hint">بعد الحفظ ستحتاج إلى تسجيل الدخول بكلمة المرور الجديدة.</div>`,
+      `<button type="button" class="btn btn-primary" id="btn-save-recovered-password">حفظ كلمة المرور</button>`
+    );
+    document.getElementById("btn-save-recovered-password").addEventListener("click", async () => {
+      const password = document.getElementById("recovery-new-password").value;
+      const confirmation = document.getElementById("recovery-confirm-password").value;
+      if (password.length < 6) return UI.toast("كلمة المرور يجب ألا تقل عن 6 أحرف.", "warning");
+      if (password !== confirmation) return UI.toast("كلمتا المرور غير متطابقتين.", "warning");
+      const button = document.getElementById("btn-save-recovered-password");
+      button.disabled = true;
+      try {
+        await AuthService.updatePassword(password);
+        await AuthService.clearSession();
+        UI.closeModal();
+        this._passwordRecoveryOpen = false;
+        document.getElementById("app-shell").style.display = "none";
+        document.getElementById("login-screen").style.display = "flex";
+        document.getElementById("login-pass").value = "";
+        UI.toast("تم تحديث كلمة المرور. سجل الدخول باستخدامها الآن.", "success");
+      } catch (error) {
+        button.disabled = false;
+        UI.toast(error.message || "تعذر تحديث كلمة المرور.", "danger");
+      }
+    });
   },
   injectPWAManifest() {
     // Use the static manifest.webmanifest declared in <head>.
