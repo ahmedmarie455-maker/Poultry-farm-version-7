@@ -41,7 +41,7 @@
     suppliers: "id, organization_id, code, name, phone, address, tax_number, opening_balance, is_active, notes, created_at, updated_at",
     customers: "id, organization_id, code, name, phone, address, tax_number, opening_balance, is_active, notes, created_at, updated_at",
     warehouses: "id, organization_id, code, name, warehouse_type, is_active, notes, created_at, updated_at",
-    inventoryItems: "id, organization_id, code, name, category, unit, min_qty, is_active, notes, created_at, updated_at",
+    inventoryItems: "id, organization_id, code, name, category, unit, inventory_account_key, min_qty, is_active, notes, created_at, updated_at",
     stockMovements: "id, organization_id, item_id, warehouse_id, movement_date, direction, movement_type, quantity, unit_cost, total_cost, cycle_id, reference_type, reference_id, idempotency_key, notes, created_at",
     purchaseInvoices: "id, organization_id, invoice_number, invoice_date, supplier_id, supplier_name_snapshot, cycle_id, notes, total_amount, partner_capital_amount, outstanding_amount, partner_id, status, journal_entry_id, idempotency_key, created_by, created_at",
     purchaseInvoiceLines: "id, organization_id, purchase_invoice_id, line_number, item_id, item_code_snapshot, item_name_snapshot, unit_snapshot, warehouse_id, warehouse_name_snapshot, quantity, unit_cost, line_total, inventory_account_id, created_at"
