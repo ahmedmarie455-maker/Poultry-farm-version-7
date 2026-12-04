@@ -54,3 +54,18 @@ test("partner ownership and profit-share data is visible only to finance roles",
   assert.match(sql, /ARRAY\['owner','admin','accountant'\]::text\[\]/);
   assert.doesNotMatch(sql, /has_org_role\(organization_id, NULL\)/i);
 });
+
+
+test("chart of accounts and journal data are finance-role only", () => {
+  const sql = migration("20261204175630_restrict_financial_read_visibility.sql");
+  for (const [oldName, newName] of [
+    ["accounts_select_member", "accounts_select_finance"],
+    ["periods_select_member", "periods_select_finance"],
+    ["journals_select_member", "journals_select_finance"],
+    ["lines_select_member", "lines_select_finance"]
+  ]) {
+    assert.match(sql, new RegExp("DROP POLICY IF EXISTS " + oldName));
+    assert.match(sql, new RegExp("CREATE POLICY " + newName));
+  }
+  assert.equal((sql.match(/ARRAY\['owner','admin','accountant'\]::text\[\]/g) || []).length, 4);
+});
