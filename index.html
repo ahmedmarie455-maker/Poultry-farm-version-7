@@ -2132,7 +2132,9 @@ const AuthService = {
   },
   async resetPassword(email) {
     if (!supabaseClient) throw new Error("خدمة تسجيل الدخول غير متاحة حالياً.");
-    const redirectTo = window.location.origin + window.location.pathname;
+    // Preserve the explicit backend selector so recovery links return to the same environment.
+    // Without the query string, a Staging recovery link would reopen Production.
+    const redirectTo = window.location.origin + window.location.pathname + window.location.search;
     const { error } = await supabaseClient.auth.resetPasswordForEmail(String(email || "").trim().toLowerCase(), { redirectTo });
     if (error) throw error;
     return true;
