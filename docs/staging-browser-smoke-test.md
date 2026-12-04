@@ -125,6 +125,6 @@ To enable the authenticated test, add these repository Actions secrets:
 
 Never use Production credentials, and never put a password in source code, a workflow input, a commit, or a chat message. Without both secrets, the unauthenticated browser-shell test still runs and the authenticated test is explicitly skipped.
 
-Run **Actions → Staging browser smoke test → Run workflow** to execute the test manually after setting the secrets. The workflow also runs for pull requests targeting `feature/purchases-cloud-ui` when relevant application or test files change.
+Run **Actions → ERP static validation → Run workflow** to execute the test manually after setting the secrets. It also runs for pull requests targeting `feature/purchases-cloud-ui`.
 
 This browser check validates login and read-only cloud loading only. A real invoice-entry test still requires the company's true supplier, partner, warehouse, inventory-item and finance-approved account-mapping data to be entered into Staging first. No sample company data is seeded automatically.
