@@ -99,3 +99,20 @@ test("atomic purchase migration uses finance-controlled mappings and server-side
   assert.match(sql, /GRANT EXECUTE ON FUNCTION public\.create_purchase_invoice\(jsonb\) TO authenticated/);
   assert.doesNotMatch(sql, /GRANT (?:INSERT|UPDATE|DELETE) ON TABLE public\.purchase_invoices/i);
 });
+
+
+test("purchase invoice foreign keys are covered by supporting indexes", () => {
+  const sql = migration("20261204181433_index_purchase_invoice_foreign_keys.sql");
+  const expected = [
+    "purchase_invoices_supplier_fk_idx",
+    "purchase_invoices_cycle_fk_idx",
+    "purchase_invoices_journal_fk_idx",
+    "purchase_invoices_partner_fk_idx",
+    "purchase_invoices_created_by_fk_idx",
+    "purchase_invoice_lines_parent_fk_idx",
+    "purchase_invoice_lines_item_fk_idx",
+    "purchase_invoice_lines_warehouse_fk_idx",
+    "purchase_invoice_lines_account_fk_idx"
+  ];
+  for (const name of expected) assert.match(sql, new RegExp("CREATE INDEX IF NOT EXISTS " + name));
+});
