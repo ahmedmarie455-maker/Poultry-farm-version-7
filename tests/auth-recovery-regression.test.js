@@ -13,3 +13,11 @@ test("password recovery explains Supabase email rate limits and avoids duplicate
   assert.match(html, /resetButton\.disabled = true/);
   assert.match(html, /انتظر حتى تنتهي مهلة الحماية/);
 });
+
+
+test("expired Supabase recovery links show a clear message and preserve backend selection", () => {
+  assert.match(html, /new URLSearchParams\(String\(window\.location\.hash/);
+  assert.match(html, /otp_expired:/);
+  assert.match(html, /window\.location\.pathname \+ window\.location\.search/);
+  assert.match(html, /انتهت صلاحيته\. اطلب رابطًا جديدًا/);
+});
