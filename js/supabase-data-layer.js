@@ -21,7 +21,9 @@
     customers: "customers",
     warehouses: "warehouses",
     inventoryItems: "inventory_items",
-    stockMovements: "stock_movements"
+    stockMovements: "stock_movements",
+    purchaseInvoices: "purchase_invoices",
+    purchaseInvoiceLines: "purchase_invoice_lines"
   });
 
   const COLUMNS = Object.freeze({
@@ -40,7 +42,9 @@
     customers: "id, organization_id, code, name, phone, address, tax_number, opening_balance, is_active, notes, created_at, updated_at",
     warehouses: "id, organization_id, code, name, warehouse_type, is_active, notes, created_at, updated_at",
     inventoryItems: "id, organization_id, code, name, category, unit, min_qty, is_active, notes, created_at, updated_at",
-    stockMovements: "id, organization_id, item_id, warehouse_id, movement_date, direction, movement_type, quantity, unit_cost, total_cost, cycle_id, reference_type, reference_id, idempotency_key, notes, created_at"
+    stockMovements: "id, organization_id, item_id, warehouse_id, movement_date, direction, movement_type, quantity, unit_cost, total_cost, cycle_id, reference_type, reference_id, idempotency_key, notes, created_at",
+    purchaseInvoices: "id, organization_id, invoice_number, invoice_date, supplier_id, supplier_name_snapshot, cycle_id, notes, total_amount, partner_capital_amount, outstanding_amount, partner_id, status, journal_entry_id, idempotency_key, created_by, created_at",
+    purchaseInvoiceLines: "id, organization_id, purchase_invoice_id, line_number, item_id, item_code_snapshot, item_name_snapshot, unit_snapshot, warehouse_id, warehouse_name_snapshot, quantity, unit_cost, line_total, inventory_account_id, created_at"
   });
 
   function create(client) {
@@ -84,13 +88,14 @@
       async loadWorkspace(organizationId) {
         if (!organizationId) throw new Error("organizationId is required.");
         const identity = await requireIdentity(organizationId);
+        const isFinanceRole = ["owner", "admin", "accountant"].includes(String(identity.membership.role || "").toLowerCase());
         const [farms, sheds, cycles, accounts, periods, partners, suppliers, customers, warehouses, inventoryItems, stockMovements] = await Promise.all([
           readTable("farms", organizationId, q => q.order("name")),
           readTable("sheds", organizationId, q => q.order("name")),
           readTable("cycles", organizationId, q => q.order("created_at", { ascending: false })),
-          readTable("accounts", organizationId, q => q.order("account_code")),
-          readTable("periods", organizationId, q => q.order("starts_on", { ascending: false })),
-          readTable("partners", organizationId, q => q.order("name")),
+          isFinanceRole ? readTable("accounts", organizationId, q => q.order("account_code")) : Promise.resolve([]),
+          isFinanceRole ? readTable("periods", organizationId, q => q.order("starts_on", { ascending: false })) : Promise.resolve([]),
+          isFinanceRole ? readTable("partners", organizationId, q => q.order("name")) : Promise.resolve([]),
           readTable("suppliers", organizationId, q => q.order("name")),
           readTable("customers", organizationId, q => q.order("name")),
           readTable("warehouses", organizationId, q => q.order("name")),
@@ -107,6 +112,7 @@
           organizationId,
           user: { id: identity.user.id, email: identity.user.email || null },
           membership: identity.membership,
+          isFinanceRole,
           farms, sheds, cycles, dailyLogs, vaccinations, checklist, accounts, periods,
           partners, suppliers, customers, warehouses, inventoryItems, stockMovements,
           loadedAt: new Date().toISOString()
@@ -143,6 +149,43 @@
           grouped.get(line.journal_entry_id).push(line);
         }
         return entries.map(entry => Object.assign({}, entry, { lines: grouped.get(entry.id) || [] }));
+      },
+
+      async listPurchaseInvoices(organizationId, options) {
+        if (!organizationId) throw new Error("organizationId is required.");
+        const identity = await requireIdentity(organizationId);
+        if (!["owner", "admin", "accountant"].includes(String(identity.membership.role || "").toLowerCase())) {
+          throw new Error("Finance role required to read purchase invoices.");
+        }
+        const opts = options || {};
+        const limit = Math.max(1, Math.min(200, Number(opts.limit) || 50));
+        let query = client.from(TABLES.purchaseInvoices).select(COLUMNS.purchaseInvoices)
+          .eq("organization_id", organizationId)
+          .order("invoice_date", { ascending: false })
+          .order("created_at", { ascending: false })
+          .limit(limit);
+        if (opts.fromDate) query = query.gte("invoice_date", opts.fromDate);
+        if (opts.toDate) query = query.lte("invoice_date", opts.toDate);
+        if (opts.supplierId) query = query.eq("supplier_id", opts.supplierId);
+        const { data, error } = await query;
+        if (error) throw error;
+        const invoices = Array.isArray(data) ? data : [];
+        if (!invoices.length) return [];
+        const ids = invoices.map(invoice => invoice.id);
+        const { data: lines, error: linesError } = await client.from(TABLES.purchaseInvoiceLines)
+          .select(COLUMNS.purchaseInvoiceLines)
+          .eq("organization_id", organizationId)
+          .in("purchase_invoice_id", ids)
+          .order("line_number");
+        if (linesError) throw linesError;
+        const grouped = new Map();
+        for (const line of (lines || [])) {
+          if (!grouped.has(line.purchase_invoice_id)) grouped.set(line.purchase_invoice_id, []);
+          grouped.get(line.purchase_invoice_id).push(line);
+        }
+        return invoices.map(invoice => Object.assign({}, invoice, {
+          lines: grouped.get(invoice.id) || []
+        }));
       },
 
       async getReadiness(organizationId) {
