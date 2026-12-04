@@ -6956,8 +6956,10 @@ QAEngine.runAll = async function() {
 };
 
 // Update app metadata and navigation state for this edition.
-const _v6Manifest=App.injectPWAManifest.bind(App);
-App.injectPWAManifest=function(){_v6Manifest();try{const links=[...document.querySelectorAll('link[rel="manifest"]')];if(links.length){const manifest={name:"Mar3y Poultry Farm ERP v7.1",short_name:"Mar3y ERP",start_url:"./",display:"standalone",background_color:"#071316",theme_color:"#071316",dir:"rtl",lang:"ar",icons:[]};const blob=new Blob([JSON.stringify(manifest)],{type:"application/manifest+json"});links[links.length-1].href=URL.createObjectURL(blob);}}catch(_){} };
+// Keep the real, static PWA manifest linked in <head>.
+// The previous runtime-generated Blob manifest overrode it with icons: [],
+// which prevents Chrome from recognizing the site as installable.
+App.injectPWAManifest=function(){ /* static manifest.webmanifest is authoritative */ };
 
 
 /* ============================================================================
