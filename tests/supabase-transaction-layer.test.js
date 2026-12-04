@@ -112,11 +112,11 @@ test("inventory account mapping command uses a restricted finance RPC", async ()
   });
   assert.equal(result, "feed_inventory");
   assert.equal(client.calls[0].name, "set_inventory_item_account_mapping");
-  assert.deepEqual(client.calls[0].args, {
+  assert.equal(JSON.stringify(client.calls[0].args), JSON.stringify({
     p_organization_id: validRequest().organization_id,
     p_item_id: validRequest().lines[0].item_id,
     p_inventory_account_key: "feed_inventory"
-  });
+  }));
 });
 
 test("inventory account mapping rejects non-inventory accounts before network call", async () => {
