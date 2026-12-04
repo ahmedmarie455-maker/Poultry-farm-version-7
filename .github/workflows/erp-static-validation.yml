@@ -45,7 +45,7 @@ jobs:
             'updateUser({ password })',
             'StorageEngine.saveSnapshot("قبل استيراد ملف JSON")',
             'StorageEngine.recover(importedDB)',
-            'SupabaseDataLayer.create',
+            'create(client)',
             'async loadWorkspace(organizationId)',
             'writesEnabled: false'
           ];
