@@ -5748,7 +5748,6 @@ Views._importBackup = function(input) {
     }
     UI.confirm("سيتم استبدال البيانات الحالية بمحتويات الملف. سيُنشئ النظام نقطة استعادة محلية قبل الاستيراد. هل تريد المتابعة؟", () => {
       try {
-        const previousDB = window.DB;
         const snapshotSaved = StorageEngine.saveSnapshot("قبل استيراد ملف JSON");
         if (!snapshotSaved && !StorageEngine.loadError) throw new Error("تعذر إنشاء نقطة استعادة. صدّر نسخة من البيانات الحالية أولاً.");
         const importedDB = normalizeDB(parsed);
