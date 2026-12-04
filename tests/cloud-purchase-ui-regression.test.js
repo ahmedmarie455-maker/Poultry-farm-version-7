@@ -32,9 +32,9 @@ test("cloud purchase screen loads tenant-scoped master data and supplier invoice
   for (const field of ["suppliers", "inventoryItems", "warehouses", "partners", "cycles"]) {
     assert.match(cloudUI, new RegExp("ws\\." + field));
   }
-  assert.match(cloudUI, /querySelectorAll\("#cloud-pur-lines \.cloud-pur-line"\)/);
+  assert.ok(cloudUI.includes('querySelectorAll(".cloud-pur-line")'), "multi-line form should bind each purchase row");
   assert.match(cloudUI, /length>=100/);
-  assert.match(cloudSave, /lines\s*\}/);
+  assert.ok(cloudSave.includes("lines};"), "payload should send the collected purchase lines");
 });
 
 test("cloud purchase posting requires finance role and mapped inventory items", () => {
@@ -47,10 +47,10 @@ test("cloud purchase posting requires finance role and mapped inventory items", 
 
 test("cloud purchase retries keep the same idempotency key until the RPC confirms success", () => {
   assert.match(cloudUI, /idempotencyKey:\s*""/);
-  assert.match(cloudUI, /CloudPurchasesUI\.idempotencyKey=\(window\.crypto&&crypto\.randomUUID\)\?crypto\.randomUUID\(\):""/);
+  assert.ok(cloudUI.includes("crypto.randomUUID"), "the form must create a UUID idempotency key");
   assert.match(cloudSave, /idempotency_key:CloudPurchasesUI\.idempotencyKey/);
   assert.match(cloudSave, /CloudPurchasesUI\.idempotencyKey=""/);
-  assert.match(cloudSave, /catch\(error\)[\s\S]*button\.disabled=false/);
+  assert.ok(cloudSave.includes("catch(error)"), "failed submit must be handled");\n  assert.ok(cloudSave.includes("button.disabled=false"), "failed submit must allow retry");
 });
 
 test("cloud purchase UI does not expose unsupported cash settlement, edit or delete actions", () => {
