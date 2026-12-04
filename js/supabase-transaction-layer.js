@@ -36,6 +36,9 @@
     const cycleId = requireUuid(request.cycle_id, "cycle_id", true);
     const partnerAmount = decimal(request.partner_capital_amount === undefined ? 0 : request.partner_capital_amount, 2, "partner_capital_amount", 0);
     const partnerAmountValue = Number(partnerAmount);
+    if (partnerAmountValue === 0 && request.partner_id) {
+      throw new Error("partner_id must be omitted when partner_capital_amount is zero.");
+    }
     const partnerId = requireUuid(request.partner_id, "partner_id", partnerAmountValue === 0);
 
     const invoiceNumber = String(request.invoice_number || "").trim();
