@@ -3,20 +3,24 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 
 const html = fs.readFileSync("index.html", "utf8");
-const viewStart = html.indexOf("Views.purchases = function()");
-const viewEnd = html.indexOf("\nViews._openPurchaseModal = function", viewStart);
-assert.notEqual(viewStart, -1, "Purchases view is missing");
-assert.notEqual(viewEnd, -1, "Legacy purchase modal boundary is missing");
-const purchasesView = html.slice(viewStart, viewEnd);
+const purchasesStart = html.indexOf("Views.purchases = function()");
+const purchasesEnd = html.indexOf("\n};", purchasesStart);
+assert.ok(purchasesStart >= 0 && purchasesEnd > purchasesStart, "Purchases view boundaries must exist");
+const purchasesView = html.slice(purchasesStart, purchasesEnd);
 const cloudStart = html.indexOf("const CloudPurchasesUI = {");
 const cloudEnd = html.indexOf("\nViews._loadCloudPurchases = async function", cloudStart);
-assert.notEqual(cloudStart, -1, "Cloud purchases UI controller is missing");
-assert.notEqual(cloudEnd, -1, "Cloud purchases UI controller boundary is missing");
+assert.ok(cloudStart >= 0 && cloudEnd > cloudStart, "Cloud purchases controller boundaries must exist");
 const cloudUI = html.slice(cloudStart, cloudEnd);
-const cloudCreateStart = html.indexOf("Views._saveCloudPurchase = async function()");
-const cloudCreateEnd = html.indexOf("\n};", cloudCreateStart);
-assert.notEqual(cloudCreateStart, -1, "Cloud purchase save handler is missing");
-const cloudSave = html.slice(cloudCreateStart, cloudCreateEnd);
+const modalStart = html.indexOf("Views._openCloudPurchaseModal = function()");
+const saveStart = html.indexOf("Views._saveCloudPurchase = async function()");
+const saveEnd = html.indexOf("\n};", saveStart);
+assert.ok(modalStart >= 0 && saveStart > modalStart && saveEnd > saveStart, "Cloud purchase modal and save handlers must exist");
+const cloudModal = html.slice(modalStart, saveStart);
+const cloudSave = html.slice(saveStart, saveEnd);
+const mappingStart = html.indexOf("Views._saveCloudItemMapping = async function");
+const mappingEnd = html.indexOf("\n};", mappingStart);
+assert.ok(mappingStart >= 0 && mappingEnd > mappingStart, "Cloud inventory mapping handler must exist");
+const mappingSave = html.slice(mappingStart, mappingEnd);
 
 test("Staging purchases view renders cloud records instead of the local purchase ledger", () => {
   assert.match(purchasesView, /MAR3Y_BACKEND === "staging"\) return CloudPurchasesUI\.render\(\)/);
@@ -26,32 +30,33 @@ test("Staging purchases view renders cloud records instead of the local purchase
   assert.match(cloudUI, /بيانات سحابية فقط/);
 });
 
-test("cloud purchase screen loads tenant-scoped master data and supplier invoice lines", () => {
+test("cloud purchase screen loads tenant-scoped master data and renders multi-line purchase entry", () => {
   assert.match(cloudUI, /AuthService\.loadCloudWorkspace/);
   assert.match(cloudUI, /AuthService\.listCloudPurchaseInvoices/);
   for (const field of ["suppliers", "inventoryItems", "warehouses", "partners", "cycles"]) {
     assert.match(cloudUI, new RegExp("ws\\." + field));
   }
-  assert.ok(cloudUI.includes('querySelectorAll(".cloud-pur-line")'), "multi-line form should bind each purchase row");
-  assert.match(cloudUI, /length>=100/);
-  assert.ok(cloudSave.includes("lines};"), "payload should send the collected purchase lines");
+  assert.match(cloudModal, /querySelectorAll\("\.cloud-pur-line"\)/);
+  assert.match(cloudModal, /length>=100/);
+  assert.match(cloudSave, /const lines=\[\]/);
+  assert.match(cloudSave, /lines\}/);
 });
 
-test("cloud purchase posting requires finance role and mapped inventory items", () => {
+test("cloud purchase posting is finance-only and requires mapped inventory accounts", () => {
   assert.match(cloudUI, /\["owner","admin","accountant"\]/);
-  assert.match(cloudUI, /setCloudInventoryAccountMapping/);
+  assert.match(mappingSave, /setCloudInventoryAccountMapping/);
   assert.match(cloudSave, /!item\.inventory_account_key/);
   assert.match(cloudSave, /createCloudPurchaseInvoice\(payload\)/);
   assert.match(html, /المعاملات المالية السحابية متاحة للاختبار على Staging فقط/);
 });
 
-test("cloud purchase retries keep the same idempotency key until the RPC confirms success", () => {
-  assert.match(cloudUI, /idempotencyKey:\s*""/);
-  assert.ok(cloudUI.includes("crypto.randomUUID"), "the form must create a UUID idempotency key");
+test("cloud purchase retries retain one UUID idempotency key until confirmed success", () => {
+  assert.match(cloudModal, /crypto\.randomUUID/);
+  assert.match(cloudModal, /CloudPurchasesUI\.idempotencyKey=/);
   assert.match(cloudSave, /idempotency_key:CloudPurchasesUI\.idempotencyKey/);
   assert.match(cloudSave, /CloudPurchasesUI\.idempotencyKey=""/);
-  assert.ok(cloudSave.includes("catch(error)"), "failed submit must be handled");
-  assert.ok(cloudSave.includes("button.disabled=false"), "failed submit must allow retry");
+  assert.match(cloudSave, /catch\(error\)/);
+  assert.match(cloudSave, /button\.disabled=false/);
 });
 
 test("cloud purchase UI does not expose unsupported cash settlement, edit or delete actions", () => {
