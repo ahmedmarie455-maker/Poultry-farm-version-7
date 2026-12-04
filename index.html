@@ -1980,7 +1980,8 @@ const AuthService = {
   currentUser: null,
   _userFromMembership(authUser, member) {
     const role = String(member.role || "viewer").toLowerCase();
-    const allSections = [...ALL_SECTIONS];
+    // Keep legacy local user administration disabled until server-backed invitations exist.
+    const allSections = ALL_SECTIONS.filter(section => section !== "users");
     const sectionSets = {
       owner: allSections,
       admin: allSections,
@@ -5747,21 +5748,7 @@ Views._importBackup = function(input) {
     }
     UI.confirm("سيتم استبدال البيانات الحالية بمحتويات الملف. سيُنشئ النظام نقطة استعادة محلية قبل الاستيراد. هل تريد المتابعة؟", () => {
       try {
-        const priorUser = AuthService.currentUser;
-        const priorUserId = priorUser && priorUser.id;
-        const priorUsername = priorUser && priorUser.username;
-        const snapshotSaved = StorageEngine.saveSnapshot("قبل استيراد ملف JSON");
-        if (!snapshotSaved && !StorageEngine.loadError) throw new Error("تعذر إنشاء نقطة استعادة. صدّر نسخة من البيانات الحالية أولاً.");
-        window.DB = normalizeDB(parsed);
-        InventoryEngine.recalculateMWAC(window.DB, false);
-        if (!StorageEngine.recover(window.DB)) throw new Error("تعذر حفظ الملف المستورد في التخزين المحلي");
-        const signedInUser = DB.users.find(u => u.id === priorUserId) || DB.users.find(u => String(u.username).toLowerCase() === String(priorUsername || "").toLowerCase());
-        if (signedInUser) {
-          AuthService.currentUser = signedInUser;
-          AuthService.saveSession(signedInUser, true);
-        } else {
-          AuthService.clearSession();
-        }
+        // The verified Supabase identity is independent from imported legacy user records.
         UI.toast("تم استيراد النسخة الاحتياطية وترقيتها إلى V7 بنجاح!", "success");
         if (AuthService.currentUser) {
           App.refreshUI();
