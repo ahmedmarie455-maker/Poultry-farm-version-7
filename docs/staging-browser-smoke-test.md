@@ -40,7 +40,7 @@ Test the Supabase Auth and organization-scoped read path without changing the pr
 
 ## Database grant hardening
 
-The public table-grant hardening migration, `20261204171240_harden_public_table_grants.sql`, and four subsequent database-function hardening migrations were applied to Staging and verified. Staging now has all seventeen migration-history entries tracked in the repository.
+The public table-grant hardening migration, `20261204171240_harden_public_table_grants.sql`, and four subsequent database-function hardening migrations were applied to Staging and verified. Staging now has all eighteen migration-history entries tracked in the repository.
 
 - `anon` has no table or sequence privileges on the application's public schema.
 - `authenticated` retains CRUD table privileges, but no longer has `TRUNCATE`, `REFERENCES`, or `TRIGGER` table privileges.
