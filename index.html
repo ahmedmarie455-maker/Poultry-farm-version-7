@@ -4298,10 +4298,20 @@ Views._openCloudItemMapping = function(itemId) {
     `<button class="btn btn-secondary" type="button" onclick="UI.closeModal()">إلغاء</button><button class="btn btn-primary" type="button" onclick="Views._saveCloudItemMapping('${Utils.esc(itemId)}')">حفظ الربط</button>`);
 };
 Views._saveCloudItemMapping = async function(itemId) {
-  try { await AuthService.setCloudInventoryAccountMapping(itemId,document.getElementById("cloud-item-account").value); UI.closeModal(); UI.toast("تم تحديث ربط حساب المخزون السحابي.","success"); await Views._loadCloudPurchases(); }
-  catch(error) { UI.toast(error.message||"تعذر تحديث الربط.","danger"); }
+  const button = document.querySelector("#modal-footer button.btn-primary");
+  if (button && button.disabled) return;
+  if (button) button.disabled = true;
+  try {
+    await AuthService.setCloudInventoryAccountMapping(itemId,document.getElementById("cloud-item-account").value);
+    UI.closeModal();
+    UI.toast("تم تحديث ربط حساب المخزون السحابي.","success");
+    CloudPurchasesUI.invalidate();
+    await Views._loadCloudPurchases();
+  } catch(error) {
+    if (button) button.disabled = false;
+    UI.toast(error.message||"تعذر تحديث الربط.","danger");
+  }
 };
-
 Views._openCloudPurchaseModal = function() {
   const ws=CloudPurchasesUI.workspace;
   if(!ws||!CloudPurchasesUI.isFinanceUser())return UI.toast("لا توجد صلاحية أو بيانات سحابية لإنشاء فاتورة.","danger");
