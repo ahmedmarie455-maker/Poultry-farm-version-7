@@ -42,3 +42,15 @@ Read-only review of the connected production Supabase project and the current fe
 ## Boundary
 
 This review did not change the production project. The existing nine migration-history entries remain unchanged. The PR remains Draft and must not be merged or deployed based solely on passing static CI.
+
+## Staging environment update — 4 December 2026
+
+A separate Supabase project named **Mar3y ERP Staging** was created in the same Supabase organization and region (`eu-west-1`). Project ref: `kdzuqqxrykbugpovvbgj`. It reached `ACTIVE_HEALTHY` with an empty migration history before setup.
+
+All nine tracked migrations were applied successfully to this new staging database in order. A tenth staging migration, `20261204164341_enforce_cycle_scope_and_index_foreign_keys.sql`, was then applied successfully. It adds the organization-scoped composite foreign key from `stock_movements(cycle_id, organization_id)` to `production_cycles(id, organization_id)`, plus indexes covering the nine previously unindexed foreign keys and the new cycle reference.
+
+The new composite foreign key was queried after migration and confirmed present with `ON DELETE RESTRICT`. The post-migration performance advisor no longer reports unindexed foreign keys. It reports unused indexes only; these are expected on a fresh staging database with no workload and are not grounds for removal.
+
+Important migration-history detail: Supabase's `apply_migration` tool assigned staging migration version identifiers at execution time (for example `20261204164341`) while retaining the supplied migration names. The repository file for the tenth migration uses that exact returned version. The first nine staging version identifiers are also execution-time versions and do not match the original production migration version identifiers; the SQL contents and migration names were applied in the intended order. Do not infer that the staging migration history is byte-for-byte identical to production history.
+
+The production project was not modified. No Auth password-security setting was changed. The `partner` role remains intentionally unsupported by the current database membership constraint pending a permission-matrix decision.
