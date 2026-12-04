@@ -3,67 +3,46 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Mar3y PWA Diagnostic v2</title>
+<title>Mar3y PWA Icon Diagnostic v3</title>
 <style>
-body{font:16px system-ui,sans-serif;background:#071a1b;color:#e8f1ef;margin:0;padding:20px}
-main{max-width:720px;margin:auto}h1{font-size:22px}p{color:#b7c9c5}
-.item{background:#102b2a;border:1px solid #28504b;border-radius:12px;padding:14px;margin:10px 0;overflow-wrap:anywhere}
-.ok{color:#6ee7b7}.bad{color:#fca5a5}.wait{color:#fde68a}small{color:#9db3af}
-button{background:#0f766e;color:white;border:0;padding:12px 16px;border-radius:10px;font-size:16px}
+:root{color-scheme:dark}body{font:16px system-ui,sans-serif;background:#071a1b;color:#e8f1ef;margin:0;padding:18px}main{max-width:760px;margin:auto}h1{font-size:22px}.muted{color:#b7c9c5}.item{background:#102b2a;border:1px solid #28504b;border-radius:12px;padding:13px;margin:10px 0;overflow-wrap:anywhere}.ok{color:#6ee7b7}.bad{color:#fca5a5}.wait{color:#fde68a}button,.link{display:inline-block;background:#0f766e;color:white;border:0;padding:12px 15px;border-radius:10px;font-size:16px;text-decoration:none;margin:5px 4px 5px 0}code{word-break:break-all}
 </style>
 </head>
 <body><main>
-<h1>Mar3y PWA Diagnostic v2</h1>
-<p>This page checks whether Chrome can see the app manifest, icons, and service worker.</p>
+<h1>Mar3y PWA Diagnostic v3</h1>
+<p class="muted">This test checks the published icon using multiple independent decoding methods. It does not modify your app data.</p>
+<a class="link" href="./icons/icon-192.png?direct=1" target="_blank" rel="noopener">Open 192px icon in a new tab</a>
+<button id="run">Run checks again</button>
 <div id="results"></div>
-<button onclick="run()">Run checks again</button>
-</main>
 <script>
-const base=new URL('./',location.href);
 const out=document.getElementById('results');
-function row(label,value,cls='wait'){const d=document.createElement('div');d.className='item';d.innerHTML='<strong>'+label+'</strong><br><span class="'+cls+'"></span>';d.querySelector('span').textContent=value;out.appendChild(d)}
+function row(label,value,ok=null){const d=document.createElement('div');d.className='item';const strong=document.createElement('strong');strong.textContent=label;const span=document.createElement('div');span.className=ok===true?'ok':ok===false?'bad':'wait';span.textContent=value;d.append(strong,span);out.append(d)}
 async function run(){
  out.innerHTML='';
- row('Browser',navigator.userAgent,'wait');
- row('Secure context',String(isSecureContext),isSecureContext?'ok':'bad');
- row('Service Worker API',String('serviceWorker' in navigator),'serviceWorker' in navigator?'ok':'bad');
+ row('Browser',navigator.userAgent);
+ row('Page URL',location.href);
+ row('Service Worker controller',navigator.serviceWorker?.controller?.scriptURL||'No controlling service worker',!!navigator.serviceWorker?.controller);
  try{
-  const u=new URL('manifest.webmanifest',base);
-  const res=await fetch(u,{cache:'no-store'});
-  row('Manifest HTTP',res.status+' '+res.statusText,res.ok?'ok':'bad');
-  const m=await res.json();
-  row('Manifest display',m.display,m.display==='standalone'?'ok':'bad');
-  row('Manifest start_url / scope',m.start_url+' / '+m.scope,'ok');
-  for(const icon of (m.icons||[])){
-   try{
-    const iu=new URL(icon.src,u);
-    const ir=await fetch(iu,{cache:'no-store'});
-    if(!ir.ok)throw new Error('HTTP '+ir.status);
-    const blob=await ir.blob(), bitmap=await createImageBitmap(blob);
-    row('Icon '+icon.sizes,ir.status+'; decoded '+bitmap.width+'×'+bitmap.height+'; '+blob.type,
-      (bitmap.width+'x'+bitmap.height)===icon.sizes?'ok':'bad');
-   }catch(e){row('Icon '+icon.src,String(e),'bad')}
-  }
- }catch(e){row('Manifest error',String(e),'bad')}
- try{
-  const swURL=new URL('sw.js',base);
-  const swRes=await fetch(swURL,{cache:'no-store'});
-  row('Service Worker script',swRes.status+' '+swRes.statusText,swRes.ok?'ok':'bad');
-  let reg=null;
-  try {
-   reg=await navigator.serviceWorker.register('./sw.js',{scope:'./'});
-   await navigator.serviceWorker.ready;
-   row('Service Worker registration','REGISTERED','ok');
-   row('Registration scope',reg.scope,'ok');
-   row('Active worker',reg.active?reg.active.state:'none',reg.active?'ok':'bad');
-   row('Waiting worker',reg.waiting?reg.waiting.state:'none',reg.waiting?'wait':'ok');
-  } catch(e) {
-   row('Service Worker registration failed',e.name+': '+e.message,'bad');
-  }
-  row('Page controlled by SW',String(!!navigator.serviceWorker.controller),navigator.serviceWorker.controller?'ok':'wait');
-  row('Install prompt event','Return to the main app page after this check. Chrome evaluates installation there.','wait');
- }catch(e){row('Service Worker error',String(e),'bad')}
- row('Install prompt event','Open the main app page after this diagnostic. This page actively attempts SW registration.','wait');
+  const mr=await fetch('./manifest.webmanifest?diag='+Date.now(),{cache:'no-store'});
+  row('Manifest request',mr.status+' '+mr.statusText+'; '+(mr.headers.get('content-type')||'no content-type'),mr.ok);
+  const manifest=await mr.json();
+  const icon=(manifest.icons||[]).find(x=>x.sizes==='192x192');
+  if(!icon) throw new Error('No 192x192 icon entry in manifest');
+  const url=new URL(icon.src,location.href);
+  url.searchParams.set('diag',String(Date.now()));
+  row('Icon URL',url.href);
+  const response=await fetch(url.href,{cache:'no-store'});
+  row('Icon HTTP response',response.status+' '+response.statusText+'; type='+(response.headers.get('content-type')||'missing'),response.ok);
+  const blob=await response.blob();
+  row('Downloaded blob',blob.size+' bytes; MIME='+blob.type,blob.size>0 && blob.type==='image/png');
+  const bytes=new Uint8Array(await blob.slice(0,8).arrayBuffer());
+  const signature=Array.from(bytes).map(x=>x.toString(16).padStart(2,'0')).join(' ');
+  row('PNG signature',signature,signature==='89 50 4e 47 0d 0a 1a 0a');
+  try{const bitmap=await createImageBitmap(blob);row('createImageBitmap',bitmap.width+' × '+bitmap.height,bitmap.width===192&&bitmap.height===192);bitmap.close()}catch(e){row('createImageBitmap failed',e.name+': '+e.message,false)}
+  try{const objectURL=URL.createObjectURL(blob);const img=new Image();img.src=objectURL;await img.decode();row('Image.decode()',img.naturalWidth+' × '+img.naturalHeight,img.naturalWidth===192&&img.naturalHeight===192);URL.revokeObjectURL(objectURL)}catch(e){row('Image.decode() failed',e.name+': '+e.message,false)}
+ }catch(e){row('Diagnostic failed',e.name+': '+e.message,false)}
+ try{const keys=await caches.keys();row('Cache Storage keys',keys.length?keys.join(', '):'No caches found')}catch(e){row('Cache Storage',e.message,false)}
 }
+document.getElementById('run').addEventListener('click',run);
 run();
-</script></body></html>
+</script></main></body></html>
