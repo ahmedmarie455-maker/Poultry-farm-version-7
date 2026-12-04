@@ -86,3 +86,8 @@ Formula:
 
 The management rate is an independently configurable agreement term; do not hard-code the illustrative 10% used in examples. The policy for periods with zero or negative distributable profit must prevent a positive percentage-based incentive unless a separately approved fixed/minimum compensation arrangement exists.
 
+## Implementation status — partner allocation calculator
+
+A pure calculation module now exists at `js/partner-allocation-engine.js` and is loaded by the app shell. It calculates the manager incentive from positive distributable profit before allocating the remaining investor pool, keeps the manager's investment allocation separate, and exposes any unallocated investor pool. Its automated tests cover the agreed formula, unset rates, zero/negative profit, invalid percentages, and a manager who is also an investor.
+
+This is calculation groundwork only. It does not yet provide a user-facing configuration or approval workflow, persist period allocations, create payables/settlements, or post accounting journals. The module must not be treated as an enabled financial transaction feature. Cloud financial writes remain disabled.
