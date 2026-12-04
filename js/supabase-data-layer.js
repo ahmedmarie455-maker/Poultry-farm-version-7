@@ -121,7 +121,10 @@
 
       async listJournalEntries(organizationId, options) {
         if (!organizationId) throw new Error("organizationId is required.");
-        await requireIdentity(organizationId);
+        const identity = await requireIdentity(organizationId);
+        if (!["owner", "admin", "accountant"].includes(String(identity.membership.role || "").toLowerCase())) {
+          throw new Error("Finance role required to read journal entries.");
+        }
         const opts = options || {};
         const limit = Math.max(1, Math.min(200, Number(opts.limit) || 50));
         let query = client.from(TABLES.journalEntries).select(COLUMNS.journalEntries)
