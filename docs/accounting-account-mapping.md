@@ -1,0 +1,182 @@
+# Accounting Account Mapping — Mar3y Poultry ERP
+
+**Status:** Design proposal only — not a posting configuration  
+**Target:** `Poultry-farm-version-7`, branch `feature/supabase-auth-integration`, PR #1  
+**Currency:** EGP (the current organization/base-currency configuration)  
+**Production safety:** No financial write path is enabled by this document. No production rows, balances, migrations, or published files are changed by this design.
+
+## 1. Existing chart of accounts verified in Supabase
+
+Use `system_key` as the stable application identifier. Do not bind application logic to account UUIDs, display names, or numeric codes alone. Resolve the account by `organization_id + system_key`, then verify it is active and postable before building journal lines.
+
+| Code | Account | System key | Intended role |
+|---|---|---|---|
+| 1110 | Main cash | `cash_main` | Cash control account |
+| 1120 | Bank accounts | `bank_accounts` | Bank control account |
+| 1200 | Accounts receivable | `accounts_receivable` | Customer control account |
+| 1310 | Feed inventory | `feed_inventory` | Feed stock |
+| 1320 | Medicine and vaccines inventory | `medicine_inventory` | Medicine stock |
+| 1330 | Other farm supplies inventory | `supplies_inventory` | Bedding and other supplies stock |
+| 1400 | Growing flock / production WIP | `growing_flock_wip` | Accumulated production cost |
+| 1510 | Farm buildings and equipment | `farm_fixed_assets` | Capitalized fixed assets |
+| 1590 | Accumulated depreciation | `accumulated_depreciation` | Contra-asset |
+| 2110 | Supplier payables | `supplier_payables` | Supplier control account |
+| 2200 | Partner loans payable | `partner_loans_payable` | Partner loans only |
+| 2300 | Accrued expenses | `accrued_expenses` | Accrued obligations |
+| 3100 | Partner capital | `partner_capital` | Formal capital contributions |
+| 3200 | Retained earnings | `retained_earnings` | Accumulated retained result |
+| 3300 | Partner current accounts | `partner_current_accounts` | Partner settlement/current account |
+| 4100 | Live poultry sales | `live_poultry_sales` | Main poultry revenue |
+| 4200 | Manure and by-product sales | `byproduct_sales` | By-product revenue |
+| 4900 | Other revenue | `other_revenue` | Other revenue |
+| 5100 | Cost of birds sold | `cost_of_birds_sold` | Cost of sales for birds |
+| 6100 | Salaries and wages | `salaries_wages` | Wage expense |
+| 6200 | Electricity and fuel | `electricity_fuel` | Utilities and fuel |
+| 6300 | Veterinary and treatment expenses | `veterinary_expenses` | Veterinary services/treatments |
+| 6400 | Rent expense | `rent_expense` | Rent recognised in the period |
+| 6500 | Transportation and loading | `transport_expense` | Transport and loading |
+| 6600 | Repairs and maintenance | `repairs_maintenance` | Repairs and maintenance |
+| 6700 | Depreciation expense | `depreciation_expense` | Period depreciation |
+| 6800 | Administration and other expenses | `administration_expenses` | General operating/admin expense |
+
+The chart also has non-postable parent/group accounts (1000, 1100, 1300, 1500, 2000, 2100, 3000, 4000, 5000, 6000). They are for reporting hierarchy only and must never receive journal lines.
+
+## 2. Proposed source-to-ledger mapping
+
+The posting examples below assume the invoice/payment split is represented explicitly. An invoice and a settlement may be created in one database RPC, but they remain separate source records/journal events so that partial and multiple payments are auditable.
+
+| Business event | Debit | Credit | Required dimensions / guard |
+|---|---|---|---|
+| Feed purchase invoice | Feed inventory (`feed_inventory`) | Supplier payables (`supplier_payables`) | Supplier party on payable line; inventory movement per line |
+| Medicine/vaccine purchase invoice | Medicine inventory (`medicine_inventory`) | Supplier payables (`supplier_payables`) | Supplier party; item and warehouse |
+| Bedding/general farm-supplies purchase | Other farm supplies (`supplies_inventory`) | Supplier payables (`supplier_payables`) | Do not expense stocked material at purchase |
+| Supplier payment | Supplier payables (`supplier_payables`) | Cash (`cash_main`) or bank (`bank_accounts`) | Supplier party; selected financial account; invoice allocation |
+| Customer poultry invoice | Accounts receivable (`accounts_receivable`) | Live poultry sales (`live_poultry_sales`) | Customer party when any balance remains; cycle reference |
+| Customer collection | Cash/bank | Accounts receivable (`accounts_receivable`) | Customer party; payment allocation |
+| Other revenue — manure/by-products | Cash/bank or receivable | By-product sales (`byproduct_sales`) | Customer/receipt reference as applicable |
+| Other miscellaneous revenue | Cash/bank or receivable | Other revenue (`other_revenue`) | Explicit category and source reference |
+| Operating expense paid by company | Appropriate expense account | Cash/bank | Explicit category, payment source, optional cycle/farm dimension |
+| Expense paid directly by a partner | Appropriate expense, WIP, inventory, or fixed asset | Partner current account (`partner_current_accounts`) | Partner party; keep separate from formal capital and partner loans |
+| Formal partner capital contribution | Cash/bank | Partner capital (`partner_capital`) | Partner party; requires capital transaction type |
+| Formal capital returned | Partner capital (`partner_capital`) | Cash/bank | Partner party; must be approved and recorded as capital reduction |
+| Partner loan received | Cash/bank | Partner loans payable (`partner_loans_payable`) | Partner party; loan agreement/reference |
+| Partner loan repayment | Partner loans payable (`partner_loans_payable`) | Cash/bank | Partner party; cannot exceed outstanding loan |
+| Fixed-asset acquisition | Farm buildings/equipment (`farm_fixed_assets`) | Cash/bank, supplier payable, or partner current account | Asset register link and capitalisation criteria |
+| Depreciation | Depreciation expense (`depreciation_expense`) | Accumulated depreciation (`accumulated_depreciation`) | Asset, period, and unique depreciation run |
+| Feed consumed by a flock | Growing flock WIP (`growing_flock_wip`) | Feed inventory (`feed_inventory`) | Cycle, item, quantity, cost layer/valuation |
+| Medicine/supplies consumed by a flock | Growing flock WIP (`growing_flock_wip`) | Relevant inventory account | Cycle, item, quantity, cost layer/valuation |
+| Cost of birds sold | Cost of birds sold (`cost_of_birds_sold`) | Growing flock WIP (`growing_flock_wip`) | Only after the cycle cost-allocation method is approved and tested |
+
+### Important posting details
+
+- **Purchases:** Post the full invoice value to inventory and supplier payable first. Record the paid portion as a payment against that payable. If a purchase has no supplier, it must be fully settled at creation; do not leave an unassigned payable balance.
+- **Sales:** Post the invoice to receivables and poultry revenue, then record collection against receivables. A walk-in sale without a customer must be fully paid; otherwise require a customer record. The same RPC can save both invoice and initial collection atomically.
+- **Payments:** Supplier payments reduce payables; customer receipts reduce receivables. They are not new expenses or revenue. Keep invoice allocations so one payment can settle multiple invoices and one invoice can have multiple partial payments.
+- **Inventory:** A purchase receipt increases stock. Consumption decreases inventory and either increases flock WIP or an approved expense account. A transfer between warehouses changes location/warehouse sub-ledgers, not total inventory value or profit. Stock-count adjustments need a dedicated approved offset account and documented reason.
+- **Partner-paid expenses:** A payment made from a partner's personal funds is not automatically a cash receipt and is not automatically share capital. The proposed default is to credit the partner current account (3300), with later conversion to capital only through a separate approved transaction.
+- **Partner loans:** Keep them exclusively in 2200. Do not count a loan as ownership, capital contribution, or profit share.
+- **Manual cash/bank vouchers:** Require an explicit counter-account and reason. Internal transfers between cash and bank accounts are balance-sheet movements, not revenue or expense.
+- **Posted transactions:** No hard delete. Corrections use an approved reversal/credit note/new replacement document, preserving the original source and journal audit trail.
+
+## 3. Expense category defaults from the current app
+
+These are proposed defaults only. A category is not a substitute for deciding whether a cost is inventory, flock WIP, a fixed asset, a prepaid amount, or a period expense.
+
+| Current app category | Proposed default | Conditions / caveats |
+|---|---|---|
+| إيجار المزرعة | Rent expense (`rent_expense`) | Only the portion attributable to the current period. Advance rent needs a prepaid-rent asset first. |
+| كهرباء وتدفئة (غاز/سولار) | Electricity and fuel (`electricity_fuel`) | Cycle allocation may be needed for production-cost reporting. |
+| نشارة وفرشة | Supplies inventory (`supplies_inventory`) when stocked | On use, allocate to flock WIP or an approved operating expense policy; do not automatically post all purchases to repairs. |
+| أدوية وتحصينات | Medicine inventory (`medicine_inventory`) when stocked | On administration/consumption, allocate to flock WIP; veterinary service invoices can use `veterinary_expenses`. |
+| رواتب وعمالة | Salaries and wages (`salaries_wages`) | Direct cycle labour may be allocated to WIP if the costing policy requires it. |
+| نقل وتحميل | Transportation and loading (`transport_expense`) | Decide whether inbound freight is part of inventory cost or a period expense. |
+| صيانة وتطهير | Repairs and maintenance (`repairs_maintenance`) | Consumable disinfectants are supplies; material upgrades that extend useful life may qualify as fixed assets. |
+| مصروفات أخرى | Administration and other expenses (`administration_expenses`) | Require an explicit reviewed category/account; never let AI infer a posting account from free text alone. |
+
+## 4. Production-cycle costing decisions that must be resolved
+
+The existing chart contains WIP (1400) and cost of birds sold (5100), but the current local P&L calculates chick, feed, rent, and operating costs using a different calculation path. Cloud postings must not be enabled until the two models reconcile.
+
+1. **Chicks:** Confirm whether chick purchase/placement is debited to flock WIP when the cycle starts, and the exact source of the chick cost and supplier.
+2. **Feed and veterinary stock:** Confirm that stock is expensed to WIP only when actually consumed, not when purchased.
+3. **Shared costs:** Decide which cycle-linked costs (rent, electricity, labour, transport) enter WIP versus current-period expenses, and how shared costs are allocated between cycles.
+4. **Sales cost basis:** Choose and test how the cost of birds sold is calculated (for example, a cycle average cost per live bird with a documented mortality treatment). Do not post 5100 using sales revenue, selling price, or an unverified estimate.
+5. **Mortality:** Decide whether ordinary mortality is absorbed into the cost of surviving birds and abnormal mortality is charged to a separate loss account. The current chart has no dedicated flock-mortality loss account.
+6. **Cycle close:** Specify the final WIP reconciliation when a cycle is completed, including unsold birds, remaining stock, mortality, and cost variance.
+
+## 5. Chart gaps and supporting sub-ledgers
+
+The existing chart is a useful base, but these items are not currently represented clearly enough to post safely:
+
+| Gap | Required design |
+|---|---|
+| Multiple physical cash boxes and bank accounts | Map each app treasury/bank record to a distinct postable GL sub-account (or a formally designed cash/bank sub-ledger). Do not collapse several balances into one 1110/1120 total without a way to reconcile each physical account. |
+| Refundable landlord/security deposit | Add a separate deposit asset account. It is not rent expense and is not partner capital simply because a partner paid it. |
+| Advance rent | Add prepaid rent (asset); release it to rent expense over the covered months. |
+| Partner refundable deposits | Add a separate liability account if the app supports refundable deposits; do not mix with 3100 capital or 2200 loans. |
+| Flock mortality / inventory variance | Add approved loss/variance accounts and explicit normal-vs-abnormal mortality policy before enabling automatic postings. |
+| Opening customer/supplier/stock/cash balances | Define an opening-balance journal and a reviewed opening-balance clearing account; reconcile to source statements and a chosen cutover date. |
+| Partner profit distributions | Define approval and whether distributions pass through retained earnings and/or a partner payable/current account. Computed profit-share percentages alone must never create a financial posting. |
+| Returns and credit notes | Define purchase returns, sales returns, and their stock/payment/receivable effects before allowing edits to posted invoices. |
+
+## 6. Required transaction architecture
+
+A financial save must be a **single PostgreSQL database transaction**, called through a narrowly scoped database function/RPC. The function should validate the authenticated user and organisation role, validate every referenced party/cycle/item/warehouse/account belongs to the same organisation, check the accounting period, write the business document and its lines, write stock movements, create balanced journal(s), post them, and write audit records. Any failure must roll back all of those writes.
+
+Required safeguards:
+
+1. Generate a stable operation UUID/idempotency key once on the client and persist it in the offline outbox. Retrying the same operation must return the original result, not create another invoice, movement, payment, or journal.
+2. Enforce organisation-scoped uniqueness for document idempotency keys and journal idempotency keys. Reject reuse of the same key with a different payload (store/compare a canonical payload hash).
+3. Require non-empty idempotency keys for all stock movements created by financial/operational RPCs; the current unique index alone allows multiple NULL keys.
+4. Use a distinct source record ID for each journal source event (invoice, payment, stock consumption, reversal). Do not use one source ID for two posted journals where the current unique source index forbids it.
+5. Store invoice header, invoice lines, payment header, payment allocations, stock movements, journals, and audit events in the same RPC transaction where they are caused by one user action.
+6. Keep posted journal lines immutable. Correct posted records using reversal/credit-note flows, never direct balance edits.
+7. Use system account keys and organisation-scoped lookups, not hard-coded UUIDs. Validate that every target account is active and postable.
+8. Check party type and party ID against the corresponding organisation-scoped supplier/customer/partner row; `journal_lines.party_id` must not be trusted simply because it is a UUID.
+9. Keep secrets/service-role keys out of the browser. Exposed tables require explicit grants and correct RLS; business writes should go through the approved database function/RPC boundary.
+10. Treat timeout/lost-response retries and duplicate button submissions as normal cases. Idempotency is required even when a client library does not automatically retry a particular HTTP method.
+
+Recommended initial RPC boundaries (names are illustrative, not committed API contracts):
+
+- `create_purchase_with_payment`
+- `create_sales_invoice_with_collection`
+- `record_supplier_payment`
+- `record_customer_receipt`
+- `record_expense`
+- `record_other_revenue`
+- `record_partner_capital_or_current_account_tx`
+- `record_partner_loan_tx`
+- `consume_inventory_for_cycle`
+- `transfer_stock_between_warehouses`
+- `post_manual_cash_bank_voucher`
+
+Use one RPC per cohesive business command, not a sequence of client-side inserts followed by a separate post call.
+
+## 7. Migration and cutover rules
+
+- Do not cast legacy local IDs such as `PUR-...`, `SAL-...`, `EXP-...`, `PTX-...` to UUIDs. Keep a scoped legacy-ID mapping to new UUIDs.
+- Preserve original invoice totals, paid amounts, remaining balances, dates, parties, cycles, and stock history. Do not recompute historical balances from current settings or current item costs.
+- Migrate historical invoice payments as payment records/allocations. Do not represent old paid amounts as fresh income or expenses at cutover.
+- Pick and approve a cutover date; create opening journals for cash, bank, receivables, payables, inventory, fixed assets, partner capital/current balances, partner loans, and any security/prepaid deposits. Reconcile every opening journal before enabling live posting.
+- Keep import preview read-only until duplicate/orphan checks, totals, and reconciliation differences are resolved.
+- The existing source code and current cloud workspace are not yet proof that old local transactions have been migrated or that cloud writes are safe.
+
+## 8. Decisions required before posting is enabled
+
+These are policy decisions, not coding details. The system should remain read-only until they are confirmed:
+
+- Are partner-paid operating/CAPEX costs repayable through partner current accounts, or are they additional capital contributions? The current local partner engine treats some direct partner expenses as contribution basis, while the chart distinguishes 3100 from 3300.
+- Is the EGP 50,000 landlord deposit refundable security, advance rent, or another payment? If refundable, record it as an asset, not rent expense.
+- Should cycle-linked rent, energy, labour, transport, bedding and veterinary costs be accumulated in WIP or expensed as incurred? Define rules for shared costs.
+- What mortality method is used for normal and abnormal mortality?
+- What is the approved cost-of-birds-sold method at each sale and at cycle close?
+- Are there multiple cash boxes/bank accounts, and should each be reconciled to its own GL sub-account?
+- What date is the accounting cutover, and what opening balances are approved?
+
+## 9. Current implementation boundary
+
+Already present in the connected Supabase database: the chart of accounts, accounting periods, journal headers/lines, RLS, journal immutability guards, `post_journal_entry`, `reverse_journal_entry`, and the master-data/inventory ledger tables. The last two database migrations in the repository add master data and indexes.
+
+Not yet implemented/verified by this document: purchase/sales invoice cloud tables, payment allocation tables, expense/revenue cloud writes, partner financial postings, cycle costing journals, complete source-document RPCs, idempotent offline posting, and browser end-to-end tests against a non-production/staging database.
+
+**No production schema changes or financial writes are authorized by this mapping document.** The next implementation step is to resolve the policy decisions, then build and test a staging-safe transaction RPC with idempotency and balanced journals.
