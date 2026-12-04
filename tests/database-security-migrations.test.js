@@ -1,0 +1,47 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+
+const migration = name => fs.readFileSync("supabase/migrations/" + name, "utf8");
+
+test("public SECURITY DEFINER RPCs use a restricted search_path", () => {
+  const sql = migration("20261204173317_harden_security_definer_search_path.sql");
+  for (const signature of [
+    "public.create_organization(text, text)",
+    "public.post_journal_entry(uuid)",
+    "public.reverse_journal_entry(uuid, date, text)"
+  ]) {
+    assert.ok(sql.includes("ALTER FUNCTION " + signature), "missing hardening for " + signature);
+  }
+  assert.equal((sql.match(/SET search_path = pg_catalog, auth, pg_temp/gi) || []).length, 3);
+});
+
+test("remaining public and private application functions exclude public from search_path", () => {
+  const publicSql = migration("20261204173545_harden_remaining_function_search_paths.sql");
+  const privateSql = migration("20261204173622_harden_private_function_search_paths.sql");
+  for (const signature of [
+    "public.guard_journal_entry_mutation()",
+    "public.guard_journal_line_mutation()",
+    "public.start_production_cycle(uuid, date, integer)"
+  ]) assert.ok(publicSql.includes("ALTER FUNCTION " + signature));
+  for (const signature of [
+    "private.has_org_role(uuid, text[])",
+    "private.seed_default_chart_of_accounts(uuid)",
+    "private.prevent_cycle_shed_change()",
+    "private.set_updated_at()"
+  ]) assert.ok(privateSql.includes("ALTER FUNCTION " + signature));
+  assert.doesNotMatch(publicSql + privateSql, /search_path\s*=\s*[^;]*\bpublic\b/i);
+});
+
+test("trigger functions are internal-only and cycle start requires authentication", () => {
+  const sql = migration("20261204173731_restrict_trigger_function_execution.sql");
+  for (const signature of [
+    "public.guard_journal_entry_mutation()",
+    "public.guard_journal_line_mutation()",
+    "private.prevent_cycle_shed_change()",
+    "private.set_updated_at()"
+  ]) {
+    assert.match(sql, new RegExp("REVOKE EXECUTE ON FUNCTION " + signature.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + " FROM PUBLIC, anon, authenticated"));
+  }
+  assert.match(sql, /REVOKE EXECUTE ON FUNCTION public\.start_production_cycle\(uuid, date, integer\) FROM PUBLIC, anon/i);
+});
