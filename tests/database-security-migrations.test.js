@@ -128,3 +128,13 @@ test("inventory account mapping can only be changed through an authenticated fin
   assert.match(sql, /REVOKE ALL ON FUNCTION public\.set_inventory_item_account_mapping\(uuid, uuid, text\) FROM PUBLIC, anon/);
   assert.match(sql, /GRANT EXECUTE ON FUNCTION public\.set_inventory_item_account_mapping\(uuid, uuid, text\) TO authenticated/);
 });
+
+
+test("purchase partner-funded amount precision is enforced by a database trigger", () => {
+  const sql = migration("20261204181822_guard_purchase_partner_amount_precision.sql");
+  assert.match(sql, /CREATE OR REPLACE FUNCTION private\.guard_purchase_partner_amount_precision/);
+  assert.match(sql, /v_raw_amount !~ '\^\[0-9\]\+\(\[\.\]\[0-9\]\{1,2\}\)\?\$'/);
+  assert.match(sql, /v_parsed_amount <> NEW\.partner_capital_amount/);
+  assert.match(sql, /BEFORE INSERT OR UPDATE OF request_payload, partner_capital_amount/);
+  assert.match(sql, /REVOKE ALL ON FUNCTION private\.guard_purchase_partner_amount_precision\(\) FROM PUBLIC, anon, authenticated/);
+});
