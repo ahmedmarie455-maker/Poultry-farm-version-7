@@ -1,0 +1,149 @@
+/* Mar3y ERP — Supabase read-only workspace data layer.
+ * All reads run through the signed-in user's Supabase client and existing RLS.
+ * No service-role key, arbitrary SQL, or write operations belong in this browser module.
+ */
+(function (root) {
+  "use strict";
+
+  const TABLES = Object.freeze({
+    farms: "farms",
+    sheds: "sheds",
+    cycles: "production_cycles",
+    dailyLogs: "cycle_daily_logs",
+    vaccinations: "cycle_vaccinations",
+    checklist: "cycle_checklist_items",
+    accounts: "accounts",
+    periods: "accounting_periods",
+    journalEntries: "journal_entries",
+    journalLines: "journal_lines"
+  });
+
+  const COLUMNS = Object.freeze({
+    farms: "id, organization_id, code, name, address, is_active, created_at",
+    sheds: "id, organization_id, farm_id, code, name, capacity_birds, is_active, created_at",
+    cycles: "id, organization_id, farm_id, shed_id, cycle_code, breed, strain, status, planned_start_date, started_on, ended_on, initial_birds, planned_birds, actual_initial_birds, target_market_age_days, target_average_weight_kg, chick_supplier_id, chick_unit_cost, notes, created_by, created_at, updated_at",
+    dailyLogs: "id, organization_id, cycle_id, log_date, day_number, mortality_birds, cull_birds, feed_kg, feed_cost, average_weight_kg, water_liters, temperature_min_c, temperature_max_c, humidity_percent, medicine_notes, general_notes, recorded_by, created_at, updated_at",
+    vaccinations: "id, organization_id, cycle_id, vaccine_name, target_age_days, scheduled_date, administered_date, dose, administration_route, status, administered_by, notes, recorded_by, created_at, updated_at",
+    checklist: "id, organization_id, cycle_id, title, category, due_date, is_required, is_completed, completed_at, completed_by, sort_order, notes, created_by, created_at, updated_at",
+    accounts: "id, organization_id, account_code, account_name, account_type, normal_balance, parent_account_id, is_postable, is_active, system_key, created_at",
+    periods: "id, organization_id, period_name, starts_on, ends_on, status, closed_at, closed_by, created_at",
+    journalEntries: "id, organization_id, entry_number, entry_date, accounting_period_id, description, source_module, source_table, source_record_id, status, currency_code, exchange_rate, idempotency_key, reversal_of_id, created_by, created_at, posted_by, posted_at",
+    journalLines: "id, organization_id, journal_entry_id, line_number, account_id, description, debit, credit, currency_code, farm_id, shed_id, party_type, party_id, created_at"
+  });
+
+  function create(client) {
+    if (!client || typeof client.from !== "function" || !client.auth) {
+      throw new Error("Supabase client is not initialized.");
+    }
+
+    async function requireIdentity(organizationId) {
+      const { data: userData, error: userError } = await client.auth.getUser();
+      if (userError) throw userError;
+      if (!userData || !userData.user) throw new Error("Authentication required.");
+      const { data: membership, error: membershipError } = await client
+        .from("organization_members")
+        .select("id, organization_id, user_id, display_name, role, is_active")
+        .eq("user_id", userData.user.id)
+        .eq("organization_id", organizationId)
+        .eq("is_active", true)
+        .maybeSingle();
+      if (membershipError) throw membershipError;
+      if (!membership) throw new Error("No active membership for the selected organization.");
+      return { user: userData.user, membership };
+    }
+
+    async function readTable(key, organizationId, configure) {
+      const table = TABLES[key];
+      const columns = COLUMNS[key];
+      if (!table || !columns) throw new Error("Unsupported workspace resource: " + key);
+      let query = client.from(table).select(columns).eq("organization_id", organizationId);
+      if (typeof configure === "function") query = configure(query) || query;
+      const { data, error } = await query;
+      if (error) throw error;
+      return Array.isArray(data) ? data : [];
+    }
+
+    async function readChildren(key, organizationId, cycleIds) {
+      if (!cycleIds.length) return [];
+      return readTable(key, organizationId, query => query.in("cycle_id", cycleIds));
+    }
+
+    return Object.freeze({
+      async loadWorkspace(organizationId) {
+        if (!organizationId) throw new Error("organizationId is required.");
+        const identity = await requireIdentity(organizationId);
+        const [farms, sheds, cycles, accounts, periods] = await Promise.all([
+          readTable("farms", organizationId, q => q.order("name")),
+          readTable("sheds", organizationId, q => q.order("name")),
+          readTable("cycles", organizationId, q => q.order("created_at", { ascending: false })),
+          readTable("accounts", organizationId, q => q.order("account_code")),
+          readTable("periods", organizationId, q => q.order("starts_on", { ascending: false }))
+        ]);
+        const cycleIds = cycles.map(cycle => cycle.id);
+        const [dailyLogs, vaccinations, checklist] = await Promise.all([
+          readChildren("dailyLogs", organizationId, cycleIds),
+          readChildren("vaccinations", organizationId, cycleIds),
+          readChildren("checklist", organizationId, cycleIds)
+        ]);
+        return {
+          organizationId,
+          user: { id: identity.user.id, email: identity.user.email || null },
+          membership: identity.membership,
+          farms, sheds, cycles, dailyLogs, vaccinations, checklist, accounts, periods,
+          loadedAt: new Date().toISOString()
+        };
+      },
+
+      async listJournalEntries(organizationId, options) {
+        if (!organizationId) throw new Error("organizationId is required.");
+        await requireIdentity(organizationId);
+        const opts = options || {};
+        const limit = Math.max(1, Math.min(200, Number(opts.limit) || 50));
+        let query = client.from(TABLES.journalEntries).select(COLUMNS.journalEntries)
+          .eq("organization_id", organizationId)
+          .order("entry_date", { ascending: false })
+          .order("entry_number", { ascending: false })
+          .limit(limit);
+        if (opts.status === "draft" || opts.status === "posted") query = query.eq("status", opts.status);
+        if (opts.fromDate) query = query.gte("entry_date", opts.fromDate);
+        if (opts.toDate) query = query.lte("entry_date", opts.toDate);
+        const { data, error } = await query;
+        if (error) throw error;
+        const entries = Array.isArray(data) ? data : [];
+        if (!entries.length) return [];
+        const ids = entries.map(entry => entry.id);
+        const { data: lines, error: linesError } = await client.from(TABLES.journalLines)
+          .select(COLUMNS.journalLines)
+          .eq("organization_id", organizationId)
+          .in("journal_entry_id", ids)
+          .order("line_number");
+        if (linesError) throw linesError;
+        const grouped = new Map();
+        for (const line of (lines || [])) {
+          if (!grouped.has(line.journal_entry_id)) grouped.set(line.journal_entry_id, []);
+          grouped.get(line.journal_entry_id).push(line);
+        }
+        return entries.map(entry => Object.assign({}, entry, { lines: grouped.get(entry.id) || [] }));
+      },
+
+      async getReadiness(organizationId) {
+        const workspace = await this.loadWorkspace(organizationId);
+        return {
+          organizationId,
+          counts: {
+            farms: workspace.farms.length,
+            sheds: workspace.sheds.length,
+            cycles: workspace.cycles.length,
+            dailyLogs: workspace.dailyLogs.length,
+            accounts: workspace.accounts.length,
+            periods: workspace.periods.length
+          },
+          readOnly: true,
+          writesEnabled: false
+        };
+      }
+    });
+  }
+
+  root.SupabaseDataLayer = Object.freeze({ create, tables: TABLES });
+})(typeof window !== "undefined" ? window : globalThis);
