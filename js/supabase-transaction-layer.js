@@ -87,6 +87,28 @@
     }
 
     return Object.freeze({
+      async setInventoryAccountMapping(request) {
+        if (!request || typeof request !== "object") throw new Error("Inventory mapping request is required.");
+        const organizationId = requireUuid(request.organization_id, "organization_id", false);
+        const itemId = requireUuid(request.item_id, "item_id", false);
+        const allowedKeys = ["feed_inventory", "medicine_inventory", "supplies_inventory"];
+        const accountKey = String(request.inventory_account_key || "");
+        if (!allowedKeys.includes(accountKey)) throw new Error("Unsupported inventory account mapping.");
+
+        const { data: userData, error: userError } = await client.auth.getUser();
+        if (userError) throw userError;
+        if (!userData || !userData.user) throw new Error("Authentication required.");
+
+        const { data, error } = await client.rpc("set_inventory_item_account_mapping", {
+          p_organization_id: organizationId,
+          p_item_id: itemId,
+          p_inventory_account_key: accountKey
+        });
+        if (error) throw error;
+        if (data !== accountKey) throw new Error("The inventory mapping RPC returned an unexpected response.");
+        return data;
+      },
+
       async createPurchaseInvoice(request) {
         const payload = normalizePurchaseRequest(request);
         const { data: userData, error: userError } = await client.auth.getUser();
