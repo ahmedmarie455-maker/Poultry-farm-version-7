@@ -46,8 +46,6 @@ jobs:
             'organization_members',
             'databaseRole === "farm_manager" ? "supervisor" : databaseRole',
             'resetPasswordForEmail',
-            'window.location.search',
-            'email rate limit exceeded',
             'PASSWORD_RECOVERY',
             'updateUser({ password })',
             'StorageEngine.saveSnapshot("قبل استيراد ملف JSON")',
@@ -58,6 +56,9 @@ jobs:
             'async loadWorkspace(organizationId)',
             'writesEnabled: false'
           ];
+          if (!html.includes('window.location.search') || !html.includes('email rate limit exceeded')) {
+            throw new Error('Password recovery must preserve backend selection and explain email rate limits');
+          }
           const htmlMarkers = required.slice(0, 11);
           for (const marker of htmlMarkers) {
             if (!html.includes(marker)) throw new Error('Missing required auth implementation: ' + marker);
