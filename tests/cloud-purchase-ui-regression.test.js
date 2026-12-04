@@ -50,7 +50,8 @@ test("cloud purchase retries keep the same idempotency key until the RPC confirm
   assert.ok(cloudUI.includes("crypto.randomUUID"), "the form must create a UUID idempotency key");
   assert.match(cloudSave, /idempotency_key:CloudPurchasesUI\.idempotencyKey/);
   assert.match(cloudSave, /CloudPurchasesUI\.idempotencyKey=""/);
-  assert.ok(cloudSave.includes("catch(error)"), "failed submit must be handled");\n  assert.ok(cloudSave.includes("button.disabled=false"), "failed submit must allow retry");
+  assert.ok(cloudSave.includes("catch(error)"), "failed submit must be handled");
+  assert.ok(cloudSave.includes("button.disabled=false"), "failed submit must allow retry");
 });
 
 test("cloud purchase UI does not expose unsupported cash settlement, edit or delete actions", () => {
