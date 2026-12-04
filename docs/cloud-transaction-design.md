@@ -2,7 +2,7 @@
 
 ## Status
 
-This is the design boundary for the next cloud phase. The current cloud workspace is still read-only. No local business records are being uploaded by this work.
+This remains the design boundary for the cloud finance phase. The workspace read layer is read-only, and no local business records are being uploaded. A narrow Staging-only purchase invoice RPC and finance-only inventory account mapping RPC now exist, but the legacy Purchases screen is not wired to them. The implemented purchase command supports only supplier credit and direct partner-funded amounts; cash/bank settlements and the wider finance workflow remain unavailable.
 
 ## Source transaction behavior confirmed in the current v7 code
 
@@ -66,7 +66,7 @@ The code/schema phase must settle these before enabling financial writes:
 - opening balances and migration date;
 - behavior for closed periods, posted-document edits, voids, and reversals.
 
-Partner-funded company costs are no longer an open policy decision: credit partner capital (3100) as confirmed by the user, keep loans in 2200, and do not automatically mutate ownership or explicit profit-share percentages. The remaining posting rules still need to be implemented and tested; keep cloud writes disabled. Posted financial documents must not be hard-deleted; corrections should use audited reversals/credit notes.
+Partner-funded company costs are no longer an open policy decision: credit partner capital (3100) as confirmed by the user, keep loans in 2200, and do not automatically mutate ownership or explicit profit-share percentages. The remaining posting rules still need to be implemented and tested. The narrow Staging purchase RPC is an exception with an explicitly limited supported event; do not expand it or enable the legacy UI until the additional posting and cash/bank policies are implemented. Posted financial documents must not be hard-deleted; corrections should use audited reversals/credit notes.
 
 ## Partner profit allocation and management incentive policy
 
@@ -91,3 +91,20 @@ The management rate is an independently configurable agreement term; do not hard
 A pure calculation module now exists at `js/partner-allocation-engine.js` and is loaded by the app shell. It calculates the manager incentive from positive distributable profit before allocating the remaining investor pool, keeps the manager's investment allocation separate, and exposes any unallocated investor pool. Its automated tests cover the agreed formula, unset rates, zero/negative profit, invalid percentages, and a manager who is also an investor.
 
 This is calculation groundwork only. It does not yet provide a user-facing configuration or approval workflow, persist period allocations, create payables/settlements, or post accounting journals. The module must not be treated as an enabled financial transaction feature. Cloud financial writes remain disabled.
+
+
+## Implementation update — first purchase RPC (Staging only)
+
+Implemented and applied migrations:
+
+- `20261204180834_create_atomic_purchase_invoice.sql`
+- `20261204181433_index_purchase_invoice_foreign_keys.sql`
+- `20261204181618_add_inventory_account_mapping_rpc.sql`
+
+The purchase RPC performs an atomic inventory receipt and purchase posting. It snapshots supplier/item/warehouse data, records invoice lines, writes stock-in movements, creates a balanced journal and audit event, and makes same-payload retries idempotent. Organization scope and finance-role authorization are checked in the database. Direct writes to purchase invoice tables are revoked; authenticated users may only read those tables under finance-role RLS. Inventory account mapping is configured through its own finance-only RPC and audited.
+
+The deliberately limited posting rule is: debit the item's finance-approved inventory account; credit partner capital (3100) for the portion personally paid by a partner; credit supplier payables (2110) for the remaining amount. No cash/bank posting is supported in this slice. The operation rejects items without an approved inventory account mapping. The RPC is on Staging only and the existing local Purchases screen still does not invoke it.
+
+A rollback-only Staging integration test passed: a two-line EGP 320 invoice generated two stock movements and a balanced journal (EGP 320 debit and credit), with EGP 100 partner capital and EGP 220 supplier payable. A retry returned the same invoice and journal and produced no duplicates. One audit event was generated. The entire test transaction was rolled back and fixture queries returned zero. A separate role test showed finance mapping succeeds with one audit event while a temporary storekeeper membership is rejected; that test also rolled back.
+
+Not included: cash/bank settlements, supplier payment allocations, purchase returns/credit notes, posting edits/reversals through a full business UI, sales invoices and receipts, expense/revenue transactions, partner loan workflows, WIP consumption/COGS, or local-to-cloud migration. Cloud transaction client unit tests exist, but the legacy UI remains local-storage based for purchases. Do not represent the whole finance engine as enabled.
