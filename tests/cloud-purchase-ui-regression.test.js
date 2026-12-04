@@ -71,3 +71,14 @@ test("inventory account mapping cannot be inserted or updated through direct aut
   assert.match(migration, /GRANT UPDATE \([\s\S]*?updated_at\s*\) ON TABLE public\.inventory_items TO authenticated/);
   assert.doesNotMatch(migration, /GRANT (?:INSERT|UPDATE) \([\s\S]*?inventory_account_key[\s\S]*?\) ON TABLE public\.inventory_items TO authenticated/);
 });
+
+test("Staging master data setup uses authenticated RLS inserts and role-scoped forms", () => {
+  assert.match(html, /async createCloudMasterRecord\(kind, values\)/);
+  assert.match(html, /MAR3Y_BACKEND !== "staging"/);
+  assert.match(html, /supabaseClient\.from\(spec\.table\)\.insert\(record\)/);
+  assert.match(html, /financeRoles = \["owner","admin","accountant"\]/);
+  assert.match(html, /operationsRoles = \["owner","admin","farm_manager","storekeeper"\]/);
+  assert.match(html, /Views\._openCloudMasterModal/);
+  assert.match(html, /Views\._saveCloudMaster/);
+  assert.match(html, /لا يتم إنشاء أي بيانات افتراضية/);
+});
