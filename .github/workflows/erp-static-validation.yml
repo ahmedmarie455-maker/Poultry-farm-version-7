@@ -49,9 +49,17 @@ jobs:
             'async loadWorkspace(organizationId)',
             'writesEnabled: false'
           ];
-          for (const marker of required) {
-            if (!html.includes(marker)) throw new Error('Missing required implementation: ' + marker);
+          const htmlMarkers = required.slice(0, 9);
+          for (const marker of htmlMarkers) {
+            if (!html.includes(marker)) throw new Error('Missing required auth implementation: ' + marker);
           }
-          if (/service[_-]?role/i.test(html)) throw new Error('A service-role credential must never be shipped to the browser');
-          console.log('Validated ' + scripts.length + ' inline JavaScript blocks and ' + required.length + ' integration safeguards.');
+          for (const marker of required.slice(9)) {
+            if (!dataLayer.includes(marker)) throw new Error('Missing required data-layer safeguard: ' + marker);
+          }
+          if (/service[_-]?role/i.test(html + dataLayer)) throw new Error('A service-role credential must never be shipped to the browser');
+          if (!html.includes('./js/supabase-data-layer.js')) throw new Error('Supabase data layer is not loaded by the app shell');
+          console.log('Validated ' + scripts.length + ' inline JavaScript blocks, the Supabase data layer, and ' + required.length + ' integration safeguards.');
           NODE
+
+      - name: Run Supabase data-layer unit tests
+        run: node --test tests/supabase-data-layer.test.js
