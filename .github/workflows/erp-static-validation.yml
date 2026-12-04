@@ -23,6 +23,7 @@ jobs:
           const vm = require('node:vm');
           const html = fs.readFileSync('index.html', 'utf8');
           const dataLayer = fs.readFileSync('js/supabase-data-layer.js', 'utf8');
+          const serviceWorker = fs.readFileSync('sw.js', 'utf8');
           new vm.Script(dataLayer, { filename: 'supabase-data-layer.js' });
           const openTags = [...html.matchAll(/<script\b[^>]*>/gi)];
           const scripts = [];
@@ -60,6 +61,8 @@ jobs:
           }
           if (/(?:SUPABASE_)?SERVICE_ROLE_KEY\\s*[:=]/i.test(html + dataLayer)) throw new Error('A service-role credential must never be shipped to the browser');
           if (!html.includes('./js/supabase-data-layer.js')) throw new Error('Supabase data layer is not loaded by the app shell');
+          if (!serviceWorker.includes('./js/supabase-data-layer.js')) throw new Error('Supabase data layer is not precached for offline app-shell loading');
+          if (!/mar3y-erp-v12/.test(serviceWorker)) throw new Error('Service worker cache version was not bumped for the new app-shell asset');
           console.log('Validated ' + scripts.length + ' inline JavaScript blocks, the Supabase data layer, and ' + required.length + ' integration safeguards.');
           NODE
 
