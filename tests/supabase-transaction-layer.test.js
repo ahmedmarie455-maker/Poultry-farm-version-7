@@ -38,6 +38,9 @@ function fakeClient(options = {}) {
     rpc: async (name, args) => {
       calls.push({ name, args });
       if (options.rpcError) return { data: null, error: options.rpcError };
+      if (name === "set_inventory_item_account_mapping") {
+        return { data: args.p_inventory_account_key, error: null };
+      }
       return {
         data: {
           purchase_invoice_id: "80000000-0000-4000-8000-000000000001",
@@ -96,4 +99,33 @@ test("purchase command rejects malformed RPC responses", async () => {
   client.rpc = async () => ({ data: { status: "posted" }, error: null });
   const layer = context.window.SupabaseTransactionLayer.create(client);
   await assert.rejects(() => layer.createPurchaseInvoice(validRequest()), /unexpected response/);
+});
+
+
+test("inventory account mapping command uses a restricted finance RPC", async () => {
+  const client = fakeClient();
+  const layer = context.window.SupabaseTransactionLayer.create(client);
+  const result = await layer.setInventoryAccountMapping({
+    organization_id: validRequest().organization_id,
+    item_id: validRequest().lines[0].item_id,
+    inventory_account_key: "feed_inventory"
+  });
+  assert.equal(result, "feed_inventory");
+  assert.equal(client.calls[0].name, "set_inventory_item_account_mapping");
+  assert.deepEqual(client.calls[0].args, {
+    p_organization_id: validRequest().organization_id,
+    p_item_id: validRequest().lines[0].item_id,
+    p_inventory_account_key: "feed_inventory"
+  });
+});
+
+test("inventory account mapping rejects non-inventory accounts before network call", async () => {
+  const client = fakeClient();
+  const layer = context.window.SupabaseTransactionLayer.create(client);
+  await assert.rejects(() => layer.setInventoryAccountMapping({
+    organization_id: validRequest().organization_id,
+    item_id: validRequest().lines[0].item_id,
+    inventory_account_key: "partner_capital"
+  }), /Unsupported inventory account mapping/);
+  assert.equal(client.calls.length, 0);
 });
