@@ -1236,6 +1236,7 @@ html[lang="ar"] .sidebar, html[lang="ar"] .bottom-nav { direction:rtl; }
         <path d="M22 50 H42" stroke="#5eead4" stroke-width="4" stroke-linecap="round"/>
       </svg>
     </div>
+    <div id="environment-banner" style="display:none;position:fixed;top:10px;right:10px;z-index:100000;padding:7px 12px;border-radius:999px;background:#b45309;color:#fff;font-size:11px;font-weight:800;box-shadow:0 2px 10px #0002">STAGING TEST ENVIRONMENT</div>
     <div class="login-title" id="login-farm-name">Mar3y Poultry Farm</div>
     <div class="login-sub">
       نظام إدارة ومحاسبة مزارع الدواجن المتكامل
@@ -1333,8 +1334,27 @@ html[lang="ar"] .sidebar, html[lang="ar"] .bottom-nav { direction:rtl; }
 <script>
 "use strict";
 
-const SUPABASE_URL = "https://blhdqgzewggpubfxycwj.supabase.co";
-const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_GrWD9OjPK9ypLZfFSX96Bg_7Rn8JU4Q";
+// Explicit staging opt-in: production remains the default for every existing install.
+const MAR3Y_BACKEND = new URLSearchParams(window.location.search).get("backend") === "staging"
+  ? "staging"
+  : "production";
+const SUPABASE_CONFIG = MAR3Y_BACKEND === "staging"
+  ? {
+      url: "https://kdzuqqxrykbugpovvbgj.supabase.co",
+      publishableKey: "sb_publishable_J0BOFUe5eV6przfJLkZrcw_PV6vsLf-"
+    }
+  : {
+      url: "https://blhdqgzewggpubfxycwj.supabase.co",
+      publishableKey: "sb_publishable_GrWD9OjPK9ypLZfFSX96Bg_7Rn8JU4Q"
+    };
+const SUPABASE_URL = SUPABASE_CONFIG.url;
+const SUPABASE_PUBLISHABLE_KEY = SUPABASE_CONFIG.publishableKey;
+if (MAR3Y_BACKEND === "staging") {
+  const banner = document.getElementById("environment-banner");
+  if (banner) banner.style.display = "block";
+  document.title = "[STAGING] " + document.title;
+  console.info("Mar3y ERP connected to Supabase STAGING:", SUPABASE_URL);
+}
 if (!window.supabase || !window.supabase.createClient) {
   console.error("Supabase JavaScript SDK failed to load.");
 }
