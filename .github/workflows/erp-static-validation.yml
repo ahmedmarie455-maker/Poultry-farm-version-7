@@ -97,11 +97,12 @@ jobs:
             20261204164341_enforce_cycle_scope_and_index_foreign_keys.sql
             20261204171240_harden_public_table_grants.sql
             20261204173317_harden_security_definer_search_path.sql
+            20261204173545_harden_remaining_function_search_paths.sql
           )
           for file in "${expected[@]}"; do
             test -s "supabase/migrations/$file" || { echo "Missing migration: $file"; exit 1; }
           done
-          echo "All twelve applied Supabase migration files are tracked."
+          echo "All thirteen applied Supabase migration files are tracked."
 
       - name: Run Supabase and migration-planner unit tests
         run: node --test tests/supabase-data-layer.test.js tests/cloud-migration-planner.test.js tests/partner-allocation-engine.test.js tests/auth-recovery-regression.test.js
