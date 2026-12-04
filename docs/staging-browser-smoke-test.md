@@ -40,7 +40,7 @@ Test the Supabase Auth and organization-scoped read path without changing the pr
 
 ## Database grant hardening
 
-The public table-grant hardening migration, `20261204171240_harden_public_table_grants.sql`, and four subsequent database-function hardening migrations were applied to Staging and verified. Staging now has all twenty-one migration-history entries tracked in the repository.
+The public table-grant hardening migration, `20261204171240_harden_public_table_grants.sql`, and four subsequent database-function hardening migrations were applied to Staging and verified. Staging now has all twenty-two migration-history entries tracked in the repository.
 
 - `anon` has no table or sequence privileges on the application's public schema.
 - `authenticated` retains CRUD table privileges, but no longer has `TRUNCATE`, `REFERENCES`, or `TRIGGER` table privileges.
@@ -97,3 +97,8 @@ Migrations `20261204180834_create_atomic_purchase_invoice.sql`, `20261204181433_
 **Important UI boundary:** the Supabase transaction client is now loaded by the app shell and covered by unit tests, but the existing legacy Purchases screen still uses its local transaction engine. The purchase RPC is not yet wired into that screen. Do not enter production purchases expecting this staging RPC to update the visible local app, and do not treat the current screen as cloud-synced.
 
 Current checks: 21 public tables with RLS, zero anon table grants, zero application functions with an explicit `search_path` containing `public`; `anon` cannot execute either purchase RPC and cannot insert purchase tables. Security Advisor still reports five authenticated-callable SECURITY DEFINER endpoints (organization creation, journal post/reversal, purchase invoice creation, and inventory account mapping) plus the existing leaked-password protection warning. These are visible warnings, not waived controls; their bodies and role checks remain subject to review.
+
+
+## Partner contribution precision guard
+
+Migration `20261204181822_guard_purchase_partner_amount_precision.sql` adds a server-side trigger on purchase invoice headers. It checks the original request payload before accepting the rounded numeric column value, rejecting partner-funded amounts with more than two decimal places or a payload/value mismatch. This closes a direct-RPC input gap that a browser-only decimal validator could not enforce. A rollback-only Staging test submitted EGP 100.123; the RPC rejected it and no invoice or journal remained. The trigger function has no EXECUTE grant for anon or authenticated users; it only runs as a table trigger.
