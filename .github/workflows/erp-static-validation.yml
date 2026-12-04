@@ -23,10 +23,12 @@ jobs:
           const vm = require('node:vm');
           const html = fs.readFileSync('index.html', 'utf8');
           const dataLayer = fs.readFileSync('js/supabase-data-layer.js', 'utf8');
+          const transactionLayer = fs.readFileSync('js/supabase-transaction-layer.js', 'utf8');
           const migrationPlanner = fs.readFileSync('js/cloud-migration-planner.js', 'utf8');
           const allocationEngine = fs.readFileSync('js/partner-allocation-engine.js', 'utf8');
           const serviceWorker = fs.readFileSync('sw.js', 'utf8');
           new vm.Script(dataLayer, { filename: 'supabase-data-layer.js' });
+          new vm.Script(transactionLayer, { filename: 'supabase-transaction-layer.js' });
           new vm.Script(migrationPlanner, { filename: 'cloud-migration-planner.js' });
           new vm.Script(allocationEngine, { filename: 'partner-allocation-engine.js' });
           const openTags = [...html.matchAll(/<script\b[^>]*>/gi)];
@@ -69,16 +71,19 @@ jobs:
           for (const marker of required.slice(11)) {
             if (!dataLayer.includes(marker)) throw new Error('Missing required data-layer safeguard: ' + marker);
           }
-          if (/(?:SUPABASE_)?SERVICE_ROLE_KEY\\s*[:=]/i.test(html + dataLayer)) throw new Error('A service-role credential must never be shipped to the browser');
+          if (/(?:SUPABASE_)?SERVICE_ROLE_KEY\\s*[:=]/i.test(html + dataLayer + transactionLayer)) throw new Error('A service-role credential must never be shipped to the browser');
           if (!html.includes('./js/supabase-data-layer.js')) throw new Error('Supabase data layer is not loaded by the app shell');
+          if (!html.includes('./js/supabase-transaction-layer.js')) throw new Error('Supabase transaction client is not loaded by the app shell');
+          if (!transactionLayer.includes('create_purchase_invoice') || !transactionLayer.includes('idempotency_key')) throw new Error('Atomic purchase RPC client safeguards are missing');
           if (!html.includes('./js/cloud-migration-planner.js')) throw new Error('Cloud migration planner is not loaded by the app shell');
           if (!html.includes('./js/partner-allocation-engine.js')) throw new Error('Partner allocation engine is not loaded by the app shell');
           if (!html.includes('CloudMigrationPreview.run()')) throw new Error('Cloud migration preview UI is not available from settings');
           if (!serviceWorker.includes('./js/supabase-data-layer.js')) throw new Error('Supabase data layer is not precached for offline app-shell loading');
+          if (!serviceWorker.includes('./js/supabase-transaction-layer.js')) throw new Error('Supabase transaction client is not precached for offline app-shell loading');
           if (!serviceWorker.includes('./js/cloud-migration-planner.js')) throw new Error('Cloud migration planner is not precached for offline app-shell loading');
           if (!serviceWorker.includes('./js/partner-allocation-engine.js')) throw new Error('Partner allocation engine is not precached for offline app-shell loading');
           if (!migrationPlanner.includes('syncReady: false') || !migrationPlanner.includes('writesEnabled: false')) throw new Error('Migration preview must remain read-only');
-          if (!/mar3y-erp-v16/.test(serviceWorker)) throw new Error('Service worker cache version was not bumped for the new app-shell asset');
+          if (!/mar3y-erp-v17/.test(serviceWorker)) throw new Error('Service worker cache version was not bumped for the new app-shell asset');
           console.log('Validated ' + scripts.length + ' inline JavaScript blocks, the Supabase data layer, and ' + required.length + ' integration safeguards.');
           NODE
 
@@ -103,11 +108,12 @@ jobs:
             20261204175231_restrict_partner_financial_visibility.sql
             20261204175330_restrict_financial_read_visibility.sql
             20261204180145_make_journal_posting_idempotent.sql
+          20261204180834_create_atomic_purchase_invoice.sql
           )
           for file in "${expected[@]}"; do
             test -s "supabase/migrations/$file" || { echo "Missing migration: $file"; exit 1; }
           done
-          echo "All eighteen applied Supabase migration files are tracked."
+          echo "All nineteen applied Supabase migration files are tracked."
 
       - name: Run Supabase and migration-planner unit tests
-        run: node --test tests/supabase-data-layer.test.js tests/cloud-migration-planner.test.js tests/partner-allocation-engine.test.js tests/auth-recovery-regression.test.js tests/database-security-migrations.test.js
+        run: node --test tests/supabase-data-layer.test.js tests/cloud-migration-planner.test.js tests/partner-allocation-engine.test.js tests/auth-recovery-regression.test.js tests/database-security-migrations.test.js tests/supabase-transaction-layer.test.js
