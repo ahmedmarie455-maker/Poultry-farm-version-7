@@ -107,3 +107,24 @@ Migration `20261204182233_guard_purchase_partner_amount_precision.sql` adds a se
 ## Staging-only application service gate
 
 The app-level `AuthService` now exposes `createCloudPurchaseInvoice`, `setCloudInventoryAccountMapping`, and `listCloudPurchaseInvoices`. The write wrappers hard-stop unless `?backend=staging` is explicitly selected, derive the organization ID from the active membership (rather than trusting a form-supplied organization), and require owner/admin/accountant membership. The shared transaction client remains loaded in the app shell and the service worker cache was bumped to v18. This is still a service/API integration only: the legacy Purchases screen has not been connected to these methods.
+
+
+## Automated Chromium browser smoke test
+
+The repository includes a Playwright browser smoke test and a GitHub Actions workflow:
+
+- `playwright.config.cjs` starts a temporary local static server for the checked-out branch.
+- `tests/staging-browser-smoke.spec.cjs` verifies the Staging banner, Staging page title, visible login form, Supabase SDK initialization, and absence of browser JavaScript exceptions.
+- The authenticated test signs into the **Staging** project, checks the active workspace, opens Purchases, and loads the cloud workspace. It asserts all Supabase traffic uses the Staging project and that the browser performs no REST table writes during this read-only journey.
+- The authenticated test deliberately creates no supplier, partner, warehouse, item, invoice, stock movement, or journal record.
+
+To enable the authenticated test, add these repository Actions secrets:
+
+- `STAGING_E2E_EMAIL`: email of the dedicated Staging test owner account.
+- `STAGING_E2E_PASSWORD`: that Staging account's password.
+
+Never use Production credentials, and never put a password in source code, a workflow input, a commit, or a chat message. Without both secrets, the unauthenticated browser-shell test still runs and the authenticated test is explicitly skipped.
+
+Run **Actions → Staging browser smoke test → Run workflow** to execute the test manually after setting the secrets. The workflow also runs for pull requests targeting `feature/purchases-cloud-ui` when relevant application or test files change.
+
+This browser check validates login and read-only cloud loading only. A real invoice-entry test still requires the company's true supplier, partner, warehouse, inventory-item and finance-approved account-mapping data to be entered into Staging first. No sample company data is seeded automatically.
