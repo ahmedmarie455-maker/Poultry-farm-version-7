@@ -37,3 +37,15 @@ Test the Supabase Auth and organization-scoped read path without changing the pr
 - No production deployment, Pages source change, PR merge, or production database change is authorized by this test.
 - Cloud workspace reads remain read-only in the browser data layer; `writesEnabled` remains false.
 - This smoke test does not prove journal posting, financial transactions, or full RLS isolation between two real user accounts. Those require dedicated automated/integration tests.
+
+## Database grant hardening
+
+The eleventh migration, `20261204171240_harden_public_table_grants.sql`, was applied to Staging and verified.
+
+- `anon` has no table or sequence privileges on the application's public schema.
+- `authenticated` retains CRUD table privileges, but no longer has `TRUNCATE`, `REFERENCES`, or `TRIGGER` table privileges.
+- PostgreSQL default privileges for future public tables/sequences created by the migration role `postgres` were tightened for the same boundary.
+- RLS remains enabled on all 19 public application tables; policies are scoped to authenticated organization members and roles.
+- The migration did not alter Production.
+
+The default privileges owned by the separate platform role `supabase_admin` were not changed because the migration role cannot alter another role's defaults. The repository's hosted migrations run as `postgres`, and those defaults are now hardened for subsequent migration-created objects.
