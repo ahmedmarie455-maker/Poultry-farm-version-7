@@ -75,6 +75,14 @@ jobs:
           if (!html.includes('./js/supabase-data-layer.js')) throw new Error('Supabase data layer is not loaded by the app shell');
           if (!html.includes('./js/supabase-transaction-layer.js')) throw new Error('Supabase transaction client is not loaded by the app shell');
           if (!transactionLayer.includes('create_purchase_invoice') || !transactionLayer.includes('idempotency_key')) throw new Error('Atomic purchase RPC client safeguards are missing');
+          for (const marker of [
+            'MAR3Y_BACKEND !== "staging"',
+            'async createCloudPurchaseInvoice(request)',
+            'async setCloudInventoryAccountMapping(itemId, accountKey)',
+            'async listCloudPurchaseInvoices(options = {})'
+          ]) {
+            if (!html.includes(marker)) throw new Error('Missing staging-gated finance integration: ' + marker);
+          }
           if (!html.includes('./js/cloud-migration-planner.js')) throw new Error('Cloud migration planner is not loaded by the app shell');
           if (!html.includes('./js/partner-allocation-engine.js')) throw new Error('Partner allocation engine is not loaded by the app shell');
           if (!html.includes('CloudMigrationPreview.run()')) throw new Error('Cloud migration preview UI is not available from settings');
@@ -83,7 +91,7 @@ jobs:
           if (!serviceWorker.includes('./js/cloud-migration-planner.js')) throw new Error('Cloud migration planner is not precached for offline app-shell loading');
           if (!serviceWorker.includes('./js/partner-allocation-engine.js')) throw new Error('Partner allocation engine is not precached for offline app-shell loading');
           if (!migrationPlanner.includes('syncReady: false') || !migrationPlanner.includes('writesEnabled: false')) throw new Error('Migration preview must remain read-only');
-          if (!/mar3y-erp-v17/.test(serviceWorker)) throw new Error('Service worker cache version was not bumped for the new app-shell asset');
+          if (!/mar3y-erp-v18/.test(serviceWorker)) throw new Error('Service worker cache version was not bumped for the new app-shell asset');
           console.log('Validated ' + scripts.length + ' inline JavaScript blocks, the Supabase data layer, and ' + required.length + ' integration safeguards.');
           NODE
 
