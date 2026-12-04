@@ -1,14 +1,25 @@
-/* Mar3y ERP PWA service worker. Bump CACHE_VERSION when publishing a new release. */
-const CACHE_VERSION = 'mar3y-erp-v2';
-const APP_SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-512-maskable.png'];
-self.addEventListener('install', event => { event.waitUntil(caches.open(CACHE_VERSION).then(cache => cache.addAll(APP_SHELL)).then(() => self.skipWaiting())); });
-self.addEventListener('activate', event => { event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key !== CACHE_VERSION).map(key => caches.delete(key)))).then(() => self.clients.claim())); });
+/* Mar3y ERP PWA service worker. Cache v3 fixes install assets and static manifest. */
+const CACHE_VERSION = 'mar3y-erp-v3';
+const APP_SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.svg', './icons/icon-512.svg'];
+self.addEventListener('install', event => {
+  event.waitUntil(caches.open(CACHE_VERSION).then(cache => cache.addAll(APP_SHELL)).then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', event => {
+  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key !== CACHE_VERSION).map(key => caches.delete(key)))).then(() => self.clients.claim()));
+});
 self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
   if (req.mode === 'navigate') {
-    event.respondWith(fetch(req).then(response => { const copy = response.clone(); caches.open(CACHE_VERSION).then(cache => cache.put('./index.html', copy)); return response; }).catch(() => caches.match(req).then(hit => hit || caches.match('./index.html'))));
+    event.respondWith(fetch(req).then(response => {
+      const copy = response.clone();
+      caches.open(CACHE_VERSION).then(cache => cache.put('./index.html', copy));
+      return response;
+    }).catch(() => caches.match(req).then(hit => hit || caches.match('./index.html'))));
     return;
   }
-  event.respondWith(caches.match(req).then(hit => hit || fetch(req).then(response => { if (response.ok) { const copy = response.clone(); caches.open(CACHE_VERSION).then(cache => cache.put(req, copy)); } return response; })));
+  event.respondWith(caches.match(req).then(hit => hit || fetch(req).then(response => {
+    if (response.ok) { const copy = response.clone(); caches.open(CACHE_VERSION).then(cache => cache.put(req, copy)); }
+    return response;
+  })));
 });
