@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="0 0 512 512">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0f766e"/><stop offset="1" stop-color="#063f3b"/></linearGradient></defs>
+<rect width="512" height="512" rx="112" fill="url(#bg)"/>
+<circle cx="256" cy="168" r="65" fill="#f4dfb0"/>
+<path d="M145 355c18-83 73-126 111-126s93 43 111 126" fill="none" stroke="#f4dfb0" stroke-width="32" stroke-linecap="round"/>
+<path d="M194 390h124" stroke="#72d6c5" stroke-width="24" stroke-linecap="round"/>
+<text x="256" y="465" font-family="Arial,sans-serif" font-size="54" font-weight="700" text-anchor="middle" fill="#fff">MAR3Y</text>
+</svg>
