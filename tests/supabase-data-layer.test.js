@@ -29,7 +29,9 @@ function fakeClient(options = {}) {
     customers: [{ id: "customer-1", organization_id: "org-1", name: "Customer One" }],
     warehouses: [{ id: "warehouse-1", organization_id: "org-1", name: "Feed Store" }],
     inventory_items: [{ id: "item-1", organization_id: "org-1", name: "Feed" }],
-    stock_movements: [{ id: "movement-1", organization_id: "org-1", item_id: "item-1", warehouse_id: "warehouse-1" }]
+    stock_movements: [{ id: "movement-1", organization_id: "org-1", item_id: "item-1", warehouse_id: "warehouse-1" }],
+    purchase_invoices: [{ id: "purchase-1", organization_id: "org-1", invoice_number: "PUR-1", supplier_id: "supplier-1" }],
+    purchase_invoice_lines: [{ id: "purchase-line-1", organization_id: "org-1", purchase_invoice_id: "purchase-1", line_number: 1 }]
   };
   return {
     calls,
@@ -106,4 +108,34 @@ test("readiness explicitly reports writes disabled", async () => {
   assert.equal(readiness.writesEnabled, false);
   assert.equal(readiness.counts.partners, 1);
   assert.equal(readiness.counts.inventoryItems, 1);
+});
+
+
+test("operational roles do not request finance-only workspace tables", async () => {
+  const client = fakeClient({ membership: {
+    id: "membership-storekeeper", organization_id: "org-1", user_id: "user-1",
+    display_name: "Storekeeper", role: "storekeeper", is_active: true
+  }});
+  const layer = context.window.SupabaseDataLayer.create(client);
+  const workspace = await layer.loadWorkspace("org-1");
+  assert.equal(workspace.isFinanceRole, false);
+  assert.deepEqual(Array.from(workspace.accounts), []);
+  assert.deepEqual(Array.from(workspace.periods), []);
+  assert.deepEqual(Array.from(workspace.partners), []);
+  assert.equal(client.calls.some(call => ["accounts","accounting_periods","partners"].includes(call.table)), false);
+});
+
+test("purchase invoice register attaches lines and enforces finance membership", async () => {
+  const client = fakeClient();
+  const layer = context.window.SupabaseDataLayer.create(client);
+  const invoices = await layer.listPurchaseInvoices("org-1", { limit: 10, supplierId: "supplier-1" });
+  assert.equal(invoices.length, 1);
+  assert.equal(invoices[0].lines.length, 1);
+  assert.ok(client.calls.find(call => call.table === "purchase_invoices")
+    .filters.some(([op, column, value]) => op === "eq" && column === "organization_id" && value === "org-1"));
+  const operationalLayer = context.window.SupabaseDataLayer.create(fakeClient({ membership: {
+    id: "membership-storekeeper", organization_id: "org-1", user_id: "user-1",
+    display_name: "Storekeeper", role: "storekeeper", is_active: true
+  }}));
+  await assert.rejects(() => operationalLayer.listPurchaseInvoices("org-1"), /Finance role required/);
 });
