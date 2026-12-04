@@ -99,7 +99,7 @@ These changes are Staging-only. Production remains at nine migration-history ent
 
 ## Partner contribution precision guard
 
-Migration `20261204181822_guard_purchase_partner_amount_precision.sql` adds a server-side trigger on purchase invoice headers. It checks the original request payload before accepting the rounded numeric column value, rejecting partner-funded amounts with more than two decimal places or a payload/value mismatch. This closes a direct-RPC input gap that a browser-only decimal validator could not enforce. A rollback-only Staging test submitted EGP 100.123; the RPC rejected it and no invoice or journal remained. The trigger function has no EXECUTE grant for anon or authenticated users; it only runs as a table trigger.
+Migration `20261204182233_guard_purchase_partner_amount_precision.sql` adds a server-side trigger on purchase invoice headers. It checks the original request payload before accepting the rounded numeric column value, rejecting partner-funded amounts with more than two decimal places or a payload/value mismatch. This closes a direct-RPC input gap that a browser-only decimal validator could not enforce. A rollback-only Staging test submitted EGP 100.123; the RPC rejected it and no invoice or journal remained. The trigger function has no EXECUTE grant for anon or authenticated users; it only runs as a table trigger.
 
 
 ## Staging-only application service gate
