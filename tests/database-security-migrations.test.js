@@ -80,3 +80,22 @@ test("journal posting safely returns success when a committed post is retried", 
   assert.match(sql, /'journal\.posted'/);
   assert.match(sql, /SET search_path = pg_catalog, auth, pg_temp/);
 });
+
+
+test("atomic purchase migration uses finance-controlled mappings and server-side posting", () => {
+  const sql = migration("20261204180834_create_atomic_purchase_invoice.sql");
+  assert.match(sql, /inventory_account_key IS NULL OR inventory_account_key IN/);
+  assert.match(sql, /guard_inventory_item_account_mapping/);
+  assert.match(sql, /CREATE TABLE public\.purchase_invoices/);
+  assert.match(sql, /CREATE TABLE public\.purchase_invoice_lines/);
+  assert.match(sql, /UNIQUE \(organization_id, idempotency_key\)/);
+  assert.match(sql, /request_payload jsonb NOT NULL/);
+  assert.match(sql, /CREATE OR REPLACE FUNCTION public\.create_purchase_invoice\(p_request jsonb\)/);
+  assert.match(sql, /pg_advisory_xact_lock/);
+  assert.match(sql, /v_existing\.request_payload IS DISTINCT FROM p_request/);
+  assert.match(sql, /public\.post_journal_entry\(v_journal_id\)/);
+  assert.match(sql, /'purchase_invoice\.posted'/);
+  assert.match(sql, /REVOKE ALL ON FUNCTION public\.create_purchase_invoice\(jsonb\) FROM PUBLIC, anon/);
+  assert.match(sql, /GRANT EXECUTE ON FUNCTION public\.create_purchase_invoice\(jsonb\) TO authenticated/);
+  assert.doesNotMatch(sql, /GRANT (?:INSERT|UPDATE|DELETE) ON TABLE public\.purchase_invoices/i);
+});
