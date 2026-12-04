@@ -32,7 +32,7 @@ jobs:
             scripts.push(html.slice(start, end));
           }
           if (!scripts.length) throw new Error('No inline JavaScript blocks found');
-          scripts.forEach((source, index) => new vm.Script(source, { filename: \`inline-script-\${index + 1}.js\` }));
+          scripts.forEach((source, index) => new vm.Script(source, { filename: 'inline-script-' + (index + 1) + '.js' }));
           const required = [
             'signInWithPassword',
             'getUser()',
@@ -44,8 +44,8 @@ jobs:
             'StorageEngine.recover(importedDB)'
           ];
           for (const marker of required) {
-            if (!html.includes(marker)) throw new Error(\`Missing required implementation: \${marker}\`);
+            if (!html.includes(marker)) throw new Error('Missing required implementation: ' + marker);
           }
           if (/service[_-]?role/i.test(html)) throw new Error('A service-role credential must never be shipped to the browser');
-          console.log(\`Validated \${scripts.length} inline JavaScript blocks and \${required.length} integration safeguards.\`);
+          console.log('Validated ' + scripts.length + ' inline JavaScript blocks and ' + required.length + ' integration safeguards.');
           NODE
