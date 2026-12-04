@@ -180,6 +180,20 @@ Remaining decisions include the treatment of the EGP 50,000 landlord deposit (re
 
 Already present in the connected Supabase database: the chart of accounts, accounting periods, journal headers/lines, RLS, journal immutability guards, `post_journal_entry`, `reverse_journal_entry`, and the master-data/inventory ledger tables. The last two database migrations in the repository add master data and indexes.
 
-Not yet implemented/verified by this document: purchase/sales invoice cloud tables, payment allocation tables, expense/revenue cloud writes, partner financial postings, cycle costing journals, complete source-document RPCs, idempotent offline posting, and browser end-to-end tests against a non-production/staging database.
+Implemented in Staging since the original mapping review: the atomic purchase invoice header/line tables; `create_purchase_invoice(jsonb)`; finance-only inventory account mapping; purchase receipt stock movements; purchase journal posting; and same-payload idempotency. The new path only supports supplier credit and direct partner funding (3100 for the partner-paid portion, 2110 for the unpaid remainder). It has passed a rollback-only integration test. It is not yet wired to the legacy Purchases screen. Still not implemented: company cash/bank purchase settlements and allocations; purchase returns/credit notes; sales invoice/receipt tables and RPCs; expense/revenue cloud writes; partner loans/current-account workflows; cycle WIP/COGS costing journals; full reversal/void UI; local-to-cloud migration; and browser end-to-end tests for the new purchase screen.
 
 **No production schema changes or financial writes are authorized by this mapping document.** The next implementation step is to resolve the policy decisions, then build and test a staging-safe transaction RPC with idempotency and balanced journals.
+
+
+## 10. First purchase RPC — supported and unsupported boundaries
+
+The first Staging-only purchase command posts a stock receipt with a balanced journal in one database transaction. Each inventory item has a finance-managed `inventory_account_key` limited to `feed_inventory`, `medicine_inventory`, or `supplies_inventory`. It must be configured using the finance-only RPC; a missing mapping blocks the purchase. Do not silently choose an inventory GL account from free-text item category.
+
+Supported journal:
+- Debit each mapped inventory account for the purchase line total.
+- Credit partner capital 3100 for the partner-paid portion, tagged with the partner ID.
+- Credit supplier payables 2110 for the unpaid remainder, tagged with the supplier ID.
+
+This does not represent a company cash/bank payment. The cloud treasury account mapping and payment allocation model are not ready, so cash/bank-funded purchases are not supported by this RPC. Partner-funded portion plus supplier-credit portion must equal the invoice total. The same idempotency key and same payload replay the original document; a changed payload with the same key is rejected.
+
+The purchase RPC, inventory mapping RPC, and supporting indexes are Staging-only. The legacy Purchases screen has not been wired to this RPC, so normal app entries still remain local. Never use this narrow slice as evidence that the full financial posting policy is approved or live in Production.
