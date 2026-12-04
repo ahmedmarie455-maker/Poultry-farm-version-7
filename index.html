@@ -2041,8 +2041,15 @@ const AuthService = {
       await supabaseClient.auth.signOut();
       return null;
     }
-    this.currentUser = await this._loadCurrentUser(verified.user);
-    return this.currentUser;
+    try {
+      this.currentUser = await this._loadCurrentUser(verified.user);
+      return this.currentUser;
+    } catch (membershipError) {
+      // Do not leave a valid Auth session attached to an account without active organization access.
+      await supabaseClient.auth.signOut();
+      this.currentUser = null;
+      throw membershipError;
+    }
   },
   async login(email, password) {
     if (!supabaseClient) return { ok:false, error:"تعذر تحميل خدمة تسجيل الدخول. تحقق من اتصال الإنترنت ثم أعد المحاولة." };
