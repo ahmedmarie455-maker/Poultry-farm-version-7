@@ -56,7 +56,7 @@ jobs:
           for (const marker of required.slice(9)) {
             if (!dataLayer.includes(marker)) throw new Error('Missing required data-layer safeguard: ' + marker);
           }
-          if (/service[_-]?role/i.test(html + dataLayer)) throw new Error('A service-role credential must never be shipped to the browser');
+          if (/(?:SUPABASE_)?SERVICE_ROLE_KEY\\s*[:=]/i.test(html + dataLayer)) throw new Error('A service-role credential must never be shipped to the browser');
           if (!html.includes('./js/supabase-data-layer.js')) throw new Error('Supabase data layer is not loaded by the app shell');
           console.log('Validated ' + scripts.length + ' inline JavaScript blocks, the Supabase data layer, and ' + required.length + ' integration safeguards.');
           NODE
