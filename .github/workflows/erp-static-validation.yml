@@ -2,7 +2,7 @@ name: ERP static validation
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feature/supabase-auth-integration]
   push:
     branches: [feature/supabase-auth-integration]
 
