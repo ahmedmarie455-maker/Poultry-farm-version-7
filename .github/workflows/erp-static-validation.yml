@@ -60,6 +60,9 @@ jobs:
           for (const marker of htmlMarkers) {
             if (!html.includes(marker)) throw new Error('Missing required auth implementation: ' + marker);
           }
+          if (!html.includes('storekeeper: ["dashboard","warehouses","reports"]') || !html.includes('role === "storekeeper"')) {
+            throw new Error('Storekeeper membership is not mapped to its warehouse-only UI permissions');
+          }
           for (const marker of required.slice(11)) {
             if (!dataLayer.includes(marker)) throw new Error('Missing required data-layer safeguard: ' + marker);
           }
