@@ -40,12 +40,23 @@ Test the Supabase Auth and organization-scoped read path without changing the pr
 
 ## Database grant hardening
 
-The eleventh migration, `20261204171240_harden_public_table_grants.sql`, was applied to Staging and verified.
+The public table-grant hardening migration, `20261204171240_harden_public_table_grants.sql`, and four subsequent database-function hardening migrations were applied to Staging and verified. Staging now has all fifteen migration-history entries tracked in the repository.
 
 - `anon` has no table or sequence privileges on the application's public schema.
 - `authenticated` retains CRUD table privileges, but no longer has `TRUNCATE`, `REFERENCES`, or `TRIGGER` table privileges.
 - PostgreSQL default privileges for future public tables/sequences created by the migration role `postgres` were tightened for the same boundary.
 - RLS remains enabled on all 19 public application tables; policies are scoped to authenticated organization members and roles.
+- All ten application functions in the `public` and `private` schemas that have an explicit `search_path` now omit `public` from that path.
+- Trigger-only functions no longer grant `EXECUTE` to `PUBLIC`, `anon`, or `authenticated`. The production-cycle start RPC remains available to authenticated users but is no longer callable by `anon`.
+- Three exposed `SECURITY DEFINER` RPCs remain callable by authenticated users by design: organization creation, journal posting, and journal reversal. Their bodies check `auth.uid()` and organization roles where applicable. Supabase's advisor still reports these as warnings because they are privileged API endpoints; keep them under review.
 - The migration did not alter Production.
 
 The default privileges owned by the separate platform role `supabase_admin` were not changed because the migration role cannot alter another role's defaults. The repository's hosted migrations run as `postgres`, and those defaults are now hardened for subsequent migration-created objects.
+
+## Password recovery regression and remaining manual verification
+
+The recovery redirect now preserves the current query string, including `?backend=staging`, so a Staging recovery flow does not silently return to Production. The recovery UI also explains Supabase email rate limiting and prevents duplicate clicks while a request is in flight. Automated regression tests cover both behaviors, and the latest static validation workflow passed.
+
+The live email flow has not yet passed a final browser test. Supabase previously returned `429 email rate limit exceeded` after repeated reset requests, so do not repeatedly request emails. After the rate-limit window has cleared, test once using the Staging preview and verify that the recovery email lands back on the same Staging URL. The previous redirect to `localhost:3000` also means the Staging Auth URL configuration and recovery email template should be checked: the allowed redirect URL must match the preview URL, and a custom recovery template should use `{{ .RedirectTo }}` (or the confirmation URL carrying the redirect) rather than hard-coding `{{ .SiteURL }}`.
+
+No Auth URL configuration, email template, leaked-password protection setting, or Production Auth setting was changed by this work because those project-level settings are not available through the connected Supabase actions used here.
