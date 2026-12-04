@@ -70,3 +70,7 @@ Migration `20261204175231_restrict_partner_financial_visibility.sql` narrows the
 ## Finance-only read access
 
 Migration `20261204175330_restrict_financial_read_visibility.sql` restricts SELECT access on `accounts`, `accounting_periods`, `journal_entries`, and `journal_lines` to `owner`, `admin`, and `accountant`. Before this change, any active organization member could query these financial tables directly through the Data API even though the UI hid finance screens from operational roles. The four updated policies were applied and verified in Staging; write policies were not broadened.
+
+## Journal posting retry safety
+
+Migration `20261204180145_make_journal_posting_idempotent.sql` makes `post_journal_entry(uuid)` safe to retry after a successful commit when the browser did not receive the original response. It locks the journal row, verifies the caller is an authorized finance role, and returns the existing journal ID when that journal is already posted. It does not create a second posting or duplicate audit event. Draft posting still performs the existing balance, period, currency, and account validations. This was applied and verified in Staging; automated regression coverage checks the authorization-before-idempotency order and the row lock.
