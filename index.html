@@ -6216,11 +6216,24 @@ const App = {
         document.getElementById("login-user").focus();
         return;
       }
+      const resetButton = document.getElementById("btn-forgot-password");
+      if (resetButton.disabled) return;
+      resetButton.disabled = true;
       try {
         await AuthService.resetPassword(email);
         UI.toast("لو البريد مسجل، هيوصلك رابط آمن لإعادة تعيين كلمة المرور.", "success");
       } catch (e) {
-        UI.toast(e.message || "تعذر إرسال رابط الاستعادة.", "danger");
+        const message = String(e && (e.message || e.error_description) || "");
+        const rateLimited = Number(e && (e.status || e.statusCode)) === 429 ||
+          /rate.?limit|too many requests|email rate limit exceeded/i.test(message);
+        UI.toast(
+          rateLimited
+            ? "تم طلب رسائل استعادة كثيرة خلال وقت قصير. أوقف المحاولات وانتظر حتى تنتهي مهلة الحماية قبل طلب رابط جديد."
+            : (message || "تعذر إرسال رابط الاستعادة."),
+          "danger"
+        );
+      } finally {
+        resetButton.disabled = false;
       }
     });
 
