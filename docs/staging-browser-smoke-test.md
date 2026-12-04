@@ -74,3 +74,8 @@ Migration `20261204175330_restrict_financial_read_visibility.sql` restricts SELE
 ## Journal posting retry safety
 
 Migration `20261204180145_make_journal_posting_idempotent.sql` makes `post_journal_entry(uuid)` safe to retry after a successful commit when the browser did not receive the original response. It locks the journal row, verifies the caller is an authorized finance role, and returns the existing journal ID when that journal is already posted. It does not create a second posting or duplicate audit event. Draft posting still performs the existing balance, period, currency, and account validations. This was applied and verified in Staging; automated regression coverage checks the authorization-before-idempotency order and the row lock.
+
+
+### Rollback-only SQL verification of posting retry
+
+A Staging SQL test ran as the authenticated owner using a temporary balanced EGP journal dated within the open accounting period. The first RPC call posted it, the second call returned the same journal ID, and the audit query showed exactly one `journal.posted` event. The test was enclosed in an explicit transaction and rolled back; a follow-up query confirmed zero rows remain for the test journal ID. This validates the actual database behavior without retaining test financial records.
