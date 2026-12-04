@@ -23,7 +23,13 @@ function fakeClient(options = {}) {
     cycle_vaccinations: [],
     cycle_checklist_items: [],
     journal_entries: [{ id: "entry-1", organization_id: "org-1", status: "posted" }],
-    journal_lines: [{ id: "line-1", organization_id: "org-1", journal_entry_id: "entry-1", line_number: 1 }]
+    journal_lines: [{ id: "line-1", organization_id: "org-1", journal_entry_id: "entry-1", line_number: 1 }],
+    partners: [{ id: "partner-1", organization_id: "org-1", name: "Partner One" }],
+    suppliers: [{ id: "supplier-1", organization_id: "org-1", name: "Supplier One" }],
+    customers: [{ id: "customer-1", organization_id: "org-1", name: "Customer One" }],
+    warehouses: [{ id: "warehouse-1", organization_id: "org-1", name: "Feed Store" }],
+    inventory_items: [{ id: "item-1", organization_id: "org-1", name: "Feed" }],
+    stock_movements: [{ id: "movement-1", organization_id: "org-1", item_id: "item-1", warehouse_id: "warehouse-1" }]
   };
   return {
     calls,
@@ -67,6 +73,12 @@ test("workspace reads are organization-scoped and return related cycle data", as
   assert.equal(workspace.cycles.length, 1);
   assert.equal(workspace.dailyLogs.length, 1);
   assert.equal(workspace.membership.role, "owner");
+  assert.equal(workspace.partners.length, 1);
+  assert.equal(workspace.suppliers.length, 1);
+  assert.equal(workspace.customers.length, 1);
+  assert.equal(workspace.warehouses.length, 1);
+  assert.equal(workspace.inventoryItems.length, 1);
+  assert.equal(workspace.stockMovements.length, 1);
   assert.ok(client.calls.filter(call => call.table !== "organization_members")
     .every(call => call.filters.some(([op, column, value]) => op === "eq" && column === "organization_id" && value === "org-1")));
 });
@@ -92,4 +104,6 @@ test("readiness explicitly reports writes disabled", async () => {
   const readiness = await layer.getReadiness("org-1");
   assert.equal(readiness.readOnly, true);
   assert.equal(readiness.writesEnabled, false);
+  assert.equal(readiness.counts.partners, 1);
+  assert.equal(readiness.counts.inventoryItems, 1);
 });
