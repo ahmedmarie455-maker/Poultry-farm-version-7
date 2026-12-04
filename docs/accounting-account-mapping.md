@@ -56,12 +56,12 @@ The posting examples below assume the invoice/payment split is represented expli
 | Other revenue — manure/by-products | Cash/bank or receivable | By-product sales (`byproduct_sales`) | Customer/receipt reference as applicable |
 | Other miscellaneous revenue | Cash/bank or receivable | Other revenue (`other_revenue`) | Explicit category and source reference |
 | Operating expense paid by company | Appropriate expense account | Cash/bank | Explicit category, payment source, optional cycle/farm dimension |
-| Expense paid directly by a partner | Appropriate expense, WIP, inventory, or fixed asset | Partner current account (`partner_current_accounts`) | Partner party; keep separate from formal capital and partner loans |
+| Expense or purchase amount paid directly by a partner on behalf of the company | Appropriate expense, WIP, inventory, refundable deposit asset, or fixed asset | Partner capital (`partner_capital`) | Treat as an additional capital contribution, not a company cash movement or partner loan; attach the partner party to the credit line |
 | Formal partner capital contribution | Cash/bank | Partner capital (`partner_capital`) | Partner party; requires capital transaction type |
 | Formal capital returned | Partner capital (`partner_capital`) | Cash/bank | Partner party; must be approved and recorded as capital reduction |
 | Partner loan received | Cash/bank | Partner loans payable (`partner_loans_payable`) | Partner party; loan agreement/reference |
 | Partner loan repayment | Partner loans payable (`partner_loans_payable`) | Cash/bank | Partner party; cannot exceed outstanding loan |
-| Fixed-asset acquisition | Farm buildings/equipment (`farm_fixed_assets`) | Cash/bank, supplier payable, or partner current account | Asset register link and capitalisation criteria |
+| Fixed-asset acquisition | Farm buildings/equipment (`farm_fixed_assets`) | Cash/bank, supplier payable, or partner capital (`partner_capital`) when paid personally by a partner | Asset register link and capitalisation criteria; for a partner-paid acquisition, credit 3100 and record the partner dimension |
 | Depreciation | Depreciation expense (`depreciation_expense`) | Accumulated depreciation (`accumulated_depreciation`) | Asset, period, and unique depreciation run |
 | Feed consumed by a flock | Growing flock WIP (`growing_flock_wip`) | Feed inventory (`feed_inventory`) | Cycle, item, quantity, cost layer/valuation |
 | Medicine/supplies consumed by a flock | Growing flock WIP (`growing_flock_wip`) | Relevant inventory account | Cycle, item, quantity, cost layer/valuation |
@@ -69,12 +69,13 @@ The posting examples below assume the invoice/payment split is represented expli
 
 ### Important posting details
 
-- **Purchases:** Post the full invoice value to inventory and supplier payable first. Record the paid portion as a payment against that payable. If a purchase has no supplier, it must be fully settled at creation; do not leave an unassigned payable balance.
+- **Purchases:** Post the full invoice value to inventory and supplier payable first. Record ordinary company-funded settlements against that payable. If a partner pays the supplier directly on the company's behalf, credit partner capital (3100) for the amount paid and leave only the unpaid remainder in supplier payables (2110). Do not create a cash/bank movement for funds that never entered company custody. If a purchase has no supplier, it must be fully settled at creation; do not leave an unassigned payable balance.
 - **Sales:** Post the invoice to receivables and poultry revenue, then record collection against receivables. A walk-in sale without a customer must be fully paid; otherwise require a customer record. The same RPC can save both invoice and initial collection atomically.
 - **Payments:** Supplier payments reduce payables; customer receipts reduce receivables. They are not new expenses or revenue. Keep invoice allocations so one payment can settle multiple invoices and one invoice can have multiple partial payments.
 - **Inventory:** A purchase receipt increases stock. Consumption decreases inventory and either increases flock WIP or an approved expense account. A transfer between warehouses changes location/warehouse sub-ledgers, not total inventory value or profit. Stock-count adjustments need a dedicated approved offset account and documented reason.
-- **Partner-paid expenses:** A payment made from a partner's personal funds is not automatically a cash receipt and is not automatically share capital. The proposed default is to credit the partner current account (3300), with later conversion to capital only through a separate approved transaction.
-- **Partner loans:** Keep them exclusively in 2200. Do not count a loan as ownership, capital contribution, or profit share.
+- **Partner-paid expenses and purchases — confirmed policy:** When a partner pays a company expense, stock purchase, production cost, refundable company deposit, or fixed-asset acquisition directly from personal funds, treat the amount as an additional capital contribution. Debit the appropriate destination account (expense, WIP, inventory, deposit asset, or fixed asset) and credit partner capital (3100), with `party_type='partner'` and the partner UUID on the credit journal line. Do not create a cash/bank movement, supplier payable for the portion already paid by the partner, or a partner-current-account (3300) balance for this event. For a partly unpaid supplier invoice, credit 3100 for the partner-paid part and 2110 for the unpaid part.
+- **Partner loans:** Keep them exclusively in 2200. Do not count a loan as ownership, capital contribution, or profit share. A partner loan must be explicitly recorded as a loan; it must not be inferred from the fact that a partner paid a company cost.
+- **Ownership and profit allocation:** Posting a capital contribution changes the partner's recorded capital balance only. It must not silently rewrite legal ownership percentages or explicit profit-share percentages. Any automatic contribution-based profit-share calculation remains a separate, documented partnership policy and must be tested independently.
 - **Manual cash/bank vouchers:** Require an explicit counter-account and reason. Internal transfers between cash and bank accounts are balance-sheet movements, not revenue or expense.
 - **Posted transactions:** No hard delete. Corrections use an approved reversal/credit note/new replacement document, preserving the original source and journal audit trail.
 
@@ -113,7 +114,7 @@ The existing chart is a useful base, but these items are not currently represent
 | Multiple physical cash boxes and bank accounts | Map each app treasury/bank record to a distinct postable GL sub-account (or a formally designed cash/bank sub-ledger). Do not collapse several balances into one 1110/1120 total without a way to reconcile each physical account. |
 | Refundable landlord/security deposit | Add a separate deposit asset account. It is not rent expense and is not partner capital simply because a partner paid it. |
 | Advance rent | Add prepaid rent (asset); release it to rent expense over the covered months. |
-| Partner refundable deposits | Add a separate liability account if the app supports refundable deposits; do not mix with 3100 capital or 2200 loans. |
+| Partner refundable deposits | Add a separate liability account if the company owes the partner a refundable amount; do not mix with 3100 capital or 2200 loans. A partner-paid deposit made for the company under the confirmed capital policy is debited to the appropriate deposit asset and credited to 3100. |
 | Flock mortality / inventory variance | Add approved loss/variance accounts and explicit normal-vs-abnormal mortality policy before enabling automatic postings. |
 | Opening customer/supplier/stock/cash balances | Define an opening-balance journal and a reviewed opening-balance clearing account; reconcile to source statements and a chosen cutover date. |
 | Partner profit distributions | Define approval and whether distributions pass through retained earnings and/or a partner payable/current account. Computed profit-share percentages alone must never create a financial posting. |
@@ -163,15 +164,17 @@ Use one RPC per cohesive business command, not a sequence of client-side inserts
 
 ## 8. Decisions required before posting is enabled
 
-These are policy decisions, not coding details. The system should remain read-only until they are confirmed:
+These are the remaining policy decisions, not coding details. The system should remain read-only until they are confirmed:
 
-- Are partner-paid operating/CAPEX costs repayable through partner current accounts, or are they additional capital contributions? The current local partner engine treats some direct partner expenses as contribution basis, while the chart distinguishes 3100 from 3300.
+- **Resolved — partner-paid company costs:** The user confirmed that costs paid directly by a partner from personal funds are additional partner capital contributions. Credit 3100 (`partner_capital`) and tag the partner on the journal line; do not credit 3300 or record a fictitious company cash receipt. Keep loans separate in 2200. The journal posting must not itself change legal ownership percentages or explicit profit-share percentages.
 - Is the EGP 50,000 landlord deposit refundable security, advance rent, or another payment? If refundable, record it as an asset, not rent expense.
 - Should cycle-linked rent, energy, labour, transport, bedding and veterinary costs be accumulated in WIP or expensed as incurred? Define rules for shared costs.
 - What mortality method is used for normal and abnormal mortality?
 - What is the approved cost-of-birds-sold method at each sale and at cycle close?
 - Are there multiple cash boxes/bank accounts, and should each be reconciled to its own GL sub-account?
 - What date is the accounting cutover, and what opening balances are approved?
+
+Remaining decisions include the treatment of the EGP 50,000 landlord deposit (refundable security versus advance rent), cycle cost allocation, normal/abnormal mortality, cost of birds sold, cash/bank account reconciliation, and the accounting cutover/opening balances.
 
 ## 9. Current implementation boundary
 
