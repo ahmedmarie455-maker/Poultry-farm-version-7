@@ -1,0 +1,44 @@
+name: ERP static validation
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [feature/supabase-auth-integration]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Parse inline JavaScript and check auth safeguards
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const vm = require('node:vm');
+          const html = fs.readFileSync('index.html', 'utf8');
+          const scripts = [...html.matchAll(/<script\\b([^>]*)>([\\s\\S]*?)<\\/script>/gi)]
+            .filter(match => !/\\bsrc\\s*=/.test(match[1]));
+          if (!scripts.length) throw new Error('No inline JavaScript blocks found');
+          scripts.forEach((match, index) => new vm.Script(match[2], { filename: `inline-script-${index + 1}.js` }));
+          const required = [
+            'signInWithPassword',
+            'getUser()',
+            'organization_members',
+            'resetPasswordForEmail',
+            'PASSWORD_RECOVERY',
+            'updateUser({ password })',
+            'StorageEngine.saveSnapshot("قبل استيراد ملف JSON")',
+            'StorageEngine.recover(importedDB)'
+          ];
+          for (const marker of required) {
+            if (!html.includes(marker)) throw new Error(`Missing required implementation: ${marker}`);
+          }
+          if (/service[_-]?role/i.test(html)) throw new Error('A service-role credential must never be shipped to the browser');
+          console.log(`Validated ${scripts.length} inline JavaScript blocks and ${required.length} integration safeguards.`);
+          NODE
