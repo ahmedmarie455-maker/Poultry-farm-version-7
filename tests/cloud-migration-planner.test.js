@@ -66,11 +66,18 @@ test("invalid dates, financial amounts, and stock movements are rejected", () =>
   db.expenses[0].amount = -10;
   db.stockTx[0].qty = 0;
   db.stockTx[0].direction = "sideways";
+  db.purchases[0].paid = 200;
+  db.purchases[0].remaining = 10;
+  db.treasuryTx.push({ id: "TTX-1", date: "2026-12-02", amount: 25, treasuryId: "TR-MISSING" });
+  db.stockTransfers.push({ id: "TRF-1", date: "2026-12-02", itemId: "ITM-1", fromWarehouseId: "WH-1", toWarehouseId: "WH-1", qty: 1 });
   const report = Planner.preview(db);
   assert.ok(report.errors.some(issue => issue.code === "invalid_date"));
   assert.ok(report.errors.some(issue => issue.code === "invalid_amount"));
   assert.ok(report.errors.some(issue => issue.code === "invalid_stock_quantity"));
   assert.ok(report.errors.some(issue => issue.code === "invalid_stock_direction"));
+  assert.ok(report.errors.some(issue => issue.code === "purchase_balance_mismatch"));
+  assert.ok(report.errors.some(issue => issue.code === "broken_reference" && issue.path.endsWith(".treasuryId")));
+  assert.ok(report.errors.some(issue => issue.code === "same_transfer_warehouse"));
 });
 
 test("preview does not mutate local data and ignores non-whitelisted app data", () => {
