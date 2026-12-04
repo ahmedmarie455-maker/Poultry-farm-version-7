@@ -2172,6 +2172,37 @@ const AuthService = {
     if (!window.SupabaseDataLayer || !supabaseClient) throw new Error("طبقة البيانات السحابية غير متاحة.");
     return window.SupabaseDataLayer.create(supabaseClient);
   },
+  _cloudTransactionLayer() {
+    if (MAR3Y_BACKEND !== "staging") throw new Error("المعاملات المالية السحابية متاحة للاختبار على Staging فقط حالياً.");
+    if (!this.currentUser || !this.currentUser.organizationId) throw new Error("لا توجد مؤسسة نشطة مرتبطة بالحساب.");
+    if (!window.SupabaseTransactionLayer || !supabaseClient) throw new Error("طبقة المعاملات السحابية غير متاحة.");
+    return window.SupabaseTransactionLayer.create(supabaseClient);
+  },
+  async createCloudPurchaseInvoice(request) {
+    this.assert("add", "purchases");
+    const user = this.currentUser;
+    if (!["owner","admin","accountant"].includes(String(user.databaseRole || "").toLowerCase())) {
+      throw new Error("إنشاء فواتير الشراء السحابية متاح للمالك والمدير والمحاسب فقط.");
+    }
+    const payload = Object.assign({}, request || {}, { organization_id: user.organizationId });
+    return this._cloudTransactionLayer().createPurchaseInvoice(payload);
+  },
+  async setCloudInventoryAccountMapping(itemId, accountKey) {
+    const user = this.currentUser;
+    if (!user || !["owner","admin","accountant"].includes(String(user.databaseRole || "").toLowerCase())) {
+      throw new Error("تغيير الربط المحاسبي للمخزون متاح للمالك والمدير والمحاسب فقط.");
+    }
+    return this._cloudTransactionLayer().setInventoryAccountMapping({
+      organization_id: user.organizationId,
+      item_id: itemId,
+      inventory_account_key: accountKey
+    });
+  },
+  async listCloudPurchaseInvoices(options = {}) {
+    const user = this.currentUser;
+    if (!user || !user.organizationId) throw new Error("لا توجد مؤسسة نشطة مرتبطة بالحساب.");
+    return this._cloudDataLayer().listPurchaseInvoices(user.organizationId, options);
+  },
   async loadCloudWorkspace() {
     const user = this.currentUser;
     if (!user || !user.organizationId) throw new Error("لا توجد مؤسسة نشطة مرتبطة بالحساب.");
