@@ -6114,6 +6114,23 @@ const App = {
       });
     }
 
+    // Surface Supabase Auth callback errors (for example, expired recovery links)
+    // without losing the explicit backend selector in the query string.
+    const authCallbackParams = new URLSearchParams(String(window.location.hash || "").replace(/^#/, ""));
+    const authErrorCode = authCallbackParams.get("error_code");
+    if (authErrorCode) {
+      const authErrorMessages = {
+        otp_expired: "رابط التأكيد أو استعادة كلمة المرور انتهت صلاحيته. اطلب رابطًا جديدًا ثم افتحه فور وصوله.",
+        access_denied: "تعذر إكمال التحقق من الرابط. اطلب رابطًا جديدًا وحاول مرة أخرى."
+      };
+      const errBox = document.getElementById("login-error");
+      errBox.textContent = authErrorMessages[authErrorCode] || "تعذر إكمال عملية التحقق من البريد الإلكتروني.";
+      errBox.style.display = "flex";
+      if (window.history && typeof window.history.replaceState === "function") {
+        window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+      }
+    }
+
     let existing = null;
     try { existing = await AuthService.getSession(); }
     catch (e) {
