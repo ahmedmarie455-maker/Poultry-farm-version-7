@@ -106,7 +106,10 @@
           if (!line || !Number.isFinite(Number(line.unitPrice)) || Number(line.unitPrice) < 0) {
             addIssue(errors, "invalid_unit_price", linePath + ".unitPrice", "سعر الوحدة غير صالح.");
           }
-          if (line) requireReference("warehouses", line.warehouseId || purchase.warehouseId, linePath, "warehouseId");
+          if (line) {
+            const itemRecord = hasValue(line.itemId) ? ids.items.get(String(line.itemId)) : null;
+            requireReference("warehouses", line.warehouseId || purchase.warehouseId || (itemRecord && itemRecord.warehouseId), linePath, "warehouseId");
+          }
         });
       }
       if (hasValue(purchase.invNo)) {
@@ -161,7 +164,62 @@
       requireReference("warehouses", movement.warehouseId, path, "warehouseId");
       requireReference("cycles", movement.cycleId, path, "cycleId");
       if (!isPositive(movement.qty)) addIssue(errors, "invalid_stock_quantity", path + ".qty", "كمية حركة المخزون يجب أن تكون أكبر من صفر.");
+      if (hasValue(movement.unitCost) && (!Number.isFinite(Number(movement.unitCost)) || Number(movement.unitCost) < 0)) {
+        addIssue(errors, "invalid_stock_cost", path + ".unitCost", "تكلفة الوحدة غير صالحة.");
+      }
       if (!["in", "out"].includes(movement.direction)) addIssue(errors, "invalid_stock_direction", path + ".direction", "اتجاه حركة المخزون غير معروف.");
+    });
+
+    records.stockTransfers.forEach((transfer, index) => {
+      const path = "stockTransfers[" + index + "]";
+      requireReference("items", transfer.itemId, path, "itemId");
+      requireReference("warehouses", transfer.fromWarehouseId, path, "fromWarehouseId");
+      requireReference("warehouses", transfer.toWarehouseId, path, "toWarehouseId");
+      if (!isPositive(transfer.qty)) addIssue(errors, "invalid_transfer_quantity", path + ".qty", "كمية التحويل يجب أن تكون أكبر من صفر.");
+      if (transfer.fromWarehouseId && transfer.fromWarehouseId === transfer.toWarehouseId) {
+        addIssue(errors, "same_transfer_warehouse", path, "مخزن الصرف والاستلام لا يمكن أن يكونا نفس المخزن.");
+      }
+    });
+
+    records.treasuryTx.forEach((movement, index) => {
+      requireReference("treasuries", movement.treasuryId, "treasuryTx[" + index + "]", "treasuryId");
+      if (hasValue(movement.amount) && (!Number.isFinite(Number(movement.amount)) || Number(movement.amount) <= 0)) {
+        addIssue(errors, "invalid_cash_amount", "treasuryTx[" + index + "].amount", "مبلغ حركة الخزنة يجب أن يكون أكبر من صفر.");
+      }
+    });
+    records.bankTx.forEach((movement, index) => {
+      requireReference("banks", movement.bankId, "bankTx[" + index + "]", "bankId");
+      if (hasValue(movement.amount) && (!Number.isFinite(Number(movement.amount)) || Number(movement.amount) <= 0)) {
+        addIssue(errors, "invalid_bank_amount", "bankTx[" + index + "].amount", "مبلغ حركة البنك يجب أن يكون أكبر من صفر.");
+      }
+    });
+    records.dailyLabor.forEach((record, index) => {
+      requireReference("cycles", record.cycleId, "dailyLabor[" + index + "]", "cycleId");
+    });
+
+    records.purchases.forEach((purchase, index) => {
+      const path = "purchases[" + index + "]";
+      if (hasValue(purchase.total) && Array.isArray(purchase.items)) {
+        const computed = purchase.items.reduce((sum, line) => sum + (Number(line && line.qty) * Number(line && line.unitPrice)), 0);
+        if (!Number.isFinite(computed) || Math.abs(computed - Number(purchase.total)) > 0.02) {
+          addIssue(errors, "purchase_total_mismatch", path + ".total", "إجمالي الفاتورة لا يساوي مجموع كميات وأسعار الأصناف.");
+        }
+      }
+      if (hasValue(purchase.total) && hasValue(purchase.paid) && hasValue(purchase.remaining)) {
+        if (Math.abs(Number(purchase.paid) + Number(purchase.remaining) - Number(purchase.total)) > 0.02 ||
+            Number(purchase.paid) < 0 || Number(purchase.remaining) < 0) {
+          addIssue(errors, "purchase_balance_mismatch", path, "المدفوع والمتبقي لا يساويان إجمالي الفاتورة.");
+        }
+      }
+    });
+    records.sales.forEach((sale, index) => {
+      const path = "sales[" + index + "]";
+      if (hasValue(sale.total) && hasValue(sale.paid) && hasValue(sale.remaining)) {
+        if (Math.abs(Number(sale.paid) + Number(sale.remaining) - Number(sale.total)) > 0.02 ||
+            Number(sale.paid) < 0 || Number(sale.remaining) < 0) {
+          addIssue(errors, "sale_balance_mismatch", path, "المدفوع والمتبقي لا يساويان إجمالي فاتورة البيع.");
+        }
+      }
     });
 
     for (const key of ["purchases", "sales"]) {
