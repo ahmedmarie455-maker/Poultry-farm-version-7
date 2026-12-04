@@ -4,7 +4,7 @@ const fs = require("node:fs");
 
 const html = fs.readFileSync("index.html", "utf8");
 const viewStart = html.indexOf("Views.purchases = function()");
-const viewEnd = html.indexOf("\nViews._openPurchaseModal = function", viewStart);
+const viewEnd = html.indexOf("\n};", viewStart);
 assert.notEqual(viewStart, -1, "Purchases view is missing");
 assert.notEqual(viewEnd, -1, "Legacy purchase modal boundary is missing");
 const purchasesView = html.slice(viewStart, viewEnd);
