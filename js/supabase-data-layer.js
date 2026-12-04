@@ -15,7 +15,13 @@
     accounts: "accounts",
     periods: "accounting_periods",
     journalEntries: "journal_entries",
-    journalLines: "journal_lines"
+    journalLines: "journal_lines",
+    partners: "partners",
+    suppliers: "suppliers",
+    customers: "customers",
+    warehouses: "warehouses",
+    inventoryItems: "inventory_items",
+    stockMovements: "stock_movements"
   });
 
   const COLUMNS = Object.freeze({
@@ -28,7 +34,13 @@
     accounts: "id, organization_id, account_code, account_name, account_type, normal_balance, parent_account_id, is_postable, is_active, system_key, created_at",
     periods: "id, organization_id, period_name, starts_on, ends_on, status, closed_at, closed_by, created_at",
     journalEntries: "id, organization_id, entry_number, entry_date, accounting_period_id, description, source_module, source_table, source_record_id, status, currency_code, exchange_rate, idempotency_key, reversal_of_id, created_by, created_at, posted_by, posted_at",
-    journalLines: "id, organization_id, journal_entry_id, line_number, account_id, description, debit, credit, currency_code, farm_id, shed_id, party_type, party_id, created_at"
+    journalLines: "id, organization_id, journal_entry_id, line_number, account_id, description, debit, credit, currency_code, farm_id, shed_id, party_type, party_id, created_at",
+    partners: "id, organization_id, name, phone, ownership_pct, profit_share_pct, is_active, notes, created_at, updated_at",
+    suppliers: "id, organization_id, code, name, phone, address, tax_number, opening_balance, is_active, notes, created_at, updated_at",
+    customers: "id, organization_id, code, name, phone, address, tax_number, opening_balance, is_active, notes, created_at, updated_at",
+    warehouses: "id, organization_id, code, name, warehouse_type, is_active, notes, created_at, updated_at",
+    inventoryItems: "id, organization_id, code, name, category, unit, min_qty, is_active, notes, created_at, updated_at",
+    stockMovements: "id, organization_id, item_id, warehouse_id, movement_date, direction, movement_type, quantity, unit_cost, total_cost, cycle_id, reference_type, reference_id, idempotency_key, notes, created_at"
   });
 
   function create(client) {
@@ -72,12 +84,18 @@
       async loadWorkspace(organizationId) {
         if (!organizationId) throw new Error("organizationId is required.");
         const identity = await requireIdentity(organizationId);
-        const [farms, sheds, cycles, accounts, periods] = await Promise.all([
+        const [farms, sheds, cycles, accounts, periods, partners, suppliers, customers, warehouses, inventoryItems, stockMovements] = await Promise.all([
           readTable("farms", organizationId, q => q.order("name")),
           readTable("sheds", organizationId, q => q.order("name")),
           readTable("cycles", organizationId, q => q.order("created_at", { ascending: false })),
           readTable("accounts", organizationId, q => q.order("account_code")),
-          readTable("periods", organizationId, q => q.order("starts_on", { ascending: false }))
+          readTable("periods", organizationId, q => q.order("starts_on", { ascending: false })),
+          readTable("partners", organizationId, q => q.order("name")),
+          readTable("suppliers", organizationId, q => q.order("name")),
+          readTable("customers", organizationId, q => q.order("name")),
+          readTable("warehouses", organizationId, q => q.order("name")),
+          readTable("inventoryItems", organizationId, q => q.order("name")),
+          readTable("stockMovements", organizationId, q => q.order("movement_date", { ascending: false }).limit(500))
         ]);
         const cycleIds = cycles.map(cycle => cycle.id);
         const [dailyLogs, vaccinations, checklist] = await Promise.all([
@@ -90,6 +108,7 @@
           user: { id: identity.user.id, email: identity.user.email || null },
           membership: identity.membership,
           farms, sheds, cycles, dailyLogs, vaccinations, checklist, accounts, periods,
+          partners, suppliers, customers, warehouses, inventoryItems, stockMovements,
           loadedAt: new Date().toISOString()
         };
       },
@@ -136,7 +155,13 @@
             cycles: workspace.cycles.length,
             dailyLogs: workspace.dailyLogs.length,
             accounts: workspace.accounts.length,
-            periods: workspace.periods.length
+            periods: workspace.periods.length,
+            partners: workspace.partners.length,
+            suppliers: workspace.suppliers.length,
+            customers: workspace.customers.length,
+            warehouses: workspace.warehouses.length,
+            inventoryItems: workspace.inventoryItems.length,
+            stockMovements: workspace.stockMovements.length
           },
           readOnly: true,
           writesEnabled: false
