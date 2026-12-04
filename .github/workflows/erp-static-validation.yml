@@ -37,6 +37,7 @@ jobs:
             'signInWithPassword',
             'getUser()',
             'organization_members',
+            'databaseRole === "farm_manager" ? "supervisor" : databaseRole',
             'resetPasswordForEmail',
             'PASSWORD_RECOVERY',
             'updateUser({ password })',
