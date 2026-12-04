@@ -6000,25 +6000,9 @@ const App = {
     }
   },
   injectPWAManifest() {
-    try {
-      const iconHref = document.getElementById("pwa-icon").href;
-      const manifest = {
-        name: "Mar3y Poultry Farm ERP v7.1",
-        short_name: "Mar3y ERP",
-        start_url: "./",
-        display: "standalone",
-        background_color: "#0f172a",
-        theme_color: "#0f766e",
-        dir: "rtl",
-        lang: "ar",
-        icons: [{ src: iconHref, sizes: "192x192", type: "image/svg+xml" }]
-      };
-      const blob = new Blob([JSON.stringify(manifest)], { type: "application/manifest+json" });
-      const link = document.createElement("link");
-      link.rel = "manifest";
-      link.href = URL.createObjectURL(blob);
-      document.head.appendChild(link);
-    } catch (e) { /* safe fallback */ }
+    // Use the static manifest.webmanifest declared in <head>.
+    // Do not create a Blob manifest: Chrome needs the stable manifest URL
+    // and its declared 192px and 512px install icons.
   },
   applyTheme(isDark) {
     document.body.classList.toggle("dark", isDark);
