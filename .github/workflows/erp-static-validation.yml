@@ -64,10 +64,11 @@ jobs:
           if (/(?:SUPABASE_)?SERVICE_ROLE_KEY\\s*[:=]/i.test(html + dataLayer)) throw new Error('A service-role credential must never be shipped to the browser');
           if (!html.includes('./js/supabase-data-layer.js')) throw new Error('Supabase data layer is not loaded by the app shell');
           if (!html.includes('./js/cloud-migration-planner.js')) throw new Error('Cloud migration planner is not loaded by the app shell');
+          if (!html.includes('CloudMigrationPreview.run()')) throw new Error('Cloud migration preview UI is not available from settings');
           if (!serviceWorker.includes('./js/supabase-data-layer.js')) throw new Error('Supabase data layer is not precached for offline app-shell loading');
           if (!serviceWorker.includes('./js/cloud-migration-planner.js')) throw new Error('Cloud migration planner is not precached for offline app-shell loading');
           if (!migrationPlanner.includes('syncReady: false') || !migrationPlanner.includes('writesEnabled: false')) throw new Error('Migration preview must remain read-only');
-          if (!/mar3y-erp-v13/.test(serviceWorker)) throw new Error('Service worker cache version was not bumped for the new app-shell asset');
+          if (!/mar3y-erp-v14/.test(serviceWorker)) throw new Error('Service worker cache version was not bumped for the new app-shell asset');
           console.log('Validated ' + scripts.length + ' inline JavaScript blocks, the Supabase data layer, and ' + required.length + ' integration safeguards.');
           NODE
 
