@@ -2016,7 +2016,7 @@ const CloudSync = {
       this._rerun = false;
       if (rerun || (succeeded && Number(DB._lastSavedAt || 0) > sentRevision)) {
         this.scheduleAutoPush();
-      } else if (!succeeded && this.hasPending() && (!navigator || navigator.onLine)) {
+      } else if (!succeeded && this.hasPending() && (typeof navigator === "undefined" || navigator.onLine)) {
         clearTimeout(this._retryTimer);
         this._retryTimer = setTimeout(() => this.push(true), 15000);
       }
@@ -2025,7 +2025,8 @@ const CloudSync = {
   async applyRemote(remote, silent) {
     const localRevision = Number(DB._lastSavedAt || 0);
     const remoteRevision = Number(remote._lastSavedAt || 0);
-    const localHasData = Number(DB._lastSavedAt || 0) > 0;
+    const businessCollections = ["cycles","partners","partnerTx","purchases","sales","expenses","revenues","treasuryTx","bankTx","stockTx","items","suppliers","customers","employees","partyPayments","fixedAssets","stockTransfers"];
+    const localHasData = businessCollections.some(key => Array.isArray(DB[key]) && DB[key].length > 0);
     if (localHasData && localRevision > remoteRevision) {
       if (!window.UI) throw new Error("البيانات المحلية أحدث من النسخة السحابية؛ تم إيقاف الاسترجاع");
       UI.confirm(
