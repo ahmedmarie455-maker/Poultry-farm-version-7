@@ -62,7 +62,7 @@ test("Staging owner can sign in and load the cloud purchases workspace without c
   const purchasesNav = page.locator("#sidebar-nav .nav-item").filter({ hasText: "المشتريات" }).first();
   await expect(purchasesNav).toBeVisible();
   await purchasesNav.click();
-  await expect(page.locator("#main-content")).toContainText("البيانات الأساسية السحابية");
+  await expect(page.locator("#main-content")).toContainText("المشتريات السحابية");
 
   await page.getByRole("button", { name: "تحميل بيانات Staging" }).click();
   await expect(page.locator("#main-content")).toContainText("الموردون:", { timeout: 30_000 });
