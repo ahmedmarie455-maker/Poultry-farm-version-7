@@ -25,7 +25,7 @@ Test the Supabase Auth and organization-scoped read path without changing the pr
 
 ## Manual browser smoke test
 
-1. Open the feature-branch preview with `?backend=staging` appended.
+1. Open the release-candidate preview with `?backend=staging` appended.
 2. Confirm the amber **STAGING TEST ENVIRONMENT** banner is visible before login.
 3. Sign in with the staging test account and its staging password.
 4. Confirm the app opens and the signed-in account is mapped to the active `owner` membership.
@@ -125,6 +125,6 @@ To enable the authenticated test, add these repository Actions secrets:
 
 Never use Production credentials, and never put a password in source code, a workflow input, a commit, or a chat message. Without both secrets, the unauthenticated browser-shell test still runs and the authenticated test is explicitly skipped.
 
-Run **Actions → ERP static validation → Run workflow** to execute the test manually after setting the secrets. It also runs for pull requests targeting `feature/purchases-cloud-ui`.
+Run **Actions → ERP static validation → Run workflow** to execute the test manually after setting the secrets. It also runs for pull requests targeting `test/staging-browser-smoke`.
 
 This browser check validates login and read-only cloud loading only. A real invoice-entry test still requires the company's true supplier, partner, warehouse, inventory-item and finance-approved account-mapping data to be entered into Staging first. No sample company data is seeded automatically.
