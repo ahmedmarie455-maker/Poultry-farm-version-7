@@ -2496,7 +2496,9 @@ const ProductionEngine = {
 /* --- 8. PARTNER EQUITY & HYBRID PROFIT-SHARE ENGINE --- */
 const PartnerEngine = {
   getSummary(db = window.DB) {
-    const includeCapex = db.settings.includeCapexInShare !== false;
+    // Partner capital basis includes operating/shared expenses, fixed assets and company deposits funded by partners.
+    // includeCapexInShare is retained only for legacy settings compatibility and no longer changes capital percentages.
+    const includeCapex = true;
     const capexExpIds = new Set((db.expenses || []).filter(e => e.isCapex).map(e => e.id));
     const rows = (db.partners || []).map(p => {
       const txs = (db.partnerTx || []).filter(t => t.partnerId === p.id);
@@ -2509,22 +2511,17 @@ const PartnerEngine = {
         else if (cls === "capex") capexIn += amt;
         else opexIn += amt;
       }
-      const totalContributed = Utils.round(opexIn + capexIn,2);
+      const totalContributed = Utils.round(opexIn + capexIn + depositIn,2);
       const netCapital = Utils.round(totalContributed - capitalReturns,2);
-      const shareBasis = Utils.round((includeCapex ? (opexIn+capexIn) : opexIn) - capitalReturns,2);
+      const shareBasis = Math.max(0, netCapital);
       return { partner:p, opexIn:Utils.round(opexIn,2), capexIn:Utils.round(capexIn,2), depositIn:Utils.round(depositIn,2), drawings:Utils.round(drawings,2), capitalReturns:Utils.round(capitalReturns,2), profitWithdrawals:Utils.round(profitWithdrawals,2), totalContributed, netCapital, shareBasis:Math.max(0,shareBasis), ownershipPct:p.ownershipPct, profitSharePct:(p.profitSharePct !== undefined ? p.profitSharePct : p.manualPct), manualPct:(p.profitSharePct !== undefined ? p.profitSharePct : p.manualPct), computedPct:0 };
     });
-    const fixedTotal = rows.reduce((s,r) => s + (r.profitSharePct !== null && r.profitSharePct !== undefined ? Utils.num(r.profitSharePct,0) : 0),0);
-    const remainingPct = Math.max(0,100-fixedTotal);
-    const autoPartners = rows.filter(r => r.profitSharePct === null || r.profitSharePct === undefined);
-    const totalAutoBasis = autoPartners.reduce((s,r) => s+r.shareBasis,0);
-    for (const r of rows) {
-      if (r.profitSharePct !== null && r.profitSharePct !== undefined) r.computedPct = Utils.round(Utils.num(r.profitSharePct,0),2);
-      else if (totalAutoBasis > 0) r.computedPct = Utils.round((r.shareBasis/totalAutoBasis)*remainingPct,2);
-      else if (autoPartners.length > 0) r.computedPct = Utils.round(remainingPct/autoPartners.length,2);
-    }
+    const totalCapitalBasis = rows.reduce((s,r) => s + r.shareBasis,0);
+    for (const r of rows) r.computedPct = totalCapitalBasis > 0 ? Utils.round((r.shareBasis / totalCapitalBasis) * 100,2) : 0;
+    const fixedTotal = 0;
+    const remainingPct = totalCapitalBasis > 0 ? 100 : 0;
     return {
-      rows, includeCapex,
+      rows, includeCapex, totalCapitalBasis:Utils.round(totalCapitalBasis,2),
       totalOpex:Utils.round(rows.reduce((s,r)=>s+r.opexIn,0),2),
       totalCapex:Utils.round(rows.reduce((s,r)=>s+r.capexIn,0),2),
       totalDeposits:Utils.round(rows.reduce((s,r)=>s+r.depositIn,0),2),
