@@ -1929,13 +1929,17 @@ const CloudSync = {
     const defaults = createDefaultDB().users;
     const local = Array.isArray(localUsers) ? localUsers : [];
     return (Array.isArray(remoteUsers) ? remoteUsers : []).map(remoteUser => {
-      const match = local.find(u => u.id === remoteUser.id || String(u.username).toLowerCase() === String(remoteUser.username).toLowerCase())
-        || defaults.find(u => String(u.username).toLowerCase() === String(remoteUser.username).toLowerCase());
+      const localMatch = local.find(u => u.id === remoteUser.id || String(u.username).toLowerCase() === String(remoteUser.username).toLowerCase());
+      const defaultMatch = defaults.find(u => String(u.username).toLowerCase() === String(remoteUser.username).toLowerCase());
+      const match = localMatch || defaultMatch;
       const merged = Object.assign({}, remoteUser);
       if (match) {
         ["password", "passwordHash", "passwordSalt", "passwordAlgo"].forEach(k => {
           if (Object.prototype.hasOwnProperty.call(match, k)) merged[k] = match[k];
         });
+        // On a fresh device, seeded credentials must be changed on first login.
+        if (!localMatch) merged.mustChangePassword = true;
+        else merged.mustChangePassword = Boolean(localMatch.mustChangePassword);
       } else {
         merged.password = "";
         merged.passwordHash = "";
