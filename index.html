@@ -7079,7 +7079,7 @@ Views.dashboard = function() {
           ${Charts.barChartSVG(catItems,currency)}
         </div>
         <div class="v6-panel">
-          <div class="v6-panel-head"><div><div class="v6-panel-title">ملخص الشركاء</div><div class="v6-panel-sub">حسب صافي المساهمة ونسب توزيع الأرباح المحسوبة</div></div><button class="btn btn-secondary btn-sm" onclick="App.go('partners')">إدارة الشركاء ${V6Icons.svg('arrow')}</button></div>
+          <div class="v6-panel-head"><div><div class="v6-panel-title">ملخص الشركاء</div><div class="v6-panel-sub">حسب رأس المال غير المسترد ونسبة المشاركة الرأسمالية</div></div><button class="btn btn-secondary btn-sm" onclick="App.go('partners')">إدارة الشركاء ${V6Icons.svg('arrow')}</button></div>
           <div class="v6-partner-list">${partnerRows.length ? partnerRows.map(r => `<div class="v6-partner-row"><span class="v6-partner-avatar">${Utils.esc(String(r.partner.name || 'ش').trim().slice(0,1))}</span><div><div class="v6-partner-name">${Utils.esc(r.partner.name)}</div><div class="v6-partner-sub">صافي المساهمة ${Utils.fmtMoney(r.netCapital)}</div></div><div class="v6-partner-share">${Utils.fmtNum(r.computedPct,2)}%</div></div>`).join('') : `<div class="empty-state" style="padding:22px 8px">لا يوجد شركاء مسجلون بعد.</div>`}</div>
           <div class="v6-wide-note" style="margin-top:12px">الملكية ونسبة توزيع الأرباح حقول مستقلة. راجع اتفاق الشراكة قبل اعتماد أي توزيع فعلي.</div>
         </div>
