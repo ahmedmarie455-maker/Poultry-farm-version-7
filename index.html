@@ -4943,12 +4943,10 @@ Views._openPartnerModal = function(partnerId = null) {
         <div class="form-hint">حصة الملكية في الكيان، مستقلة عن نسبة الأرباح.</div>
       </div>
       <div class="form-group">
-        <label class="form-label">نسبة الأرباح المحددة (%)</label>
-        <input id="f-prt-pct" type="number" min="0" max="100" step="0.01" class="form-control" value="${p && (p.profitSharePct ?? p.manualPct) !== null && (p.profitSharePct ?? p.manualPct) !== undefined ? (p.profitSharePct ?? p.manualPct) : ""}" placeholder="اتركها فارغة للتوزيع حسب رأس المال" />
-        <div class="form-hint">النسب الفارغة تتقاسم المتبقي آلياً حسب صافي المساهمة.</div>
+        <div class="form-hint">لا توجد نسبة أرباح ثابتة لكل شريك؛ التوزيع يتم عند إغلاق الدورة حسب رأس المال غير المسترد.</div>
       </div>
     </div>
-    <div class="v5-inline-note">مجموع نسب الأرباح المحددة لا يمكن أن يتجاوز 100%. ونسب الملكية يتم إدخالها بشكل مستقل ويمكن مراجعة إجماليها في صفحة الشركاء.</div>
+    <div class="v5-inline-note">نسبة الملكية القانونية مستقلة عن المشاركة الرأسمالية. التوزيع النهائي يتم عند إغلاق الدورة بعد خصم نسبة الإدارة المعتمدة.</div>
   `, `<button class="btn btn-secondary" onclick="UI.closeModal()">إلغاء</button>
       <button class="btn btn-primary" onclick="Views._savePartner('${Utils.esc(partnerId || "")}')">حفظ</button>`);
 };
@@ -4957,17 +4955,12 @@ Views._savePartner = function(partnerId) {
   AuthService.assert(partnerId ? "edit" : "add", "partners");
   const name = document.getElementById("f-prt-name").value.trim();
   if (!name) return UI.toast("أدخل اسم الشريك", "warning");
-  const pctRaw = document.getElementById("f-prt-pct").value.trim();
   const ownershipRaw = document.getElementById("f-prt-ownership").value.trim();
-  const profitSharePct = pctRaw === "" ? null : Utils.num(pctRaw, null);
-  const ownershipPct = ownershipRaw === "" ? null : Utils.num(ownershipRaw, null);
-  if (profitSharePct !== null && (!Number.isFinite(profitSharePct) || profitSharePct < 0 || profitSharePct > 100)) return UI.toast("نسبة الأرباح يجب أن تكون بين 0 و100%", "warning");
+   const ownershipPct = ownershipRaw === "" ? null : Utils.num(ownershipRaw, null);
   if (ownershipPct !== null && (!Number.isFinite(ownershipPct) || ownershipPct < 0 || ownershipPct > 100)) return UI.toast("نسبة الملكية يجب أن تكون بين 0 و100%", "warning");
-  const otherFixedProfit = DB.partners.filter(x => x.id !== partnerId).reduce((t, x) => t + (x.profitSharePct !== undefined ? Utils.num(x.profitSharePct, 0) : Utils.num(x.manualPct, 0)), 0);
-  if (otherFixedProfit + Utils.num(profitSharePct, 0) > 100.0001) return UI.toast("مجموع نسب الأرباح المحددة سيتجاوز 100%", "warning");
   const otherOwnership = DB.partners.filter(x => x.id !== partnerId).reduce((t, x) => t + Utils.num(x.ownershipPct, 0), 0);
   if (otherOwnership + Utils.num(ownershipPct, 0) > 100.0001) return UI.toast("مجموع نسب الملكية سيتجاوز 100%", "warning");
-  const partnerData = { name, phone: document.getElementById("f-prt-phone").value.trim(), ownershipPct, profitSharePct, manualPct: profitSharePct };
+  const partnerData = { name, phone: document.getElementById("f-prt-phone").value.trim(), ownershipPct };
   if (partnerId) {
     const p = DB.partners.find(x => x.id === partnerId);
     if (p) Object.assign(p, partnerData);
@@ -5001,7 +4994,7 @@ Views._openPartnerTxModal = function() {
         <select id="f-ptx-type" class="form-control">
           <option value="إيداع رأس مال">إيداع رأس مال</option>
           <option value="دفع مباشر من جيب الشريك">دفع مباشر من جيب الشريك</option>
-          <option value="تأمين مسترد">تأمين مسترد (لا يدخل في نسبة الربح)</option>
+          <option value="تأمين مسترد">تأمين مسترد (يُحتسب ضمن المساهمة الرأسمالية)</option>
           <option value="سحب أرباح / شخصي">سحب أرباح / مسحوبات</option>
           <option value="رد رأس مال">رد رأس مال</option>
         </select>
@@ -7089,7 +7082,7 @@ const IntegrityEngine = {
     }
     const partners=PartnerEngine.getSummary(db);
     if (partners.totalOwnershipPct>100.01) add("critical","OWNERSHIP_OVER_100","مجموع نسب الملكية يتجاوز 100%",`${partners.totalOwnershipPct}%`);
-    if (partners.fixedTotalPct>100.01) add("critical","PROFIT_SHARE_OVER_100","مجموع نسب الأرباح المحددة يتجاوز 100%",`${partners.fixedTotalPct}%`);
+    // Legacy fixed profit-share fields are ignored; capital participation is based on unrepaid contributions.
     for (const p of db.partners||[]) {
       const loan=PartnerLoanEngine.getSummary(db).rows.find(r=>r.partner.id===p.id);
       if (loan && loan.outstanding < -0.01) add("critical","NEGATIVE_PARTNER_LOAN",`سداد قروض ${p.name} يتجاوز أصل القرض`,Utils.fmtMoney(loan.outstanding));
@@ -7192,15 +7185,12 @@ Views._savePartner = function(partnerId) {
   try {
     AuthService.assert(partnerId?"edit":"add","partners");
     const name=document.getElementById("f-prt-name").value.trim(); if(!name) throw new Error("أدخل اسم الشريك");
-    const pctRaw=document.getElementById("f-prt-pct").value.trim(), ownRaw=document.getElementById("f-prt-ownership").value.trim();
-    const profitSharePct=pctRaw===""?null:Utils.num(pctRaw,null), ownershipPct=ownRaw===""?null:Utils.num(ownRaw,null);
-    if(profitSharePct!==null&&(!Number.isFinite(profitSharePct)||profitSharePct<0||profitSharePct>100)) throw new Error("نسبة الأرباح يجب أن تكون بين 0 و100%");
+    const ownRaw=document.getElementById("f-prt-ownership").value.trim();
+     const ownershipPct=ownRaw===""?null:Utils.num(ownRaw,null);
     if(ownershipPct!==null&&(!Number.isFinite(ownershipPct)||ownershipPct<0||ownershipPct>100)) throw new Error("نسبة الملكية يجب أن تكون بين 0 و100%");
-    const otherFixed=DB.partners.filter(x=>x.id!==partnerId).reduce((t,x)=>t+(x.profitSharePct!==undefined?Utils.num(x.profitSharePct,0):Utils.num(x.manualPct,0)),0);
     const otherOwnership=DB.partners.filter(x=>x.id!==partnerId).reduce((t,x)=>t+Utils.num(x.ownershipPct,0),0);
-    if(otherFixed+Utils.num(profitSharePct,0)>100.0001) throw new Error("مجموع نسب الأرباح المحددة سيتجاوز 100%");
     if(otherOwnership+Utils.num(ownershipPct,0)>100.0001) throw new Error("مجموع نسب الملكية سيتجاوز 100%");
-    const data={name,phone:document.getElementById("f-prt-phone").value.trim(),ownershipPct,profitSharePct,manualPct:profitSharePct};
+    const data={name,phone:document.getElementById("f-prt-phone").value.trim(),ownershipPct};
     TxService.runAtomic(d=>{ if(partnerId){const p=d.partners.find(x=>x.id===partnerId); if(!p) throw new Error("الشريك غير موجود"); Object.assign(p,data);} else d.partners.push(Object.assign({id:Utils.uid("PRT")},data)); },partnerId?"تعديل شريك":"إضافة شريك",name);
     UI.closeModal(); UI.toast("تم حفظ بيانات الشريك", "success"); App.render();
   } catch(e){UI.toast(e.message,"danger");}
