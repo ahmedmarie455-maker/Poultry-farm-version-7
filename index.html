@@ -2099,7 +2099,7 @@ const CloudSync = {
   async applyRemote(remote, silent) {
     const localRevision = Number(DB._lastSavedAt || 0);
     const remoteRevision = Number(remote._lastSavedAt || 0);
-    const businessCollections = ["cycles","partners","partnerTx","purchases","sales","expenses","revenues","treasuryTx","bankTx","stockTx","items","suppliers","customers","employees","partyPayments","fixedAssets","stockTransfers"];
+    const businessCollections = ["cycles","partners","partnerTx","partnerLoans","purchases","sales","expenses","revenues","treasuryTx","bankTx","stockTx","items","suppliers","customers","employees","partyPayments","fixedAssets","stockTransfers","inventoryBatches"];
     const localHasData = businessCollections.some(key => Array.isArray(DB[key]) && DB[key].length > 0);
     if (localHasData && localRevision > remoteRevision) {
       if (!window.UI) throw new Error("البيانات المحلية أحدث من النسخة السحابية؛ تم إيقاف الاسترجاع");
@@ -2126,14 +2126,16 @@ const CloudSync = {
     candidate.settings.cloudBackupToken = localSettings.cloudBackupToken;
     candidate.settings.cloudAutoSync = localSettings.cloudAutoSync;
     candidate.settings.lastCloudSync = new Date().toLocaleString("ar-EG");
-    const priorUserId = AuthService.currentUser && AuthService.currentUser.id;
+    const priorUser = AuthService.currentUser;
+    const priorUserId = priorUser && priorUser.id;
     const persisted = StorageEngine.loadError ? StorageEngine.recover(candidate) : StorageEngine.save(candidate, { skipCloud: true });
     if (!persisted) {
       if (window.UI) UI.toast("تعذر حفظ البيانات المسترجعة محلياً؛ لم يتم استبدال قاعدة البيانات الحالية", "danger");
       return false;
     }
     window.DB = candidate;
-    if (priorUserId) AuthService.currentUser = DB.users.find(u => u.id === priorUserId) || DB.users.find(u => u.username === "admin") || null;
+    // Preserve the active Supabase membership object if it is not represented in the legacy local users array.
+    if (priorUserId) AuthService.currentUser = DB.users.find(u => u.id === priorUserId) || priorUser;
     this.setPending(false);
     this.setStatus("ok", "تم الاسترجاع");
     if (!silent && window.UI) UI.toast("تم استرجاع النسخة السحابية وحفظها محلياً بنجاح", "success");
