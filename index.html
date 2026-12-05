@@ -2779,7 +2779,24 @@ const TxService = {
       if (isEdit) {
         const idx = d.cycles.findIndex(c => c.id === data.id);
         if (idx < 0) throw new Error("الدورة غير موجودة");
-        d.cycles[idx] = Object.assign({}, d.cycles[idx], data);
+        const current = d.cycles[idx];
+        if (current.profitAllocationSnapshot && data.status === "نشطة") throw new Error("لا يمكن إعادة فتح دورة لها لقطة توزيع أرباح معتمدة.");
+        const closingNow = data.status === "مغلقة" && current.status !== "مغلقة";
+        let snapshot = current.profitAllocationSnapshot || null;
+        if (closingNow && !snapshot) {
+          const metrics = ProductionEngine.getCycleMetrics(current, d);
+          const partnerSummary = PartnerEngine.getSummary(d);
+          const managerRate = d.settings.managementRatePct == null ? 25 : Utils.num(d.settings.managementRatePct, 25);
+          const allocation = PartnerAllocationEngine.calculateByCapital({
+            netProfit: metrics.netProfit, managementRatePct: managerRate,
+            partners: partnerSummary.rows.map(row => ({ partnerId: row.partner.id, name: row.partner.name, closingCapitalBalance: row.shareBasis }))
+          });
+          snapshot = { policyVersion: "capital-allocation-v1", closedAt: new Date().toISOString(), cycleId: current.id, cycleName: current.name,
+            netProfit: metrics.netProfit, totalRevenue: metrics.totalRevenue, totalCost: metrics.totalCost,
+            managementRatePct: allocation.managementRatePct, managementAllocation: allocation.managementAllocation,
+            residualProfit: allocation.residualProfit, totalClosingCapital: allocation.totalCapital, partnerAllocations: allocation.capitalPercentages };
+        }
+        d.cycles[idx] = Object.assign({}, current, data, closingNow ? { closedAt: snapshot.closedAt, profitAllocationSnapshot: snapshot } : {});
         return d.cycles[idx];
       } else {
         const cyc = Object.assign({
