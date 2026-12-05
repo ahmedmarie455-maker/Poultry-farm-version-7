@@ -1,0 +1,69 @@
+# Mar3y ERP — Final Integration and Profit Allocation Policy
+
+Status: approved business rules for implementation; not yet deployed to production.
+
+## Integration invariants
+
+- Preserve all existing branch histories and commits. Do not delete or rewrite feature branches.
+- The final candidate must retain Supabase email/password authentication, password recovery/callback flow, authorization/RLS migrations, cloud purchase workflows, browser regression tests, and Google Apps Script / Google Drive backup functionality.
+- Do not merge the older Local-First backup branch wholesale over the newer application. Port and reconcile its backup functionality against the selected current application architecture.
+- Do not change GitHub Pages production source or merge to `main` until the release candidate passes review and validation.
+- Keep production data and Supabase migrations untouched unless a reviewed migration is explicitly required and approved.
+
+## Partner capital and profit allocation policy
+
+The application must distinguish three concepts:
+1. Partner capital balance (the actual, unrepaid capital currently invested).
+2. Manager's profit-linked management share.
+3. Residual profit distribution to capital providers.
+
+### Capital balance
+
+For each partner, maintain a running capital account:
+- Approved cash contributions increase capital.
+- A partner's direct payment for an approved company asset or shared/company expense is recorded once as a capital contribution from that partner, with the corresponding asset/expense transaction. Never double-count the same payment.
+- A genuine return of capital decreases the partner's capital balance.
+- A partner loan is a liability, not capital, unless formally reclassified and approved as capital.
+- Profit distributions are separate from return of capital and must not silently reduce capital balances.
+- Keep transaction-level audit history and approval/reference links.
+
+At cycle close, calculate each partner's capital percentage from their positive, unrepaid capital balance at that closing point:
+
+`partner capital percentage = partner closing capital balance / total closing capital balances`
+
+No fixed partner profit-share percentages are used.
+
+### Management share
+
+- Default management share: 25% of positive net profit for the cycle.
+- The percentage is configurable by an authorized administrator/owner and changes must be audited.
+- Snapshot the applicable percentage on the cycle's profit-close record so later settings changes do not rewrite closed cycles.
+- If cycle net profit is zero or negative, management share is zero.
+- This is a profit-linked allocation, not a fixed salary or operating expense by default. Accounting/tax treatment must be confirmed with the company's accountant and governing agreement before posting to statutory books.
+
+### Residual profit distribution
+
+For a profitable cycle:
+1. Determine the cycle's net profit using approved accounting results after cycle expenses and adjustments.
+2. Calculate management allocation = net profit × configured management percentage.
+3. Residual distributable profit = net profit − management allocation.
+4. Allocate residual profit among partners using their capital percentages at cycle close.
+5. Record manager's management allocation separately from the manager's own investor distribution.
+
+### Losses and controls
+
+- No management allocation is due on a zero-profit or loss-making cycle.
+- Do not infer or hard-code the partners' legal loss-sharing arrangement from the profit formula. Loss allocation must follow the signed agreement and be configured/approved separately.
+- Prevent closing/distribution if total partner capital is zero or negative, or if capital ledgers do not reconcile.
+- Provide a preview, approval step, immutable close snapshot, and auditable reversal/correction workflow.
+- Test scenarios: positive profit, zero profit, loss, changing contributions before close, partial capital return, direct partner-paid asset/expense, partner loan exclusion, and no double counting.
+
+## Release acceptance criteria
+
+- Authentication and password recovery remain functional.
+- RLS and all required Supabase migrations are retained and validated.
+- Purchase invoice and inventory/account mapping regression tests pass.
+- Drive backup auto-sync, restore, and stale-version conflict protection work with the integrated app.
+- Capital ledger and cycle profit allocation pass unit and browser tests.
+- PWA manifest, favicon, Android launcher icons, Apple touch icon, and service-worker cache are updated to the user-supplied Mar3y logo.
+- Production `main` and Pages settings remain unchanged until explicit release approval.
