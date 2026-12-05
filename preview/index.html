@@ -5860,9 +5860,19 @@ Views._importBackup = function(input) {
         const priorUser = AuthService.currentUser;
         const priorUserId = priorUser && priorUser.id;
         const priorUsername = priorUser && priorUser.username;
+        const localSettings = Object.assign({}, DB.settings || {});
+        const localUsers = Utils.clone(DB.users || []);
         const snapshotSaved = StorageEngine.saveSnapshot("قبل استيراد ملف JSON");
         if (!snapshotSaved && !StorageEngine.loadError) throw new Error("تعذر إنشاء نقطة استعادة. صدّر نسخة من البيانات الحالية أولاً.");
-        window.DB = normalizeDB(parsed);
+
+        // Import business data from the selected backup, but keep this device's
+        // authentication credentials and private cloud connection settings.
+        const candidate = normalizeDB(parsed);
+        candidate.users = CloudSync.mergeRestoredUsers(parsed.users, localUsers);
+        ["managerPin", "managerPinMustChange", "cloudWebhookUrl", "cloudBackupToken", "cloudAutoSync"]
+          .forEach(key => { candidate.settings[key] = localSettings[key]; });
+        candidate.settings.lastCloudSync = localSettings.lastCloudSync || "";
+        window.DB = candidate;
         InventoryEngine.recalculateMWAC(window.DB, false);
         if (!StorageEngine.recover(window.DB)) throw new Error("تعذر حفظ الملف المستورد في التخزين المحلي");
         const signedInUser = DB.users.find(u => u.id === priorUserId) || DB.users.find(u => String(u.username).toLowerCase() === String(priorUsername || "").toLowerCase());
