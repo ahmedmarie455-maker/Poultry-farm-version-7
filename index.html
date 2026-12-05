@@ -3712,6 +3712,8 @@ Views.cycles = function() {
         </div>
       </div>
 
+      ${cyc.profitAllocationSnapshot ? `<div class="card"><div class="card-header"><div><div class="card-title">لقطة توزيع أرباح الدورة المعتمدة</div><div class="form-hint">أُنشئت عند إغلاق الدورة في ${Utils.esc(cyc.profitAllocationSnapshot.closedAt || "—")}، ولا تتغير مع المساهمات أو الإعدادات اللاحقة.</div></div><span class="badge badge-success">معتمدة عند الإغلاق</span></div><div class="v7-statline"><div class="v7-stat"><label>صافي ربح الدورة</label><strong>${Utils.fmtMoney(cyc.profitAllocationSnapshot.netProfit)}</strong></div><div class="v7-stat"><label>نسبة الإدارة</label><strong>${cyc.profitAllocationSnapshot.managementRatePct}%</strong></div><div class="v7-stat"><label>استحقاق الإدارة</label><strong>${Utils.fmtMoney(cyc.profitAllocationSnapshot.managementAllocation)}</strong></div><div class="v7-stat"><label>المتبقي للشركاء</label><strong>${Utils.fmtMoney(cyc.profitAllocationSnapshot.residualProfit)}</strong></div></div><div class="table-wrap"><table><thead><tr><th>الشريك</th><th>رأس المال عند الإغلاق</th><th>نسبة المشاركة</th><th>التوزيع المستحق</th></tr></thead><tbody>${cyc.profitAllocationSnapshot.partnerAllocations.map(p=>`<tr><td><strong>${Utils.esc(p.name||UI.getNameById(DB.partners,p.partnerId,"شريك محذوف"))}</strong></td><td class="num">${Utils.fmtMoney(p.closingCapitalBalance)}</td><td class="num">${p.capitalPct}%</td><td class="num"><strong>${Utils.fmtMoney(p.allocation)}</strong></td></tr>`).join("")}</tbody></table></div></div>` : ""}
+
       <div class="card">
         <div class="card-header">
           <div class="card-title">📋 اليوميات التشغيلية للعنبر (${cyc.logs.length} يومية)</div>
