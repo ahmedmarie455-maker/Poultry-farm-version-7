@@ -2,9 +2,9 @@ name: ERP static validation
 
 on:
   pull_request:
-    branches: [main, feature/supabase-auth-integration, feature/purchases-cloud-ui]
+    branches: [main, feature/supabase-auth-integration, feature/purchases-cloud-ui, test/staging-browser-smoke]
   push:
-    branches: [feature/supabase-auth-integration, feature/purchases-cloud-ui]
+    branches: [feature/supabase-auth-integration, feature/purchases-cloud-ui, release/final-integration]
   workflow_dispatch:
 
 jobs:
@@ -129,7 +129,7 @@ jobs:
           echo "All twenty-three applied Supabase migration files are tracked."
 
       - name: Run Supabase and migration-planner unit tests
-        run: node --test tests/supabase-data-layer.test.js tests/cloud-migration-planner.test.js tests/partner-allocation-engine.test.js tests/auth-recovery-regression.test.js tests/database-security-migrations.test.js tests/supabase-transaction-layer.test.js tests/cloud-purchase-ui-regression.test.js
+        run: node --test tests/supabase-data-layer.test.js tests/cloud-migration-planner.test.js tests/partner-allocation-engine.test.cjs tests/auth-recovery-regression.test.js tests/database-security-migrations.test.js tests/supabase-transaction-layer.test.js tests/cloud-purchase-ui-regression.test.js
 
       - name: Install pinned Playwright Test
         run: npm install --no-save --no-package-lock @playwright/test@1.65.2
