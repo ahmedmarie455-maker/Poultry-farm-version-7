@@ -2,9 +2,10 @@ name: ERP static validation
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feature/supabase-auth-integration, feature/purchases-cloud-ui]
   push:
-    branches: [feature/supabase-auth-integration]
+    branches: [feature/supabase-auth-integration, feature/purchases-cloud-ui]
+  workflow_dispatch:
 
 jobs:
   validate:
@@ -91,7 +92,7 @@ jobs:
           if (!serviceWorker.includes('./js/cloud-migration-planner.js')) throw new Error('Cloud migration planner is not precached for offline app-shell loading');
           if (!serviceWorker.includes('./js/partner-allocation-engine.js')) throw new Error('Partner allocation engine is not precached for offline app-shell loading');
           if (!migrationPlanner.includes('syncReady: false') || !migrationPlanner.includes('writesEnabled: false')) throw new Error('Migration preview must remain read-only');
-          if (!/mar3y-erp-v18/.test(serviceWorker)) throw new Error('Service worker cache version was not bumped for the new app-shell asset');
+          if (!/mar3y-erp-v19/.test(serviceWorker)) throw new Error('Service worker cache version was not bumped for the new app-shell asset');
           console.log('Validated ' + scripts.length + ' inline JavaScript blocks, the Supabase data layer, and ' + required.length + ' integration safeguards.');
           NODE
 
@@ -120,11 +121,35 @@ jobs:
           20261204181433_index_purchase_invoice_foreign_keys.sql
           20261204181618_add_inventory_account_mapping_rpc.sql
           20261204182233_guard_purchase_partner_amount_precision.sql
+          20261204184700_restrict_inventory_item_mapping_column.sql
           )
           for file in "${expected[@]}"; do
             test -s "supabase/migrations/$file" || { echo "Missing migration: $file"; exit 1; }
           done
-          echo "All twenty-two applied Supabase migration files are tracked."
+          echo "All twenty-three applied Supabase migration files are tracked."
 
       - name: Run Supabase and migration-planner unit tests
-        run: node --test tests/supabase-data-layer.test.js tests/cloud-migration-planner.test.js tests/partner-allocation-engine.test.js tests/auth-recovery-regression.test.js tests/database-security-migrations.test.js tests/supabase-transaction-layer.test.js
+        run: node --test tests/supabase-data-layer.test.js tests/cloud-migration-planner.test.js tests/partner-allocation-engine.test.js tests/auth-recovery-regression.test.js tests/database-security-migrations.test.js tests/supabase-transaction-layer.test.js tests/cloud-purchase-ui-regression.test.js
+
+      - name: Install pinned Playwright Test
+        run: npm install --no-save --no-package-lock @playwright/test@1.65.2
+
+      - name: Install Chromium and system dependencies
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Staging browser smoke tests
+        env:
+          STAGING_E2E_EMAIL: ${{ secrets.STAGING_E2E_EMAIL }}
+          STAGING_E2E_PASSWORD: ${{ secrets.STAGING_E2E_PASSWORD }}
+        run: npx playwright test --config=playwright.config.cjs
+
+      - name: Upload browser traces and results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: staging-browser-smoke-results
+          path: |
+            test-results/
+            playwright-report/
+          if-no-files-found: ignore
+          retention-days: 7

@@ -2208,6 +2208,48 @@ const AuthService = {
     if (!user || !user.organizationId) throw new Error("لا توجد مؤسسة نشطة مرتبطة بالحساب.");
     return this._cloudDataLayer().loadWorkspace(user.organizationId);
   },
+  async createCloudMasterRecord(kind, values) {
+    if (MAR3Y_BACKEND !== "staging") throw new Error("إضافة البيانات الأساسية السحابية متاحة على Staging فقط.");
+    const user = this.currentUser;
+    if (!user || !user.organizationId || !supabaseClient) throw new Error("يجب تسجيل الدخول إلى مؤسسة Staging أولاً.");
+    const financeRoles = ["owner","admin","accountant"];
+    const operationsRoles = ["owner","admin","farm_manager","storekeeper"];
+    const role = String(user.databaseRole || "").toLowerCase();
+    const tables = {
+      supplier: { table:"suppliers", roles:financeRoles, fields:["code","name","phone","address","tax_number","notes","is_active"], columns:"id, code, name, phone, address, tax_number, is_active, notes" },
+      partner: { table:"partners", roles:financeRoles, fields:["name","phone","ownership_pct","profit_share_pct","notes","is_active"], columns:"id, name, phone, ownership_pct, profit_share_pct, notes, is_active" },
+      warehouse: { table:"warehouses", roles:operationsRoles, fields:["code","name","warehouse_type","notes","is_active"], columns:"id, code, name, warehouse_type, notes, is_active" },
+      item: { table:"inventory_items", roles:operationsRoles, fields:["code","name","category","unit","min_qty","notes","is_active"], columns:"id, code, name, category, unit, min_qty, notes, is_active" }
+    };
+    const spec = tables[kind];
+    if (!spec) throw new Error("نوع بيانات أساسية غير مدعوم.");
+    if (!spec.roles.includes(role)) throw new Error("ليس لديك صلاحية لإضافة هذا النوع من البيانات.");
+    const source = values && typeof values === "object" ? values : {};
+    const record = { organization_id:user.organizationId };
+    for (const field of spec.fields) {
+      if (field === "is_active") { record[field] = true; continue; }
+      if (source[field] !== undefined && source[field] !== "") record[field] = typeof source[field] === "string" ? source[field].trim() : source[field];
+    }
+    if (!record.name || String(record.name).trim().length < 2) throw new Error("الاسم مطلوب ويجب ألا يقل عن حرفين.");
+    if (["warehouse","item"].includes(kind) && !record.code) throw new Error("كود الصنف أو المخزن مطلوب.");
+    if (kind === "item") {
+      record.category = record.category || "general";
+      record.unit = record.unit || "piece";
+      record.min_qty = Number(record.min_qty || 0);
+      if (!Number.isFinite(record.min_qty) || record.min_qty < 0) throw new Error("حد إعادة الطلب يجب أن يكون صفراً أو أكثر.");
+    }
+    if (kind === "partner") {
+      for (const field of ["ownership_pct","profit_share_pct"]) {
+        if (record[field] !== undefined) {
+          record[field] = Number(record[field]);
+          if (!Number.isFinite(record[field]) || record[field] < 0 || record[field] > 100) throw new Error("نسب الشريك يجب أن تكون بين 0 و100.");
+        }
+      }
+    }
+    const { data, error } = await supabaseClient.from(spec.table).insert(record).select(spec.columns).single();
+    if (error) throw error;
+    return data;
+  },
   async listCloudJournalEntries(options = {}) {
     const user = this.currentUser;
     if (!user || !user.organizationId) throw new Error("لا توجد مؤسسة نشطة مرتبطة بالحساب.");
@@ -4181,6 +4223,7 @@ Views._saveStockAdj = function() {
 
 /* === VIEW 5: PURCHASES === */
 Views.purchases = function() {
+  if (MAR3Y_BACKEND === "staging") return CloudPurchasesUI.render();
   const canAdd = AuthService.can("add", "purchases");
   const canEdit = AuthService.can("edit", "purchases");
   const canDel = AuthService.can("delete", "purchases");
@@ -4222,6 +4265,183 @@ Views.purchases = function() {
       </div>
     </div>
   `;
+};
+
+
+/* Cloud Purchases workspace — Staging only; never mixes local ledgers with cloud records. */
+const CloudPurchasesUI = {
+  workspace: null, invoices: [], loading: false, loaded: false, error: "", busy: false, idempotencyKey: "",
+  filters: { supplierId: "", fromDate: "", toDate: "" },
+  money(value) { return Utils.fmtMoney(Utils.num(value, 0)); },
+  isFinanceUser() {
+    return Boolean(AuthService.currentUser && ["owner","admin","accountant"].includes(String(AuthService.currentUser.databaseRole || "").toLowerCase()));
+  },
+  async load() {
+    if (MAR3Y_BACKEND !== "staging") throw new Error("Cloud purchases are available on Staging only.");
+    if (this.loading) return;
+    this.loading = true; this.error = ""; App.render();
+    try {
+      const [workspace, invoices] = await Promise.all([
+        AuthService.loadCloudWorkspace(),
+        AuthService.listCloudPurchaseInvoices({
+          limit: 100, supplierId: this.filters.supplierId || undefined,
+          fromDate: this.filters.fromDate || undefined, toDate: this.filters.toDate || undefined
+        })
+      ]);
+      this.workspace = workspace; this.invoices = invoices; this.loaded = true;
+    } catch (error) {
+      this.error = error && error.message ? error.message : "تعذر تحميل بيانات المشتريات السحابية.";
+    } finally { this.loading = false; App.render(); }
+  },
+  accountLabel(key) {
+    return ({feed_inventory:"مخزون الأعلاف",medicine_inventory:"مخزون الأدوية والتحصينات",supplies_inventory:"مخزون المستلزمات"})[key] || "غير مربوط";
+  },
+  render() {
+    const finance = this.isFinanceUser(), ws = this.workspace, invoices = this.invoices || [];
+    const total = invoices.reduce((sum,x)=>sum+Utils.num(x.total_amount),0);
+    const partner = invoices.reduce((sum,x)=>sum+Utils.num(x.partner_capital_amount),0);
+    const outstanding = invoices.reduce((sum,x)=>sum+Utils.num(x.outstanding_amount),0);
+    const banner = `<div class="alert alert-info"><strong>Staging · بيانات سحابية فقط</strong><br>هذه الشاشة تقرأ وتكتب إلى Supabase Staging. لا تعرض فواتير التخزين المحلي. لا يوجد حالياً سداد نقدي أو بنكي ولا تعديل أو حذف للفواتير المُرحّلة.</div>`;
+    const err = this.error ? `<div class="alert alert-danger">${Utils.esc(this.error)}</div>` : "";
+    if (this.loading) return banner + err + `<div class="card"><div class="empty-state">جاري تحميل بيانات المؤسسة والفواتير من Supabase...</div></div>`;
+    if (!this.loaded || !ws) return banner + err + `<div class="card"><div class="card-header"><div class="card-title">المشتريات السحابية</div><span class="badge badge-warning">لم يتم التحميل</span></div><p class="form-hint">سيتم تحميل الموردين والأصناف والمخازن والشركاء والفواتير من المؤسسة المرتبطة بحساب الدخول.</p><button class="btn btn-primary" type="button" onclick="Views._loadCloudPurchases()">تحميل بيانات Staging</button></div>`;
+    const suppliers=(ws.suppliers||[]).filter(x=>x.is_active), items=(ws.inventoryItems||[]).filter(x=>x.is_active);
+    const warehouses=(ws.warehouses||[]).filter(x=>x.is_active), partners=(ws.partners||[]).filter(x=>x.is_active);
+    const cycles=(ws.cycles||[]).filter(x=>["planned","active"].includes(String(x.status||"").toLowerCase()));
+    const rows=invoices.map(inv=>{
+      const lines=(inv.lines||[]).map(line=>`${Utils.esc(line.item_name_snapshot)} · ${Utils.fmtNum(line.quantity,3)} ${Utils.esc(line.unit_snapshot)} × ${this.money(line.unit_cost)}`).join("<br>");
+      return `<tr><td><strong>${Utils.esc(inv.invoice_number)}</strong><small>${Utils.esc(inv.id)}</small></td><td>${Utils.esc(inv.invoice_date)}</td><td>${Utils.esc(inv.supplier_name_snapshot)}</td><td class="td-wrap">${lines||"—"}</td><td class="num"><strong>${this.money(inv.total_amount)}</strong></td><td class="num">${this.money(inv.partner_capital_amount)}</td><td class="num">${this.money(inv.outstanding_amount)}</td><td><span class="badge badge-success">${Utils.esc(inv.status)}</span></td></tr>`;
+    }).join("");
+    const mappings=items.map(item=>`<tr><td><strong>${Utils.esc(item.name)}</strong><small>${Utils.esc(item.code||"")} · ${Utils.esc(item.category||"")}</small></td><td>${Utils.esc(item.unit||"—")}</td><td>${Utils.esc(this.accountLabel(item.inventory_account_key))}</td><td>${finance?`<button type="button" class="btn btn-secondary btn-xs" onclick="Views._openCloudItemMapping('${Utils.esc(item.id)}')">تغيير الربط</button>`:"للمحاسب / المالك فقط"}</td></tr>`).join("");
+    return banner+err+`
+      <div class="card">
+        <div class="card-header"><div><div class="card-title">البيانات الأساسية السحابية</div><div class="form-hint">أضف بيانات شركتك الحقيقية هنا. لا يتم إنشاء موردين أو أصناف افتراضية تلقائياً.</div></div></div>
+        <div class="toolbar-filters">
+          ${finance?`<button class="btn btn-secondary btn-sm" type="button" onclick="Views._openCloudMasterModal('supplier')">＋ مورد</button><button class="btn btn-secondary btn-sm" type="button" onclick="Views._openCloudMasterModal('partner')">＋ شريك</button>`:""}
+          <button class="btn btn-secondary btn-sm" type="button" onclick="Views._openCloudMasterModal('warehouse')">＋ مخزن</button>
+          <button class="btn btn-secondary btn-sm" type="button" onclick="Views._openCloudMasterModal('item')">＋ صنف</button>
+        </div>
+        <div class="form-hint">الموردون: ${suppliers.length} · الشركاء: ${partners.length} · المخازن: ${warehouses.length} · الأصناف: ${items.length}</div>
+      </div>
+      <div class="grid grid-3" style="margin-bottom:14px">
+        <div class="kpi-card"><div class="kpi-label">إجمالي الفواتير المعروضة</div><div class="kpi-value num">${this.money(total)}</div><div class="kpi-sub">${invoices.length} فاتورة · حد العرض 100</div></div>
+        <div class="kpi-card success"><div class="kpi-label">تمويل الشركاء</div><div class="kpi-value num">${this.money(partner)}</div><div class="kpi-sub">مساهمات مباشرة ممثلة في القيود</div></div>
+        <div class="kpi-card danger"><div class="kpi-label">مستحق الموردين</div><div class="kpi-value num">${this.money(outstanding)}</div><div class="kpi-sub">التزامات آجلة غير مسددة</div></div>
+      </div>
+      <div class="card"><div class="card-header"><div><div class="card-title">سجل فواتير الشراء · Supabase</div><div class="form-hint">${Utils.esc(ws.membership.display_name||ws.user.email||"")} · ${Utils.esc(ws.membership.role||"")}</div></div><div class="toolbar-filters"><button class="btn btn-secondary btn-sm" type="button" onclick="Views._loadCloudPurchases()">تحديث السجل</button>${finance?`<button class="btn btn-primary btn-sm" type="button" onclick="Views._openCloudPurchaseModal()">＋ فاتورة سحابية</button>`:""}</div></div>
+      <div class="toolbar-filters" style="margin-bottom:12px"><select class="form-control" style="max-width:230px" onchange="CloudPurchasesUI.filters.supplierId=this.value;Views._loadCloudPurchases()"><option value="">كل الموردين</option>${suppliers.map(s=>`<option value="${Utils.esc(s.id)}" ${this.filters.supplierId===s.id?"selected":""}>${Utils.esc(s.name)}</option>`).join("")}</select><input class="form-control" style="max-width:170px" type="date" aria-label="من تاريخ" value="${Utils.esc(this.filters.fromDate)}" onchange="CloudPurchasesUI.filters.fromDate=this.value;Views._loadCloudPurchases()"><input class="form-control" style="max-width:170px" type="date" aria-label="إلى تاريخ" value="${Utils.esc(this.filters.toDate)}" onchange="CloudPurchasesUI.filters.toDate=this.value;Views._loadCloudPurchases()"></div>
+      <div class="table-wrap"><table><thead><tr><th>رقم الفاتورة</th><th>التاريخ</th><th>المورد</th><th>الأصناف</th><th>الإجمالي</th><th>تمويل شريك</th><th>مستحق للمورد</th><th>الحالة</th></tr></thead><tbody>${rows||`<tr><td colspan="8" style="text-align:center;padding:20px;color:var(--text-muted)">لا توجد فواتير سحابية مطابقة للفلاتر.</td></tr>`}</tbody></table></div></div>
+      <div class="card"><div class="card-header"><div><div class="card-title">ربط حساب المخزون للأصناف</div><div class="form-hint">لا يمكن اعتماد فاتورة لصنف غير مربوط بحساب مخزون صالح.</div></div><span class="badge badge-muted">${items.filter(x=>x.inventory_account_key).length}/${items.length} مربوط</span></div><div class="table-wrap"><table><thead><tr><th>الصنف</th><th>الوحدة</th><th>الحساب المحاسبي</th><th>الإجراء</th></tr></thead><tbody>${mappings||`<tr><td colspan="4">لا توجد أصناف سحابية.</td></tr>`}</tbody></table></div></div>
+      <div class="form-hint">الموردون النشطون: ${suppliers.length} · المخازن النشطة: ${warehouses.length} · الدورات المفتوحة: ${cycles.length} · الشركاء النشطون: ${partners.length}</div>`;
+  }
+};
+
+Views._loadCloudPurchases = async function() { await CloudPurchasesUI.load(); };
+
+Views._openCloudMasterModal = function(kind) {
+  const config = {
+    supplier:{title:"إضافة مورد سحابي",fields:[["code","كود المورد","text"],["name","اسم المورد *","text"],["phone","رقم الهاتف","tel"],["address","العنوان","text"],["tax_number","الرقم الضريبي","text"],["notes","ملاحظات","textarea"]]},
+    partner:{title:"إضافة شريك سحابي",fields:[["name","اسم الشريك *","text"],["phone","رقم الهاتف","tel"],["ownership_pct","نسبة الملكية %","number"],["profit_share_pct","نسبة الأرباح %","number"],["notes","ملاحظات","textarea"]]},
+    warehouse:{title:"إضافة مخزن سحابي",fields:[["code","كود المخزن *","text"],["name","اسم المخزن *","text"],["warehouse_type","نوع المخزن","text"],["notes","ملاحظات","textarea"]]},
+    item:{title:"إضافة صنف سحابي",fields:[["code","كود الصنف *","text"],["name","اسم الصنف *","text"],["category","الفئة (feed / medicine / supplies)","text"],["unit","الوحدة (kg / bag / piece)","text"],["min_qty","حد إعادة الطلب","number"],["notes","ملاحظات","textarea"]]}
+  }[kind];
+  if(!config)return UI.toast("نوع البيانات غير معروف.","danger");
+  if(["supplier","partner"].includes(kind)&&!CloudPurchasesUI.isFinanceUser())return UI.toast("هذه الإضافة متاحة للمالك والمدير والمحاسب فقط.","danger");
+  const fields=config.fields.map(([key,label,type])=>`<div class="form-group"><label class="form-label">${label}</label>${type==="textarea"?`<textarea id="cloud-master-${key}" class="form-control" rows="2"></textarea>`:`<input id="cloud-master-${key}" class="form-control" type="${type}" ${type==="number"?'step="0.01" min="0"':""}>`}</div>`).join("");
+  UI.openModal(config.title,`<div class="alert alert-info">سيتم الحفظ في مؤسسة Staging المرتبطة بحسابك فقط. لا يتم إنشاء أي بيانات افتراضية أو فتح أرصدة مالية.</div>${fields}`,
+    `<button class="btn btn-secondary" type="button" onclick="UI.closeModal()">إلغاء</button><button id="cloud-master-save" class="btn btn-primary" type="button" onclick="Views._saveCloudMaster('${kind}')">حفظ</button>`);
+};
+Views._saveCloudMaster = async function(kind) {
+  const fields={supplier:["code","name","phone","address","tax_number","notes"],partner:["name","phone","ownership_pct","profit_share_pct","notes"],warehouse:["code","name","warehouse_type","notes"],item:["code","name","category","unit","min_qty","notes"]}[kind];
+  if(!fields)return;
+  const values={};for(const field of fields){const node=document.getElementById("cloud-master-"+field);if(node&&node.value.trim()!=="")values[field]=node.type==="number"?Number(node.value):node.value.trim();}
+  const button=document.getElementById("cloud-master-save");if(button)button.disabled=true;
+  try{
+    await AuthService.createCloudMasterRecord(kind,values);
+    UI.closeModal();UI.toast("تمت إضافة البيانات الأساسية إلى Staging.","success");
+    CloudPurchasesUI.invalidate();await Views._loadCloudPurchases();
+  }catch(error){if(button)button.disabled=false;UI.toast(error.message||"تعذر حفظ البيانات الأساسية.","danger");}
+};
+Views._openCloudItemMapping = function(itemId) {
+  if (!CloudPurchasesUI.isFinanceUser()) return UI.toast("تغيير الربط المحاسبي متاح للمالك والمدير والمحاسب فقط.", "danger");
+  const item=(CloudPurchasesUI.workspace?.inventoryItems||[]).find(x=>x.id===itemId);
+  if(!item)return UI.toast("الصنف السحابي غير موجود.", "danger");
+  UI.openModal("ربط حساب المخزون",`
+    <div class="form-group"><label class="form-label">الصنف</label><input class="form-control" value="${Utils.esc(item.name)}" disabled></div>
+    <div class="form-group"><label class="form-label">حساب المخزون المعتمد</label><select id="cloud-item-account" class="form-control"><option value="feed_inventory" ${item.inventory_account_key==="feed_inventory"?"selected":""}>مخزون الأعلاف</option><option value="medicine_inventory" ${item.inventory_account_key==="medicine_inventory"?"selected":""}>مخزون الأدوية والتحصينات</option><option value="supplies_inventory" ${item.inventory_account_key==="supplies_inventory"?"selected":""}>مخزون المستلزمات والنشارة</option></select></div>
+    <div class="alert alert-warning">هذا الإجراء يعدّل ربطاً محاسبياً في Staging ويسجل في سجل التدقيق.</div>`,
+    `<button class="btn btn-secondary" type="button" onclick="UI.closeModal()">إلغاء</button><button class="btn btn-primary" type="button" onclick="Views._saveCloudItemMapping('${Utils.esc(itemId)}')">حفظ الربط</button>`);
+};
+Views._saveCloudItemMapping = async function(itemId) {
+  const button = document.querySelector("#modal-footer button.btn-primary");
+  if (button && button.disabled) return;
+  if (button) button.disabled = true;
+  try {
+    await AuthService.setCloudInventoryAccountMapping(itemId,document.getElementById("cloud-item-account").value);
+    UI.closeModal();
+    UI.toast("تم تحديث ربط حساب المخزون السحابي.","success");
+    CloudPurchasesUI.invalidate();
+    await Views._loadCloudPurchases();
+  } catch(error) {
+    if (button) button.disabled = false;
+    UI.toast(error.message||"تعذر تحديث الربط.","danger");
+  }
+};
+Views._openCloudPurchaseModal = function() {
+  const ws=CloudPurchasesUI.workspace;
+  if(!ws||!CloudPurchasesUI.isFinanceUser())return UI.toast("لا توجد صلاحية أو بيانات سحابية لإنشاء فاتورة.","danger");
+  const suppliers=(ws.suppliers||[]).filter(x=>x.is_active), items=(ws.inventoryItems||[]).filter(x=>x.is_active);
+  const warehouses=(ws.warehouses||[]).filter(x=>x.is_active), partners=(ws.partners||[]).filter(x=>x.is_active);
+  const cycles=(ws.cycles||[]).filter(x=>["planned","active"].includes(String(x.status||"").toLowerCase()));
+  if(!suppliers.length||!items.length||!warehouses.length)return UI.toast("يلزم وجود مورد وصنف ومخزن نشط في Staging قبل إنشاء الفاتورة.","warning");
+  CloudPurchasesUI.idempotencyKey=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():"";
+  if(!CloudPurchasesUI.idempotencyKey)return UI.toast("المتصفح لا يدعم إنشاء مفتاح آمن للفاتورة. استخدم متصفحاً حديثاً.","danger");
+  const itemOptions=items.map(i=>`<option value="${Utils.esc(i.id)}">${Utils.esc(i.name)} · ${Utils.esc(i.unit)} ${i.inventory_account_key?"":"· غير مربوط محاسبياً"}</option>`).join("");
+  const warehouseOptions=warehouses.map(w=>`<option value="${Utils.esc(w.id)}">${Utils.esc(w.name)}</option>`).join("");
+  const newLine=(index)=>`<div class="cloud-pur-line form-row-3" data-line="${index}" style="padding:12px;border:1px solid var(--border);border-radius:10px;margin-bottom:10px">
+    <div class="form-group"><label class="form-label">الصنف *</label><select class="form-control cloud-pur-item">${itemOptions}</select></div>
+    <div class="form-group"><label class="form-label">المخزن *</label><select class="form-control cloud-pur-warehouse">${warehouseOptions}</select></div>
+    <div class="form-group"><label class="form-label">الكمية *</label><input class="form-control cloud-pur-qty" type="number" min="0.001" step="0.001" value="1"></div>
+    <div class="form-group"><label class="form-label">تكلفة الوحدة *</label><input class="form-control cloud-pur-cost" type="number" min="0" step="0.0001" value="0"></div>
+    <div class="form-group"><label class="form-label">الإجمالي</label><input class="form-control cloud-pur-line-total" readonly value="0.00"></div>
+    <div class="form-group" style="display:flex;align-items:end"><button class="btn btn-secondary cloud-pur-remove" type="button">حذف السطر</button></div>
+  </div>`;
+  UI.openModal("فاتورة شراء سحابية جديدة",`
+    <div class="alert alert-info">سيتم اعتماد الفاتورة وإنشاء قيد اليومية وحركة المخزون وسجل التدقيق داخل معاملة واحدة. لا يوجد حالياً سداد نقدي أو بنكي؛ المبلغ غير الممول من الشريك سيُسجل مستحقاً للمورد.</div>
+    <div class="form-row"><div class="form-group"><label class="form-label">رقم فاتورة المورد *</label><input id="cloud-pur-number" class="form-control" maxlength="80" required></div><div class="form-group"><label class="form-label">تاريخ الفاتورة *</label><input id="cloud-pur-date" type="date" class="form-control" value="${Utils.today()}" required></div></div>
+    <div class="form-row"><div class="form-group"><label class="form-label">المورد *</label><select id="cloud-pur-supplier" class="form-control">${suppliers.map(s=>`<option value="${Utils.esc(s.id)}">${Utils.esc(s.name)}</option>`).join("")}</select></div><div class="form-group"><label class="form-label">الدورة (اختياري)</label><select id="cloud-pur-cycle" class="form-control"><option value="">بدون دورة</option>${cycles.map(c=>`<option value="${Utils.esc(c.id)}">${Utils.esc(c.cycle_code)}</option>`).join("")}</select></div></div>
+    <div class="card" style="padding:12px"><div class="card-header"><strong>أصناف الفاتورة</strong><button id="cloud-pur-add-line" class="btn btn-secondary btn-sm" type="button">＋ إضافة صنف</button></div><div id="cloud-pur-lines">${newLine(0)}</div></div>
+    <div class="form-row"><div class="form-group"><label class="form-label">إجمالي الفاتورة</label><input id="cloud-pur-total" class="form-control" readonly value="0.00"></div><div class="form-group"><label class="form-label">مساهمة الشريك (اختياري)</label><input id="cloud-pur-partner-amount" type="number" min="0" step="0.01" class="form-control" value="0"></div><div class="form-group"><label class="form-label">الشريك الممول</label><select id="cloud-pur-partner" class="form-control"><option value="">لا يوجد</option>${partners.map(p=>`<option value="${Utils.esc(p.id)}">${Utils.esc(p.name)}</option>`).join("")}</select></div></div>
+    <div class="form-group"><label class="form-label">ملاحظات</label><textarea id="cloud-pur-notes" class="form-control" rows="2" maxlength="2000"></textarea></div>
+    <p class="form-hint">يمكن إضافة حتى 100 سطر. الكمية بدقة 3 منازل عشرية وتكلفة الوحدة حتى 4 منازل عشرية، وفق عقد قاعدة البيانات.</p>`,
+    `<button class="btn btn-secondary" type="button" onclick="UI.closeModal()">إلغاء</button><button id="cloud-pur-submit" class="btn btn-primary" type="button" onclick="Views._saveCloudPurchase()">اعتماد الفاتورة السحابية</button>`);
+  const container=document.getElementById("cloud-pur-lines");
+  const recalc=()=>{let total=0;container.querySelectorAll(".cloud-pur-line").forEach(row=>{const q=Utils.num(row.querySelector(".cloud-pur-qty").value,0),c=Utils.num(row.querySelector(".cloud-pur-cost").value,0),lineTotal=Math.round(q*c*100)/100;row.querySelector(".cloud-pur-line-total").value=lineTotal.toFixed(2);total+=lineTotal;});document.getElementById("cloud-pur-total").value=(Math.round(total*100)/100).toFixed(2);};
+  const bindRows=()=>{container.querySelectorAll(".cloud-pur-line").forEach(row=>{row.querySelectorAll(".cloud-pur-qty,.cloud-pur-cost").forEach(input=>input.addEventListener("input",recalc));row.querySelector(".cloud-pur-remove").addEventListener("click",()=>{if(container.querySelectorAll(".cloud-pur-line").length===1)return UI.toast("يجب أن تحتوي الفاتورة على صنف واحد على الأقل.","warning");row.remove();recalc();});});recalc();};
+  bindRows();
+  document.getElementById("cloud-pur-add-line").addEventListener("click",()=>{if(container.querySelectorAll(".cloud-pur-line").length>=100)return UI.toast("الحد الأقصى 100 صنف في الفاتورة.","warning");const holder=document.createElement("div");holder.innerHTML=newLine(container.querySelectorAll(".cloud-pur-line").length);container.appendChild(holder.firstElementChild);bindRows();});
+};
+Views._saveCloudPurchase = async function() {
+  const button=document.getElementById("cloud-pur-submit");if(CloudPurchasesUI.busy||!button)return;
+  const number=document.getElementById("cloud-pur-number").value.trim(),date=document.getElementById("cloud-pur-date").value;
+  const amount=Utils.num(document.getElementById("cloud-pur-partner-amount").value,0),partnerId=document.getElementById("cloud-pur-partner").value;
+  if(!number)return UI.toast("أدخل رقم فاتورة المورد.","warning");if(!date)return UI.toast("أدخل تاريخ الفاتورة.","warning");
+  if(!Number.isFinite(amount)||amount<0||Math.round(amount*100)!==amount*100)return UI.toast("مساهمة الشريك يجب أن تكون بدقة منزلتين عشريتين.","warning");
+  if(amount>0&&!partnerId)return UI.toast("اختر الشريك الذي موّل الفاتورة.","warning");if(amount===0&&partnerId)return UI.toast("احذف اختيار الشريك أو أدخل مساهمته.","warning");
+  const lines=[];
+  for(const [index,row] of [...document.querySelectorAll("#cloud-pur-lines .cloud-pur-line")].entries()){
+    const itemId=row.querySelector(".cloud-pur-item").value,warehouseId=row.querySelector(".cloud-pur-warehouse").value;
+    const qty=Utils.num(row.querySelector(".cloud-pur-qty").value,0),cost=Utils.num(row.querySelector(".cloud-pur-cost").value,-1);
+    if(!(qty>0)||!(cost>=0))return UI.toast("راجع الكمية وتكلفة الوحدة في السطر "+(index+1)+".","warning");
+    const item=CloudPurchasesUI.workspace.inventoryItems.find(x=>x.id===itemId);if(!item||!item.inventory_account_key)return UI.toast("اربط الصنف بحساب مخزون معتمد أولاً: "+(item?item.name:"صنف غير موجود"),"warning");
+    lines.push({item_id:itemId,warehouse_id:warehouseId,quantity:qty,unit_cost:cost});
+  }
+  if(!lines.length||lines.length>100)return UI.toast("الفاتورة يجب أن تحتوي من 1 إلى 100 سطر.","warning");
+  CloudPurchasesUI.busy=true;button.disabled=true;
+  const payload={idempotency_key:CloudPurchasesUI.idempotencyKey,invoice_number:number,invoice_date:date,supplier_id:document.getElementById("cloud-pur-supplier").value,cycle_id:document.getElementById("cloud-pur-cycle").value||null,partner_id:amount>0?partnerId:null,partner_capital_amount:amount,notes:document.getElementById("cloud-pur-notes").value.trim(),lines};
+  try{const result=await AuthService.createCloudPurchaseInvoice(payload);UI.closeModal();CloudPurchasesUI.idempotencyKey="";UI.toast(result.idempotent_replay?"إعادة إرسال آمنة؛ لم تُكرر الفاتورة.":"تم اعتماد الفاتورة وترحيل القيد وحركة المخزون.","success");await Views._loadCloudPurchases();}
+  catch(error){button.disabled=false;UI.toast(error.message||"تعذر اعتماد الفاتورة. أعد المحاولة بنفس مفتاح العملية.","danger");}
+  finally{CloudPurchasesUI.busy=false;}
 };
 
 Views._openPurchaseModal = function(purId = null) {
