@@ -23,9 +23,10 @@ For each partner, maintain a running capital account:
 - Approved cash contributions increase capital.
 - A partner's direct payment for an approved company asset or shared/company expense is recorded once as a capital contribution from that partner, with the corresponding asset/expense transaction. Never double-count the same payment.
 - A genuine return of capital decreases the partner's capital balance.
+- A refundable lease/security deposit paid by a partner on behalf of the company is included as that partner's capital contribution, because the partner first funds the company and the company then pays the deposit. Record the company deposit asset and the partner capital contribution as linked entries exactly once; do not count the same cash movement twice.
 - A partner loan is a liability, not capital, unless formally reclassified and approved as capital.
 - Profit distributions are separate from return of capital and must not silently reduce capital balances.
-- Keep transaction-level audit history and approval/reference links.
+- Keep transaction-level audit history and approval/reference links. Deposits remain separately identifiable as company assets for balance-sheet reporting, while their partner funding remains included in unrepaid partner capital.
 
 At cycle close, calculate each partner's capital percentage from their positive, unrepaid capital balance at that closing point:
 
