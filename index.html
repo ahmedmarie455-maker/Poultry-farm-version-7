@@ -2861,6 +2861,11 @@ const TxService = {
     });
     if (db.auditLogs.length > 500) db.auditLogs.length = 500;
   },
+  assertCycleOpen(cycleId, db) {
+    if (!cycleId) return;
+    const cycle = (db.cycles || []).find(c => c.id === cycleId);
+    if (cycle && (cycle.locked || cycle.status === "مغلقة")) throw new Error("الدورة مغلقة أو مقفلة؛ لا يمكن إضافة أو تعديل أو حذف حركات مرتبطة بها.");
+  },
   _postCashEffect(db, { method, accountId, direction, amount, date, refType, refId, notes, partnerId, capitalClass }) {
     const amt = Utils.num(amount, 0);
     if (amt <= 0) return;
@@ -2927,6 +2932,7 @@ const TxService = {
         if (idx < 0) throw new Error("الدورة غير موجودة");
         const current = d.cycles[idx];
         if (current.profitAllocationSnapshot && data.status === "نشطة") throw new Error("لا يمكن إعادة فتح دورة لها لقطة توزيع أرباح معتمدة.");
+        if (current.profitAllocationSnapshot && Object.keys(data).some(key => !["id","locked"].includes(key))) throw new Error("بيانات الدورة ذات لقطة توزيع معتمدة غير قابلة للتعديل؛ استخدم إجراء تصحيح منفصل.");
         const closingNow = data.status === "مغلقة" && current.status !== "مغلقة";
         let snapshot = current.profitAllocationSnapshot || null;
         if (closingNow && !snapshot) {
@@ -2944,7 +2950,7 @@ const TxService = {
             managementRatePct: allocation.managementRatePct, managementAllocation: allocation.managementAllocation,
             residualProfit: allocation.residualProfit, totalClosingCapital: allocation.totalCapital, partnerAllocations: allocation.capitalPercentages };
         }
-        d.cycles[idx] = Object.assign({}, current, data, closingNow ? { closedAt: snapshot.closedAt, profitAllocationSnapshot: snapshot } : {});
+        d.cycles[idx] = Object.assign({}, current, data, closingNow ? { locked: true, closedAt: snapshot.closedAt, profitAllocationSnapshot: snapshot } : {});
         return d.cycles[idx];
       } else {
         const cyc = Object.assign({
@@ -3025,7 +3031,7 @@ const TxService = {
     return this.runAtomic(d => {
       const cyc = d.cycles.find(c => c.id === cycleId);
       if (!cyc) throw new Error("الدورة غير موجودة");
-      if (cyc.locked) throw new Error("الدورة مقفلة");
+      this.assertCycleOpen(cycleId, d);
       cyc.logs = (cyc.logs || []).filter(l => l.id !== logId);
       this._removeLinkedEffects(d, logId);
       InventoryEngine.recalculateMWAC(d, true);
@@ -3163,6 +3169,8 @@ const TxService = {
   deleteSale(id, db = window.DB) {
     AuthService.assert("delete", "sales");
     return this.runAtomic(d => {
+      const sale = d.sales.find(x => x.id === id);
+      if (sale) this.assertCycleOpen(sale.cycleId, d);
       d.sales = d.sales.filter(x => x.id !== id);
       this._removeLinkedEffects(d, id);
     }, "حذف فاتورة بيع", id, db);
@@ -3173,6 +3181,8 @@ const TxService = {
     const isEdit = Boolean(data.id);
     AuthService.assert(isEdit ? "edit" : "add", "expenses");
     return this.runAtomic(d => {
+      if (data.cycleId) this.assertCycleOpen(data.cycleId, d);
+      if (data.id) { const prior = d.expenses.find(x => x.id === data.id); if (prior) this.assertCycleOpen(prior.cycleId, d); }
       const id = data.id || Utils.uid("EXP");
       const amount = Math.max(0, Utils.num(data.amount, 0));
       if (amount <= 0) throw new Error("أدخل مبلغاً أكبر من صفر");
@@ -3213,6 +3223,7 @@ const TxService = {
     AuthService.assert("delete", "expenses");
     return this.runAtomic(d => {
       const exp = d.expenses.find(x => x.id === id);
+      if (exp) this.assertCycleOpen(exp.cycleId, d);
       d.expenses = d.expenses.filter(x => x.id !== id);
       this._removeLinkedEffects(d, id);
       // Also clean legacy v2 linked partnerTx if matching exact partner/date/amount/desc
@@ -3237,6 +3248,8 @@ const TxService = {
     const isEdit = Boolean(data.id);
     AuthService.assert(isEdit ? "edit" : "add", "revenues");
     return this.runAtomic(d => {
+      if (data.cycleId) this.assertCycleOpen(data.cycleId, d);
+      if (data.id) { const prior = d.revenues.find(x => x.id === data.id); if (prior) this.assertCycleOpen(prior.cycleId, d); }
       const id = data.id || Utils.uid("REV");
       const amount = Math.max(0, Utils.num(data.amount, 0));
       if (amount <= 0) throw new Error("أدخل مبلغاً أكبر من صفر");
@@ -3263,6 +3276,8 @@ const TxService = {
   deleteRevenue(id, db = window.DB) {
     AuthService.assert("delete", "revenues");
     return this.runAtomic(d => {
+      const revenue = d.revenues.find(x => x.id === id);
+      if (revenue) this.assertCycleOpen(revenue.cycleId, d);
       d.revenues = d.revenues.filter(x => x.id !== id);
       this._removeLinkedEffects(d, id);
     }, "حذف إيراد", id, db);
@@ -3340,6 +3355,8 @@ const TxService = {
     const isEdit = Boolean(data.id);
     AuthService.assert(isEdit ? "edit" : "add", "hr");
     return this.runAtomic(d => {
+      if (data.cycleId) this.assertCycleOpen(data.cycleId, d);
+      if (data.id) { const prior = d.dailyLabor.find(x => x.id === data.id); if (prior) this.assertCycleOpen(prior.cycleId, d); }
       const id = data.id || Utils.uid("LAB");
       const days = Math.max(0.5, Utils.num(data.days, 1));
       const dailyRate = Math.max(0, Utils.num(data.dailyRate, 0));
@@ -3368,6 +3385,8 @@ const TxService = {
   deleteDailyLabor(id, db = window.DB) {
     AuthService.assert("delete", "hr");
     return this.runAtomic(d => {
+      const labor = d.dailyLabor.find(x => x.id === id);
+      if (labor) this.assertCycleOpen(labor.cycleId, d);
       d.dailyLabor = d.dailyLabor.filter(x => x.id !== id);
       this._removeLinkedEffects(d, id);
     }, "حذف عمالة يومية", id, db);
