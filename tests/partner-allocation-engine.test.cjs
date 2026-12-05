@@ -55,4 +55,16 @@ assert.throws(() => calculateByCapital({
   partners: [{ partnerId: "A", closingCapitalBalance: -1 }]
 }), /cannot be negative/, "must reject negative capital");
 
+{
+  const result = calculateByCapital({
+    netProfit: 1000,
+    managementRatePct: 100,
+    partners: [{ partnerId: "A", closingCapitalBalance: 0 }]
+  });
+  equal(result.managementAllocation, 1000, "100% management allocation");
+  equal(result.residualProfit, 0, "no residual partner pool");
+  equal(result.capitalPercentages[0].capitalPct, 0, "zero capital percentage with no partner capital");
+  equal(result.capitalPercentages[0].allocation, 0, "no partner allocation when residual is zero");
+}
+
 console.log("Partner allocation engine tests passed.");
