@@ -1946,96 +1946,234 @@ const CloudMigrationPreview = {
 };
 
 /* --- 4. GOOGLE APPS SCRIPT CLOUD SYNC --- */
+const CLOUD_PENDING_KEY = "mar3y_erp_v7_cloud_backup_pending";
 const CloudSync = {
   _timer: null,
+  _retryTimer: null,
   _busy: false,
+  _rerun: false,
+  _pending: false,
+  setPending(value) {
+    this._pending = Boolean(value);
+    try {
+      if (this._pending) localStorage.setItem(CLOUD_PENDING_KEY, "1");
+      else localStorage.removeItem(CLOUD_PENDING_KEY);
+    } catch (e) { console.warn("Cloud pending flag unavailable", e); }
+  },
+  hasPending() {
+    try { return this._pending || localStorage.getItem(CLOUD_PENDING_KEY) === "1"; }
+    catch (_) { return this._pending; }
+  },
   scheduleAutoPush() {
+    this.setPending(true);
     clearTimeout(this._timer);
     this._timer = setTimeout(() => this.push(true), 2200);
   },
   setStatus(state, text) {
     const dot = document.getElementById("sync-dot");
     const lbl = document.getElementById("sync-status-label");
-    if (dot) {
-      dot.className = "sync-dot" + (state === "offline" ? " offline" : state === "err" ? " err" : "");
-    }
+    if (dot) dot.className = "sync-dot" + (state === "offline" ? " offline" : state === "err" ? " err" : "");
     if (lbl) lbl.textContent = text;
+  },
+  getConfig() {
+    const settings = (window.DB && DB.settings) || {};
+    return {
+      url: String(settings.cloudWebhookUrl || "").trim(),
+      token: String(settings.cloudBackupToken || "").trim()
+    };
+  },
+  buildBackupPayload(source) {
+    const backup = Utils.clone(source);
+    // Never upload local authentication secrets or device-specific cloud configuration.
+    backup.settings = Object.assign({}, backup.settings);
+    ["managerPin", "cloudWebhookUrl", "cloudBackupToken", "lastCloudSync"].forEach(k => delete backup.settings[k]);
+    backup.users = (Array.isArray(backup.users) ? backup.users : []).map(user => {
+      const safe = Object.assign({}, user);
+      ["password", "passwordHash", "passwordSalt", "passwordAlgo"].forEach(k => delete safe[k]);
+      return safe;
+    });
+    backup._cloudBackup = { format: 1, createdAt: new Date().toISOString(), appVersion: APP_VERSION };
+    return backup;
+  },
+  mergeRestoredUsers(remoteUsers, localUsers) {
+    const defaults = createDefaultDB().users;
+    const local = Array.isArray(localUsers) ? localUsers : [];
+    return (Array.isArray(remoteUsers) ? remoteUsers : []).map(remoteUser => {
+      const localMatch = local.find(u => u.id === remoteUser.id || String(u.username).toLowerCase() === String(remoteUser.username).toLowerCase());
+      const defaultMatch = defaults.find(u => String(u.username).toLowerCase() === String(remoteUser.username).toLowerCase());
+      const match = localMatch || defaultMatch;
+      const merged = Object.assign({}, remoteUser);
+      if (match) {
+        ["password", "passwordHash", "passwordSalt", "passwordAlgo"].forEach(k => {
+          if (Object.prototype.hasOwnProperty.call(match, k)) merged[k] = match[k];
+        });
+        // On a fresh device, seeded credentials must be changed on first login.
+        if (!localMatch) merged.mustChangePassword = true;
+        else merged.mustChangePassword = Boolean(localMatch.mustChangePassword);
+      } else {
+        merged.password = "";
+        merged.passwordHash = "";
+        merged.passwordSalt = "";
+        merged.active = false;
+        merged.mustChangePassword = true;
+      }
+      return merged;
+    });
+  },
+  async request(action, backup) {
+    const config = this.getConfig();
+    if (!config.url || !config.token) throw new Error("أدخل رابط Apps Script ورمز الحماية أولاً");
+    const body = { action, token: config.token };
+    if (backup) body.backup = backup;
+    const response = await fetch(config.url, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(body),
+      redirect: "follow"
+    });
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    const result = await response.json();
+    if (!result || result.ok !== true) {
+      const error = new Error(result && result.error || "استجابة غير صالحة من Google Apps Script");
+      error.conflict = Boolean(result && result.conflict);
+      error.remoteRevision = Number(result && result.latestRevision || 0);
+      throw error;
+    }
+    return result;
   },
   async push(silent = false) {
     if (StorageEngine.loadError) {
       if (!silent && window.UI) UI.toast("تم إيقاف الرفع السحابي لحماية البيانات. استعد قاعدة محلية سليمة أولاً.", "danger");
       return false;
     }
-    const url = DB.settings.cloudWebhookUrl && DB.settings.cloudWebhookUrl.trim();
-    if (!url) {
-      if (!silent && window.UI) UI.toast("أضف رابط Google Apps Script في الإعدادات أولاً", "warning");
+    const config = this.getConfig();
+    if (!config.url || !config.token) {
       this.setStatus("offline", "محلي");
+      if (!silent && window.UI) UI.toast("أدخل رابط Apps Script ورمز الحماية في الإعدادات أولاً", "warning");
       return false;
     }
-    if (this._busy) return false;
+    if (this._busy) {
+      this._rerun = true;
+      this.setPending(true);
+      return false;
+    }
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      this.setPending(true);
+      this.setStatus("offline", "نسخة معلّقة");
+      return false;
+    }
     this._busy = true;
-    this.setStatus("offline", "جاري الرفع...");
+    const sentRevision = Number(DB._lastSavedAt || Date.now());
+    this.setStatus("offline", "جاري النسخ...");
+    let succeeded = false;
     try {
-      const payload = Utils.clone(DB);
-      payload.settings.lastCloudSync = new Date().toLocaleTimeString("ar-EG");
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify(payload)
-      });
-      if (!res.ok) throw new Error("HTTP " + res.status);
-      DB.settings.lastCloudSync = payload.settings.lastCloudSync;
-      StorageEngine.save(DB, { skipCloud: true });
-      this.setStatus("ok", "متزامن");
-      if (!silent && window.UI) UI.toast("تم رفع النسخة السحابية بنجاح", "success");
+      const backup = this.buildBackupPayload(DB);
+      const result = await this.request("backup", backup);
+      succeeded = true;
+      DB.settings.lastCloudSync = new Date(result.savedAt || Date.now()).toLocaleString("ar-EG");
+      const changedDuringUpload = Number(DB._lastSavedAt || 0) > sentRevision;
+      this.setPending(changedDuringUpload || this._rerun);
+      this.setStatus("ok", changedDuringUpload ? "تحديث جديد معلّق" : "نسخة سحابية محفوظة");
+      if (!silent && window.UI) UI.toast("تم حفظ النسخة الاحتياطية على Google Drive بنجاح", "success");
       return true;
     } catch (err) {
-      console.error("CloudSync push error:", err);
-      this.setStatus("err", "فشل المزامنة");
-      if (!silent && window.UI) UI.toast("تعذر الاتصال بالسحابة: " + err.message, "danger");
+      console.error("Cloud backup error:", err);
+      this.setPending(true);
+      this.setStatus("err", err.conflict ? "تعارض نسخة" : "فشل النسخ");
+      if (!silent && window.UI) UI.toast(err.conflict
+        ? "السحابة تحتوي على نسخة أحدث. أوقفنا الرفع لحماية البيانات."
+        : "تعذر رفع النسخة: " + err.message, "danger");
       return false;
     } finally {
       this._busy = false;
+      const rerun = this._rerun;
+      this._rerun = false;
+      if (rerun || (succeeded && Number(DB._lastSavedAt || 0) > sentRevision)) {
+        this.scheduleAutoPush();
+      } else if (!succeeded && this.hasPending() && (typeof navigator === "undefined" || navigator.onLine)) {
+        clearTimeout(this._retryTimer);
+        this._retryTimer = setTimeout(() => this.push(true), 15000);
+      }
     }
   },
-  async pull(silent = false) {
-    const url = DB.settings.cloudWebhookUrl && DB.settings.cloudWebhookUrl.trim();
-    if (!url) {
-      if (!silent && window.UI) UI.toast("أضف رابط Google Apps Script في الإعدادات أولاً", "warning");
+  async applyRemote(remote, silent) {
+    const localRevision = Number(DB._lastSavedAt || 0);
+    const remoteRevision = Number(remote._lastSavedAt || 0);
+    const businessCollections = ["cycles","partners","partnerTx","purchases","sales","expenses","revenues","treasuryTx","bankTx","stockTx","items","suppliers","customers","employees","partyPayments","fixedAssets","stockTransfers"];
+    const localHasData = businessCollections.some(key => Array.isArray(DB[key]) && DB[key].length > 0);
+    if (localHasData && localRevision > remoteRevision) {
+      if (!window.UI) throw new Error("البيانات المحلية أحدث من النسخة السحابية؛ تم إيقاف الاسترجاع");
+      UI.confirm(
+        "تحذير: تاريخ آخر حفظ محلي أحدث من النسخة الموجودة على Drive. الاسترجاع سيستبدل البيانات المحلية. هل تريد المتابعة؟",
+        () => this.applyRemoteConfirmed(remote, silent)
+      );
       return false;
     }
-    if (this._busy) return false;
+    return this.applyRemoteConfirmed(remote, silent);
+  },
+  applyRemoteConfirmed(remote, silent) {
+    const localSettings = Object.assign({}, DB.settings);
+    const localUsers = Utils.clone(DB.users || []);
+    if (!StorageEngine.saveSnapshot("قبل استرجاع Google Drive")) {
+      if (window.UI) UI.toast("تعذر إنشاء نقطة استعادة محلية؛ أوقفنا الاسترجاع لحماية بياناتك", "danger");
+      return false;
+    }
+    const candidate = normalizeDB(remote);
+    candidate.users = this.mergeRestoredUsers(remote.users, localUsers);
+    candidate.settings.managerPin = localSettings.managerPin;
+    candidate.settings.managerPinMustChange = localSettings.managerPinMustChange;
+    candidate.settings.cloudWebhookUrl = localSettings.cloudWebhookUrl;
+    candidate.settings.cloudBackupToken = localSettings.cloudBackupToken;
+    candidate.settings.cloudAutoSync = localSettings.cloudAutoSync;
+    candidate.settings.lastCloudSync = new Date().toLocaleString("ar-EG");
+    const priorUserId = AuthService.currentUser && AuthService.currentUser.id;
+    const persisted = StorageEngine.loadError ? StorageEngine.recover(candidate) : StorageEngine.save(candidate, { skipCloud: true });
+    if (!persisted) {
+      if (window.UI) UI.toast("تعذر حفظ البيانات المسترجعة محلياً؛ لم يتم استبدال قاعدة البيانات الحالية", "danger");
+      return false;
+    }
+    window.DB = candidate;
+    if (priorUserId) AuthService.currentUser = DB.users.find(u => u.id === priorUserId) || DB.users.find(u => u.username === "admin") || null;
+    this.setPending(false);
+    this.setStatus("ok", "تم الاسترجاع");
+    if (!silent && window.UI) UI.toast("تم استرجاع النسخة السحابية وحفظها محلياً بنجاح", "success");
+    if (window.App) App.refreshUI();
+    return true;
+  },
+  async pull(silent = false) {
+    if (StorageEngine.loadError) {
+      if (!silent && window.UI) UI.toast("قاعدة البيانات المحلية في وضع الاستعادة. راجع النسخة المحلية قبل المتابعة.", "danger");
+      return false;
+    }
+    if (this._busy) {
+      if (!silent && window.UI) UI.toast("هناك عملية مزامنة أخرى قيد التنفيذ. حاول بعد انتهائها.", "warning");
+      return false;
+    }
     this._busy = true;
-    this.setStatus("offline", "جاري السحب...");
+    this.setStatus("offline", "جاري استرجاع النسخة...");
     try {
-      const res = await fetch(url + (url.includes("?") ? "&" : "?") + "t=" + Date.now());
-      if (!res.ok) throw new Error("HTTP " + res.status);
-      const remote = await res.json();
-      if (!remote || typeof remote !== "object" || !remote.settings) {
-        throw new Error("ملف سحابي غير صالح أو فارغ");
-      }
-      StorageEngine.saveSnapshot("قبل السحب السحابي");
-      const candidate = normalizeDB(remote);
-      candidate.settings.lastCloudSync = new Date().toLocaleTimeString("ar-EG");
-      const persisted = StorageEngine.loadError ? StorageEngine.recover(candidate) : StorageEngine.save(candidate, { skipCloud: true });
-      if (!persisted) throw new Error("تعذر حفظ البيانات المسترجعة محلياً؛ بقيت قاعدة البيانات الحالية دون تغيير");
-      const priorUserId = AuthService.currentUser && AuthService.currentUser.id;
-      window.DB = candidate;
-      if (priorUserId) AuthService.currentUser = DB.users.find(u => u.id === priorUserId) || DB.users.find(u => u.username === "admin") || null;
-      this.setStatus("ok", "متزامن");
-      if (!silent && window.UI) UI.toast("تم سحب أحدث البيانات من السحابة بنجاح", "success");
-      if (window.App) App.refreshUI();
-      return true;
+      const result = await this.request("restore");
+      if (!result.backup || !result.backup.settings) throw new Error("ملف النسخة السحابية غير صالح أو فارغ");
+      return this.applyRemote(result.backup, silent);
     } catch (err) {
-      console.error("CloudSync pull error:", err);
-      this.setStatus("err", "خطأ سحب");
-      if (!silent && window.UI) UI.toast("تعذر السحب من السحابة: " + err.message, "danger");
+      console.error("Cloud restore error:", err);
+      this.setStatus("err", "فشل الاسترجاع");
+      if (!silent && window.UI) UI.toast("تعذر استرجاع النسخة: " + err.message, "danger");
       return false;
     } finally {
       this._busy = false;
     }
   }
 };
+window.addEventListener("online", () => {
+  if (CloudSync.hasPending()) CloudSync.scheduleAutoPush();
+});
+window.addEventListener("offline", () => {
+  if (CloudSync.hasPending()) CloudSync.setStatus("offline", "نسخة معلّقة");
+});
+setTimeout(() => {
+  if (CloudSync.hasPending() && DB.settings && DB.settings.cloudAutoSync) CloudSync.scheduleAutoPush();
+}, 1200);
 
 /* --- 5. AUTH SERVICE --- */
 const AuthService = {
@@ -6004,6 +6142,12 @@ Views.settings = function() {
           <input id="set-url" class="form-control" dir="ltr" value="${Utils.esc(s.cloudWebhookUrl || "")}" placeholder="https://script.google.com/macros/s/.../exec" />
         </div>
         <div class="form-group">
+          <label class="form-label">رمز حماية النسخ الاحتياطي (نفس الرمز داخل Apps Script)</label>
+          <input id="set-cloud-token" type="password" autocomplete="new-password" class="form-control" dir="ltr" value="${Utils.esc(s.cloudBackupToken || "")}" placeholder="Long random secret" />
+        </div>
+        <div class="form-group">
+        </div>
+        <div class="form-group">
           <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
             <input type="checkbox" id="set-autosync" ${s.cloudAutoSync ? "checked" : ""} /> تفعيل الرفع السحابي التلقائي عند الحفظ
           </label>
@@ -6075,10 +6219,12 @@ Views._saveSettings = function() {
 Views._saveCloudSettings = function() {
   AuthService.assert("edit", "settings");
   DB.settings.cloudWebhookUrl = document.getElementById("set-url").value.trim();
+  DB.settings.cloudBackupToken = document.getElementById("set-cloud-token").value.trim();
   DB.settings.cloudAutoSync = document.getElementById("set-autosync").checked;
   StorageEngine.save(DB, { skipCloud: true });
-  CloudSync.setStatus("offline", DB.settings.cloudWebhookUrl ? "مُعدّ" : "محلي");
-  UI.toast("تم حفظ إعدادات المزامنة السحابية", "success");
+  CloudSync.setStatus("offline", DB.settings.cloudWebhookUrl && DB.settings.cloudBackupToken ? "مُعدّ" : "محلي");
+  UI.toast("تم حفظ إعدادات النسخ الاحتياطي السحابي", "success");
+  if (DB.settings.cloudAutoSync && DB.settings.cloudWebhookUrl && DB.settings.cloudBackupToken) CloudSync.scheduleAutoPush();
 };
 
 Views._exportBackup = function() {
