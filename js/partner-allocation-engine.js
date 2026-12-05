@@ -43,7 +43,7 @@
     let allocated = 0;
     const lastFundedIndex = rows.reduce((last,row,index) => row.closingCapitalBalance > 0 ? index : last, -1);
     const capitalPercentages = rows.map((row,index) => {
-      const capitalPct = money(row.closingCapitalBalance / totalCapital * 100);
+      const capitalPct = totalCapital > 0 ? money(row.closingCapitalBalance / totalCapital * 100) : 0;
       const allocation = row.closingCapitalBalance <= 0 ? 0 : index === lastFundedIndex
         ? money(residualProfit - allocated)
         : money(residualProfit * row.closingCapitalBalance / totalCapital);
