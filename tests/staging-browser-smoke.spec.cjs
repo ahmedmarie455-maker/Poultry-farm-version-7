@@ -30,6 +30,7 @@ test("Staging mode loads the application shell without JavaScript exceptions", a
 });
 
 test("Staging owner can sign in and load the cloud purchases workspace without creating records", async ({ page }) => {
+  test.setTimeout(120_000);
   const email = process.env.STAGING_E2E_EMAIL;
   const password = process.env.STAGING_E2E_PASSWORD;
   test.skip(!email || !password, "Set STAGING_E2E_EMAIL and STAGING_E2E_PASSWORD GitHub Actions secrets to enable the authenticated Staging browser journey.");
@@ -68,6 +69,13 @@ test("Staging owner can sign in and load the cloud purchases workspace without c
   await expect(page.locator("#main-content")).toContainText("الموردون:", { timeout: 30_000 });
   await expect(page.locator("#main-content")).toContainText("سجل فواتير الشراء");
   await expect(page.locator("#main-content")).toContainText("Supabase");
+
+  const allocationQa = await page.evaluate(async () => {
+    const all = await QAEngine.runAll();
+    return all.filter(x => x.name.includes("التأمين المسترد مساهمة رأسمالية") || x.name.includes("إغلاق الدورة يحفظ لقطة توزيع"));
+  });
+  expect(allocationQa).toHaveLength(2);
+  expect(allocationQa.filter(x => !x.pass)).toEqual([]);
 
   expect([...new Set(supabaseHosts)]).toEqual(["kdzuqqxrykbugpovvbgj.supabase.co"]);
   expect(restWriteRequests).toEqual([]);
