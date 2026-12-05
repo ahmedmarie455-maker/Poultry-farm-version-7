@@ -2506,8 +2506,8 @@ const PartnerEngine = {
       for (const tx of txs) {
         const amt = Utils.num(tx.amount,0), type = String(tx.type || ""), cls = tx.capitalClass || this.inferClass(tx,capexExpIds,db);
         if (type.includes("سحب أرباح") || type.includes("توزيع أرباح")) { profitWithdrawals += amt; drawings += amt; }
-        else if (type.includes("رد رأس مال") || type.includes("سحب") || type.includes("رد") || tx.affectsCapitalBasis === true) { capitalReturns += amt; drawings += amt; }
         else if (cls === "deposit" || type.includes("تأمين")) depositIn += amt;
+        else if (type.includes("رد رأس مال") || type.includes("سحب") || type.includes("رد") || tx.affectsCapitalBasis === true) { capitalReturns += amt; drawings += amt; }
         else if (cls === "capex") capexIn += amt;
         else opexIn += amt;
       }
