@@ -4849,13 +4849,12 @@ Views.partners = function() {
           <thead>
             <tr>
               <th>الشريك</th><th>تأسيس (CAPEX)</th><th>تشغيل (OPEX)</th><th>تأمين مسترد</th>
-              <th>مسحوبات</th><th>صافي المساهمة</th><th>نسبة الملكية</th><th>نسبة الأرباح</th><th>نصيبه من صافي الربح</th><th>إجراءات</th>
+              <th>مسحوبات</th><th>رأس المال غير المسترد</th><th>نسبة الملكية</th><th>نسبة المشاركة الرأسمالية</th><th>إجراءات</th>
             </tr>
           </thead>
           <tbody>
             ${!sum.rows.length ? `<tr><td colspan="10" style="text-align:center;padding:20px;color:var(--text-muted)">لا يوجد شركاء مسجلون</td></tr>` :
               sum.rows.map(r => {
-                const profitShare = Utils.round((pnl.netProfit * r.computedPct) / 100, 2);
                 return `<tr>
                   <td><strong>${Utils.esc(r.partner.name)}</strong></td>
                   <td class="num">${Utils.fmtNum(r.capexIn, 0)}</td>
@@ -4864,8 +4863,7 @@ Views.partners = function() {
                   <td class="num">${Utils.fmtNum(r.drawings, 0)}</td>
                   <td class="num"><strong>${Utils.fmtMoney(r.netCapital)}</strong></td>
                   <td class="num"><strong>${r.ownershipPct === null || r.ownershipPct === undefined ? "—" : r.ownershipPct + "%"}</strong></td>
-                  <td><span class="badge ${r.profitSharePct !== null && r.profitSharePct !== undefined ? "badge-warning" : "badge-primary"}">${r.profitSharePct !== null && r.profitSharePct !== undefined ? "محدد يدوياً" : "آلي حسب المساهمة"}</span> <strong class="num" style="font-size:14px;color:var(--primary)">${r.computedPct}%</strong></td>
-                  <td class="num" style="color:${profitShare>=0?"var(--success)":"var(--danger)"}"><strong>${Utils.fmtMoney(profitShare)}</strong></td>
+                  <td><strong class="num" style="font-size:14px;color:var(--primary)">${r.computedPct}%</strong></td>
                   <td>
                     <button class="btn btn-ghost btn-xs" onclick="Views._openPartnerProfile('${Utils.esc(r.partner.id)}')">عرض الملف</button>
                     ${canEdit ? `<button class="btn btn-secondary btn-xs" onclick="Views._openPartnerModal('${Utils.esc(r.partner.id)}')">تعديل</button>` : ""}
@@ -4905,15 +4903,15 @@ Views._openPartnerProfile = function(partnerId) {
   const row = PartnerEngine.getSummary().rows.find(x => x.partner.id === partnerId);
   if (!row) return UI.toast("تعذر العثور على الشريك", "warning");
   const pnl = FinanceEngine.getIncomeStatement("");
-  const profitValue = Utils.round(pnl.netProfit * row.computedPct / 100, 2);
+  const profitValue = 0;
   const txs = (DB.partnerTx || []).filter(t => t.partnerId === partnerId).sort((a,b) => String(b.date || "").localeCompare(String(a.date || "")));
   const body = `
-    <div class="v5-page-head" style="margin:0 0 15px"><div><div class="v5-eyebrow">PARTNER PROFILE</div><div class="v5-page-title" style="font-size:20px">${Utils.esc(row.partner.name)}</div><div class="v5-page-sub">${Utils.esc(row.partner.phone || "لا يوجد رقم هاتف مسجل")}</div></div><span class="badge badge-primary">${row.computedPct}% من صافي الأرباح</span></div>
+    <div class="v5-page-head" style="margin:0 0 15px"><div><div class="v5-eyebrow">PARTNER PROFILE</div><div class="v5-page-title" style="font-size:20px">${Utils.esc(row.partner.name)}</div><div class="v5-page-sub">${Utils.esc(row.partner.phone || "لا يوجد رقم هاتف مسجل")}</div></div><span class="badge badge-primary">${row.computedPct}% مشاركة رأسمالية</span></div>
     <div class="grid grid-4" style="margin-bottom:14px">
       <div class="kpi-card"><div class="kpi-label">نسبة الملكية</div><div class="kpi-value">${row.ownershipPct === null || row.ownershipPct === undefined ? "غير محددة" : row.ownershipPct + "%"}</div><div class="kpi-sub">حصة الملكية المستقلة</div></div>
-      <div class="kpi-card info"><div class="kpi-label">نسبة الأرباح</div><div class="kpi-value">${row.computedPct}%</div><div class="kpi-sub">${row.profitSharePct === null || row.profitSharePct === undefined ? "توزيع آلي حسب المساهمة" : "نسبة محددة يدوياً"}</div></div>
+      <div class="kpi-card info"><div class="kpi-label">نسبة المشاركة الرأسمالية</div><div class="kpi-value">${row.computedPct}%</div><div class="kpi-sub">حسب رأس المال غير المسترد</div></div>
       <div class="kpi-card success"><div class="kpi-label">صافي رأس المال</div><div class="kpi-value num">${Utils.fmtMoney(row.netCapital)}</div><div class="kpi-sub">تأسيس + تشغيل − مسحوبات</div></div>
-      <div class="kpi-card ${profitValue >= 0 ? "success" : "danger"}"><div class="kpi-label">نصيبه من صافي الربح</div><div class="kpi-value num">${Utils.fmtMoney(profitValue)}</div><div class="kpi-sub">وفق نتيجة الفترة المسجلة حالياً</div></div>
+      <div class="kpi-card ${profitValue >= 0 ? "success" : "danger"}"><div class="kpi-label">توزيع الأرباح</div><div class="kpi-value">عند إغلاق الدورة</div><div class="kpi-sub">وفق لقطة توزيع الدورة المغلقة</div></div>
     </div>
     <div class="grid grid-3" style="margin-bottom:14px">
       <div class="v5-inline-note"><strong>مساهمة التأسيس</strong><br/><span class="num">${Utils.fmtMoney(row.capexIn)}</span></div>
@@ -7178,7 +7176,22 @@ Views._runIntegrityAudit = function() {
   UI.openModal("تقرير سلامة البيانات V7",`<div class="v7-statline"><div class="v7-stat"><label>مشكلات حرجة</label><strong>${r.criticalCount}</strong></div><div class="v7-stat"><label>ملاحظات</label><strong>${r.warningCount}</strong></div><div class="v7-stat"><label>حجم تقريبي</label><strong>${Utils.round(r.approximateBytes/1024/1024,2)} MB</strong></div><div class="v7-stat"><label>السجلات</label><strong>${DB.cycles.length+DB.items.length+DB.sales.length+DB.purchases.length}</strong></div></div><div class="v7-integrity-list">${rows||`<div class="v7-alert-empty">لا توجد مشكلات في الفحوص الآلية المحدودة.</div>`}</div><div class="v7-inline-note v7-warning-note" style="margin-top:12px">هذا فحص اتساق أولي وليس تدقيقاً محاسبياً. لا يغير أي سجل ولا يضمن صحة البيانات التي أُدخلت من المستخدم.</div>`,`<button class="btn btn-primary" onclick="UI.closeModal()">إغلاق</button>`,true);
 };
 const _v6SettingsView=Views.settings;
-Views.settings=function(){ let html=_v6SettingsView(); const report=IntegrityEngine.run(DB); const panel=`<div class="card"><div class="card-header"><div><div class="card-title">مركز سلامة البيانات والتشخيص</div><div class="form-hint">فحص أرصدة المخازن والطيور ونسب الشركاء والروابط الأساسية. الفحص لا يعدل البيانات.</div></div><button class="btn btn-primary btn-sm" onclick="Views._runIntegrityAudit()">تشغيل الفحص</button></div><div class="v7-statline"><div class="v7-stat"><label>مشكلات حرجة</label><strong>${report.criticalCount}</strong></div><div class="v7-stat"><label>ملاحظات</label><strong>${report.warningCount}</strong></div><div class="v7-stat"><label>حجم قاعدة البيانات</label><strong>${Utils.round(report.approximateBytes/1024/1024,2)} MB</strong></div><div class="v7-stat"><label>إصدار القاعدة</label><strong>Schema 7</strong></div></div><div class="v7-inline-note v7-warning-note">V7 يعمل كتطبيق محلي داخل المتصفح. لم تتم إضافة خادم أو قاعدة PostgreSQL أو مزامنة متعددة الأجهزة آمنة في هذه النسخة. رابط Apps Script الحالي ليس بديلاً عن مزامنة سجلات ذات تعارضات مُدارة.</div></div>`; return html+panel; };
+Views.settings=function(){
+  let html=_v6SettingsView(); const report=IntegrityEngine.run(DB);
+  const panel=`<div class="card"><div class="card-header"><div><div class="card-title">مركز سلامة البيانات والتشخيص</div><div class="form-hint">فحص أرصدة المخازن والطيور والروابط الأساسية. الفحص لا يعدل البيانات.</div></div><button class="btn btn-primary btn-sm" onclick="Views._runIntegrityAudit()">تشغيل الفحص</button></div><div class="v7-statline"><div class="v7-stat"><label>مشكلات حرجة</label><strong>${report.criticalCount}</strong></div><div class="v7-stat"><label>ملاحظات</label><strong>${report.warningCount}</strong></div><div class="v7-stat"><label>حجم قاعدة البيانات</label><strong>${Utils.round(report.approximateBytes/1024/1024,2)} MB</strong></div><div class="v7-stat"><label>إصدار القاعدة</label><strong>Schema 7</strong></div></div></div>`;
+  const canSetRate=["owner","admin"].includes(AuthService.currentUser && AuthService.currentUser.roleKey);
+  const allocationPanel = `<div class="card"><div class="card-header"><div><div class="card-title">سياسة توزيع أرباح الشركاء</div><div class="form-hint">يُخصم نصيب الإدارة أولاً من ربح الدورة الموجب، ثم يوزع المتبقي حسب رأس المال غير المسترد عند الإغلاق.</div></div></div>${canSetRate ? `<div class="form-row"><div class="form-group"><label class="form-label">نسبة الإدارة (%)</label><input id="v7-management-rate" type="number" min="0" max="100" step="0.01" class="form-control" value="${Utils.num(DB.settings.managementRatePct,25)}"/></div><div class="form-group" style="display:flex;align-items:end"><button class="btn btn-primary" onclick="Views._saveManagementRate()">حفظ نسبة الإدارة</button></div></div>` : `<div class="v5-inline-note">نسبة الإدارة الحالية: ${Utils.num(DB.settings.managementRatePct,25)}% — تعديلها متاح لمالك الشركة أو المدير فقط.</div>`}</div>`;
+  return html+panel+allocationPanel;
+};
+Views._saveManagementRate=function(){
+  try {
+    if(!["owner","admin"].includes(AuthService.currentUser && AuthService.currentUser.roleKey)) throw new Error("تعديل نسبة الإدارة متاح لمالك الشركة أو المدير فقط");
+    const value=Number(document.getElementById("v7-management-rate").value);
+    if(!Number.isFinite(value)||value<0||value>100) throw new Error("نسبة الإدارة يجب أن تكون بين 0 و100%");
+    TxService.runAtomic(d=>{d.settings.managementRatePct=Utils.round(value,2);},"تعديل نسبة الإدارة",value+"%");
+    UI.toast("تم حفظ نسبة الإدارة","success"); App.render();
+  } catch(e) { UI.toast(e.message,"danger"); }
+};
 
 // Fix direct partner edits so failed persistence rolls back as well.
 Views._savePartner = function(partnerId) {
