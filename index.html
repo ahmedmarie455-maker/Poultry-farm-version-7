@@ -7552,10 +7552,10 @@ QAEngine.runAll = async function() {
 
   await test("V7.1 QA: التأمين المسترد مساهمة رأسمالية وأصل وليس رد رأس مال", async () => withAdmin(async db => {
     db.partners=[{id:"QA-DEP-P",name:"Deposit Partner"}];
-    db.partnerTx=[{id:"QA-DEP-TX",partnerId:"QA-DEP-P",type:"تأمين مسترد",capitalClass:"deposit",amount:5000}];
+    db.partnerTx=[{id:"QA-DEP-TX",partnerId:"QA-DEP-P",type:"تأمين مسترد",capitalClass:"deposit",amount:5000},{id:"QA-DEP-RETURN",partnerId:"QA-DEP-P",type:"رد رأس مال",capitalClass:"deposit",amount:1000}];
     const row=PartnerEngine.getSummary(db).rows[0], bs=FinanceEngine.getBalanceSheet(db);
-    near(row.depositIn,5000,"قيمة التأمين"); near(row.capitalReturns,0,"رد رأس المال"); near(row.shareBasis,5000,"أساس المشاركة");
-    near(bs.refundableDepositsAsset,5000,"أصل التأمين"); near(bs.depositsLiability,0,"التزام التأمين"); near(bs.variance,0,"اتزان الميزانية");
+    near(row.depositIn,5000,"قيمة التأمين"); near(row.depositReturns,1000,"رد التأمين"); near(row.depositBalance,4000,"رصيد التأمين"); near(row.capitalReturns,1000,"رد رأس المال"); near(row.shareBasis,4000,"أساس المشاركة");
+    near(bs.refundableDepositsAsset,4000,"أصل التأمين"); near(bs.depositsLiability,0,"التزام التأمين"); near(bs.variance,0,"اتزان الميزانية");
   }));
 
   await test("V7.1 QA: إغلاق الدورة يحفظ لقطة توزيع لا تتغير بتغير رأس المال أو النسبة لاحقاً", async () => withAdmin(async db => {
