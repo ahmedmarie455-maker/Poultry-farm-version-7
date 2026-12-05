@@ -1,0 +1,130 @@
+name: ERP static validation
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [feature/supabase-auth-integration]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Parse inline JavaScript and check auth safeguards
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const vm = require('node:vm');
+          const html = fs.readFileSync('index.html', 'utf8');
+          const dataLayer = fs.readFileSync('js/supabase-data-layer.js', 'utf8');
+          const transactionLayer = fs.readFileSync('js/supabase-transaction-layer.js', 'utf8');
+          const migrationPlanner = fs.readFileSync('js/cloud-migration-planner.js', 'utf8');
+          const allocationEngine = fs.readFileSync('js/partner-allocation-engine.js', 'utf8');
+          const serviceWorker = fs.readFileSync('sw.js', 'utf8');
+          new vm.Script(dataLayer, { filename: 'supabase-data-layer.js' });
+          new vm.Script(transactionLayer, { filename: 'supabase-transaction-layer.js' });
+          new vm.Script(migrationPlanner, { filename: 'cloud-migration-planner.js' });
+          new vm.Script(allocationEngine, { filename: 'partner-allocation-engine.js' });
+          const openTags = [...html.matchAll(/<script\b[^>]*>/gi)];
+          const scripts = [];
+          for (const tag of openTags) {
+            if (/\bsrc\s*=/.test(tag[0])) continue;
+            const start = tag.index + tag[0].length;
+            const end = html.indexOf('</script>', start);
+            if (end < 0) throw new Error('Unclosed inline script tag');
+            scripts.push(html.slice(start, end));
+          }
+          if (!scripts.length) throw new Error('No inline JavaScript blocks found');
+          scripts.forEach((source, index) => new vm.Script(source, { filename: 'inline-script-' + (index + 1) + '.js' }));
+          const required = [
+            'signInWithPassword',
+            'getUser()',
+            'organization_members',
+            'databaseRole === "farm_manager" ? "supervisor" : databaseRole',
+            'resetPasswordForEmail',
+            'PASSWORD_RECOVERY',
+            'updateUser({ password })',
+            'StorageEngine.saveSnapshot("قبل استيراد ملف JSON")',
+            'StorageEngine.recover(importedDB)',
+            'async loadCloudWorkspace()',
+            'async listCloudJournalEntries(options = {})',
+            'create(client)',
+            'async loadWorkspace(organizationId)',
+            'writesEnabled: false'
+          ];
+          if (!html.includes('window.location.search') || !html.includes('email rate limit exceeded')) {
+            throw new Error('Password recovery must preserve backend selection and explain email rate limits');
+          }
+          const htmlMarkers = required.slice(0, 11);
+          for (const marker of htmlMarkers) {
+            if (!html.includes(marker)) throw new Error('Missing required auth implementation: ' + marker);
+          }
+          if (!html.includes('storekeeper: ["dashboard","warehouses","reports"]') || !html.includes('role === "storekeeper"')) {
+            throw new Error('Storekeeper membership is not mapped to its warehouse-only UI permissions');
+          }
+          for (const marker of required.slice(11)) {
+            if (!dataLayer.includes(marker)) throw new Error('Missing required data-layer safeguard: ' + marker);
+          }
+          if (/(?:SUPABASE_)?SERVICE_ROLE_KEY\\s*[:=]/i.test(html + dataLayer + transactionLayer)) throw new Error('A service-role credential must never be shipped to the browser');
+          if (!html.includes('./js/supabase-data-layer.js')) throw new Error('Supabase data layer is not loaded by the app shell');
+          if (!html.includes('./js/supabase-transaction-layer.js')) throw new Error('Supabase transaction client is not loaded by the app shell');
+          if (!transactionLayer.includes('create_purchase_invoice') || !transactionLayer.includes('idempotency_key')) throw new Error('Atomic purchase RPC client safeguards are missing');
+          for (const marker of [
+            'MAR3Y_BACKEND !== "staging"',
+            'async createCloudPurchaseInvoice(request)',
+            'async setCloudInventoryAccountMapping(itemId, accountKey)',
+            'async listCloudPurchaseInvoices(options = {})'
+          ]) {
+            if (!html.includes(marker)) throw new Error('Missing staging-gated finance integration: ' + marker);
+          }
+          if (!html.includes('./js/cloud-migration-planner.js')) throw new Error('Cloud migration planner is not loaded by the app shell');
+          if (!html.includes('./js/partner-allocation-engine.js')) throw new Error('Partner allocation engine is not loaded by the app shell');
+          if (!html.includes('CloudMigrationPreview.run()')) throw new Error('Cloud migration preview UI is not available from settings');
+          if (!serviceWorker.includes('./js/supabase-data-layer.js')) throw new Error('Supabase data layer is not precached for offline app-shell loading');
+          if (!serviceWorker.includes('./js/supabase-transaction-layer.js')) throw new Error('Supabase transaction client is not precached for offline app-shell loading');
+          if (!serviceWorker.includes('./js/cloud-migration-planner.js')) throw new Error('Cloud migration planner is not precached for offline app-shell loading');
+          if (!serviceWorker.includes('./js/partner-allocation-engine.js')) throw new Error('Partner allocation engine is not precached for offline app-shell loading');
+          if (!migrationPlanner.includes('syncReady: false') || !migrationPlanner.includes('writesEnabled: false')) throw new Error('Migration preview must remain read-only');
+          if (!/mar3y-erp-v18/.test(serviceWorker)) throw new Error('Service worker cache version was not bumped for the new app-shell asset');
+          console.log('Validated ' + scripts.length + ' inline JavaScript blocks, the Supabase data layer, and ' + required.length + ' integration safeguards.');
+          NODE
+
+      - name: Verify complete Supabase migration history is tracked
+        run: |
+          expected=(
+            20261203174002_initial_foundation.sql
+            20261203174507_move_security_helpers_private.sql
+            20261203174725_policy_and_foreign_key_indexes.sql
+            20261203174809_grant_membership_helper_for_rls.sql
+            20261203210221_create_production_cycle_management.sql
+            20261203210229_tighten_planned_cycle_date_rule.sql
+            20261203214821_add_actual_cycle_stocking_and_start_workflow.sql
+            20261204144129_add_master_data_and_inventory_ledger.sql
+            20261204144248_index_master_data_foreign_keys.sql
+            20261204164341_enforce_cycle_scope_and_index_foreign_keys.sql
+            20261204171240_harden_public_table_grants.sql
+            20261204173317_harden_security_definer_search_path.sql
+            20261204173545_harden_remaining_function_search_paths.sql
+            20261204173622_harden_private_function_search_paths.sql
+            20261204173731_restrict_trigger_function_execution.sql
+            20261204175231_restrict_partner_financial_visibility.sql
+            20261204175330_restrict_financial_read_visibility.sql
+            20261204180145_make_journal_posting_idempotent.sql
+          20261204180834_create_atomic_purchase_invoice.sql
+          20261204181433_index_purchase_invoice_foreign_keys.sql
+          20261204181618_add_inventory_account_mapping_rpc.sql
+          20261204182233_guard_purchase_partner_amount_precision.sql
+          )
+          for file in "${expected[@]}"; do
+            test -s "supabase/migrations/$file" || { echo "Missing migration: $file"; exit 1; }
+          done
+          echo "All twenty-two applied Supabase migration files are tracked."
+
+      - name: Run Supabase and migration-planner unit tests
+        run: node --test tests/supabase-data-layer.test.js tests/cloud-migration-planner.test.js tests/partner-allocation-engine.test.js tests/auth-recovery-regression.test.js tests/database-security-migrations.test.js tests/supabase-transaction-layer.test.js
