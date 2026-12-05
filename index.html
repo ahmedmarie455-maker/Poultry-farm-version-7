@@ -2642,12 +2642,14 @@ const PartnerEngine = {
     const capexExpIds = new Set((db.expenses || []).filter(e => e.isCapex).map(e => e.id));
     const rows = (db.partners || []).map(p => {
       const txs = (db.partnerTx || []).filter(t => t.partnerId === p.id);
-      let opexIn=0, capexIn=0, depositIn=0, drawings=0, capitalReturns=0, profitWithdrawals=0;
+      let opexIn=0, capexIn=0, depositIn=0, depositReturns=0, drawings=0, capitalReturns=0, profitWithdrawals=0;
       for (const tx of txs) {
         const amt = Utils.num(tx.amount,0), type = String(tx.type || ""), cls = tx.capitalClass || this.inferClass(tx,capexExpIds,db);
         if (type.includes("سحب أرباح") || type.includes("توزيع أرباح")) { profitWithdrawals += amt; drawings += amt; }
-        else if (type.includes("رد رأس مال")) { capitalReturns += amt; drawings += amt; }
-        else if (cls === "deposit" || type.includes("تأمين")) depositIn += amt;
+        else if (type.includes("رد رأس مال")) { capitalReturns += amt; drawings += amt; if (cls === "deposit") depositReturns += amt; }
+        else if (type.includes("تأمين")) depositIn += amt;
+        else if (cls === "deposit" && (type.includes("سحب") || type.includes("رد"))) { depositReturns += amt; capitalReturns += amt; drawings += amt; }
+        else if (cls === "deposit") depositIn += amt;
         else if (type.includes("سحب") || type.includes("رد") || tx.affectsCapitalBasis === true) { capitalReturns += amt; drawings += amt; }
         else if (cls === "capex") capexIn += amt;
         else opexIn += amt;
@@ -2655,7 +2657,7 @@ const PartnerEngine = {
       const totalContributed = Utils.round(opexIn + capexIn + depositIn,2);
       const netCapital = Utils.round(totalContributed - capitalReturns,2);
       const shareBasis = Math.max(0, netCapital);
-      return { partner:p, opexIn:Utils.round(opexIn,2), capexIn:Utils.round(capexIn,2), depositIn:Utils.round(depositIn,2), drawings:Utils.round(drawings,2), capitalReturns:Utils.round(capitalReturns,2), profitWithdrawals:Utils.round(profitWithdrawals,2), totalContributed, netCapital, shareBasis:Math.max(0,shareBasis), ownershipPct:p.ownershipPct, profitSharePct:(p.profitSharePct !== undefined ? p.profitSharePct : p.manualPct), manualPct:(p.profitSharePct !== undefined ? p.profitSharePct : p.manualPct), computedPct:0 };
+      return { partner:p, opexIn:Utils.round(opexIn,2), capexIn:Utils.round(capexIn,2), depositIn:Utils.round(depositIn,2), depositReturns:Utils.round(depositReturns,2), depositBalance:Utils.round(Math.max(0,depositIn-depositReturns),2), drawings:Utils.round(drawings,2), capitalReturns:Utils.round(capitalReturns,2), profitWithdrawals:Utils.round(profitWithdrawals,2), totalContributed, netCapital, shareBasis:Math.max(0,shareBasis), ownershipPct:p.ownershipPct, profitSharePct:(p.profitSharePct !== undefined ? p.profitSharePct : p.manualPct), manualPct:(p.profitSharePct !== undefined ? p.profitSharePct : p.manualPct), computedPct:0 };
     });
     const totalCapitalBasis = rows.reduce((s,r) => s + r.shareBasis,0);
     for (const r of rows) r.computedPct = totalCapitalBasis > 0 ? Utils.round((r.shareBasis / totalCapitalBasis) * 100,2) : 0;
@@ -2665,7 +2667,8 @@ const PartnerEngine = {
       rows, includeCapex, totalCapitalBasis:Utils.round(totalCapitalBasis,2),
       totalOpex:Utils.round(rows.reduce((s,r)=>s+r.opexIn,0),2),
       totalCapex:Utils.round(rows.reduce((s,r)=>s+r.capexIn,0),2),
-      totalDeposits:Utils.round(rows.reduce((s,r)=>s+r.depositIn,0),2),
+      totalDeposits:Utils.round(rows.reduce((s,r)=>s+r.depositBalance,0),2),
+      totalDepositReturns:Utils.round(rows.reduce((s,r)=>s+r.depositReturns,0),2),
       totalDrawings:Utils.round(rows.reduce((s,r)=>s+r.drawings,0),2),
       totalCapitalReturns:Utils.round(rows.reduce((s,r)=>s+r.capitalReturns,0),2),
       totalProfitWithdrawals:Utils.round(rows.reduce((s,r)=>s+r.profitWithdrawals,0),2),
