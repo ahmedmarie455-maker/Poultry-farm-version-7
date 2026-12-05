@@ -7586,6 +7586,11 @@ QAEngine.runAll = async function() {
     const closed=TxService.saveCycle({id:"QA-CLOSE-C",status:"مغلقة"},db);
     near(closed.profitAllocationSnapshot.managementAllocation,250,"نصيب الإدارة");
     near(closed.profitAllocationSnapshot.partnerAllocations[0].allocation,750,"توزيع الشريك");
+    assert(closed.locked===true,"يجب قفل الدورة تلقائياً عند اعتماد التوزيع");
+    let saleDeleteBlocked=false; try { TxService.deleteSale("QA-CLOSE-S",db); } catch(e) { saleDeleteBlocked=true; }
+    assert(saleDeleteBlocked,"تم حذف فاتورة بيع مرتبطة بدورة مغلقة");
+    let expenseAddBlocked=false; try { TxService.saveExpense({cycleId:"QA-CLOSE-C",amount:10,description:"late cost"},db); } catch(e) { expenseAddBlocked=true; }
+    assert(expenseAddBlocked,"تم تسجيل مصروف جديد على دورة مغلقة");
     db.settings.managementRatePct=80;
     db.partnerTx.push({id:"QA-LATER-TX",partnerId:"QA-CLOSE-P",type:"إيداع رأس مال",capitalClass:"opex",amount:90000});
     near(closed.profitAllocationSnapshot.managementAllocation,250,"ثبات لقطة الإدارة");
