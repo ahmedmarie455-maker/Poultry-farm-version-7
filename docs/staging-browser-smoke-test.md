@@ -253,3 +253,17 @@ New QA scenario: `V7.2 QA: التكاليف العامة المستقبلية ل
 Application fix `aac8f3a48eaac526dfed29f4f411e2f500f5f2ae`; browser assertion `1aefa2c5ff48983fcef764437360788d7bb2ed08`. GitHub Actions push **#492** and pull-request **#493** both passed on the exact code/test head `1aefa2c5ff48983fcef764437360788d7bb2ed08`. The authenticated Staging browser journey remains read-only and made zero REST table-write requests. No Production, Pages or Apps Script changes occurred.
 
 PR #5 remains Draft; live acceptance and Production cutover gates remain open.
+
+
+## Closed-cycle date consistency follow-up — 6 December 2026
+
+The effective close date is now also persisted as `profitAllocationSnapshot.closeDate`. Cycle metrics for a closed cycle reuse that saved date instead of reverting to its planned future end date. This keeps later cycle views consistent with the immutable close snapshot and prevents future-dated unlinked OPEX/labor from reappearing in the closed-cycle overhead review.
+
+The regression scenario now verifies all three outcomes: future shared costs do not block an earlier close, the effective date is saved in the snapshot, and closed-cycle metrics continue to exclude costs dated after that saved close date.
+
+- Fix commit: `9b39a0095e191b58e764542281baa004ce06e7d3`.
+- GitHub Actions push **#498** and pull-request **#499** both passed on this exact code head.
+- The migration completeness, inline JavaScript/auth safeguard, Node/Supabase/migration-planner test, and Chromium Staging smoke steps all completed successfully. The browser test requires all **13** selected finance QA scenarios to pass.
+- The authenticated Staging browser journey remains read-only; no Production, Pages, or Apps Script changes occurred.
+
+PR #5 remains Draft. Live acceptance, accounting-policy sign-off, and Production cutover remain separate gates.
