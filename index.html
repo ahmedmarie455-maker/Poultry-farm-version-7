@@ -6304,6 +6304,7 @@ Views.settings = function() {
         </div>
         <div class="pill-row">
           <button class="btn btn-primary btn-sm" onclick="Views._saveCloudSettings()">💾 حفظ الرابط</button>
+          <button class="btn btn-secondary btn-sm" onclick="Views._testCloudBackup()">🔌 اختبار الاتصال</button>
           <button class="btn btn-success btn-sm" onclick="CloudSync.push(false)">⬆️ رفع للسحابة الآن</button>
           <button class="btn btn-warning btn-sm" onclick="UI.confirm('السحب السحابي سيستبدل قاعدة البيانات المحلية الحالية. سيتم إنشاء نقطة استعادة قبل التنفيذ. هل تريد المتابعة؟',()=>CloudSync.pull(false))">⬇️ سحب من السحابة</button>
         </div>
@@ -6375,6 +6376,28 @@ Views._saveCloudSettings = function() {
   CloudSync.setStatus("offline", DB.settings.cloudWebhookUrl && DB.settings.cloudBackupToken ? "مُعدّ" : "محلي");
   UI.toast("تم حفظ إعدادات النسخ الاحتياطي السحابي", "success");
   if (DB.settings.cloudAutoSync && DB.settings.cloudWebhookUrl && DB.settings.cloudBackupToken) CloudSync.scheduleAutoPush();
+};
+
+Views._testCloudBackup = async function() {
+  try {
+    const config = CloudSync.getConfig();
+    if (!config.url || !config.token) throw new Error("احفظ رابط Apps Script ورمز الحماية أولاً.");
+    if (config.token.length < 32) throw new Error("رمز الحماية قصير. أنشئ رمزاً عشوائياً جديداً بطول 32 حرفاً على الأقل، وحدّث Script Properties.");
+    CloudSync.setStatus("sync", "جارٍ اختبار الاتصال");
+    const result = await CloudSync.request("ping");
+    CloudSync.setStatus("online", "متصل");
+    UI.toast(
+      result.hasBackup
+        ? "الاتصال ناجح ورمز الحماية صحيح. توجد نسخة سحابية سابقة."
+        : "الاتصال ناجح ورمز الحماية صحيح. لا توجد نسخة سحابية بعد؛ ارفع أول نسخة.",
+      "success"
+    );
+    return result;
+  } catch (error) {
+    CloudSync.setStatus("err", "تعذر الاتصال");
+    UI.toast(error && error.message ? error.message : "تعذر الاتصال بـ Google Apps Script.", "danger");
+    return false;
+  }
 };
 
 Views._exportBackup = function() {
