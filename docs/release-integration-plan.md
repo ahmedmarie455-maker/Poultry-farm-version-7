@@ -285,3 +285,16 @@ A further inventory review found that the MWAC event sorter already accepted tim
 - The authenticated Staging browser smoke now requires **24** selected finance QA scenarios; CI must pass on the exact final test head before this change is marked validated.
 
 Legacy stock movements without timestamps remain date-only. Their true intra-day order cannot be reconstructed from existing data, so the engine retains its deterministic legacy tie-break rather than fabricating historical times. This is a known historical-data limitation, not a claim that every old movement has been chronologically repaired.
+
+## Validation after ledger and inventory safeguards — 6 December 2026
+
+Exact application commit: `38fe84f1ae3006933e36408ca5475222adfdc635`. Exact Staging browser assertion commit: `2008caab30d7e9a8463f7564b789d763768d5287`.
+
+- GitHub Actions PR run **#569** passed on the merge result containing the exact application commit above and the 24-scenario browser assertion.
+- Inline JavaScript/auth safeguard validation passed.
+- The full Node/Supabase/migration-planner test step passed (**48/48**, zero failures and zero skipped).
+- Chromium Staging browser smoke passed **2/2**. The authenticated, read-only journey required all **24** selected finance QA scenarios to pass and retained its zero-REST-write assertion.
+- The first same-day MWAC browser run exposed a same-millisecond timestamp tie in the test sequence. A monotonic stock-movement timestamp helper corrected the ordering; the exact PR run #569 then passed.
+- The PR browser test does not create company financial records. No Production Supabase, Pages, or Apps Script changes were made.
+
+This is code/CI validation, not live company-data acceptance. Legacy date-only stock movements still have no recoverable intra-day sequence. Drive restore/conflict, live password recovery, real company-data purchase acceptance, mobile PWA acceptance, manual Leaked Password Protection review, accounting-policy sign-off, and Production rehearsal remain open release gates.
