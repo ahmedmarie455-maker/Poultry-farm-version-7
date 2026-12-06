@@ -216,7 +216,7 @@ test("authenticated ping reports backup presence without returning or changing b
 
 test("the deployed source does not contain a hard-coded backup secret", () => {
   assert.match(source, /const MAR3Y_PROP_TOKEN = "MAR3Y_BACKUP_TOKEN"/);
-  assert.match(source, /DriveApp\\.getRootFolder\\(\\)/);
-  assert.match(source, /latestFile\\.isTrashed\\(\\)/);
+  assert.ok(source.includes("DriveApp.getRootFolder()"));
+  assert.ok(source.includes("latestFile.isTrashed()"));
   assert.doesNotMatch(source, /CHANGE_ME_WITH_A_LONG_RANDOM_SECRET|const MAR3Y_BACKUP_TOKEN\s*=/);
 });
