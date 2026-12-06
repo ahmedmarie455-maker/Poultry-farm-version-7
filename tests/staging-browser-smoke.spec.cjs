@@ -100,10 +100,13 @@ test("Staging owner can sign in and load the cloud purchases workspace without c
       x.name.includes("تعديل فاتورة شراء يستبدل حركة المخزون والسداد") ||
       x.name.includes("حذف فاتورة شراء يعكس المخزون والخزنة") ||
       x.name.includes("تعديل فاتورة بيع يستبدل التحصيل ولا يكرره") ||
-      x.name.includes("حذف فاتورة بيع يعكس التحصيل")
+      x.name.includes("حذف فاتورة بيع يعكس التحصيل") ||
+      x.name.includes("التحصيل البنكي يُسجل في الحساب البنكي المحدد فقط") ||
+      x.name.includes("رفض تسجيل حركة بنكية دون حساب صالح") ||
+      x.name.includes("رفض تسجيل حركة خزنة بحساب غير موجود")
     );
   });
-  expect(allocationQa).toHaveLength(28);
+  expect(allocationQa).toHaveLength(31);
   expect(allocationQa.filter(x => !x.pass)).toEqual([]);
 
   const settingsNav = page.locator("#sidebar-nav .nav-item").filter({ hasText: "الإعدادات وفحص QA" }).first();
