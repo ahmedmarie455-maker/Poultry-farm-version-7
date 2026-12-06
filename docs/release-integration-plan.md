@@ -46,9 +46,9 @@ PR #5 currently targets `test/staging-browser-smoke` and remains Draft. Do not c
 - Keep unsupported cash/bank settlements and purchase returns out of scope until their accounting/payment workflows are implemented.
 
 ### Google Drive
-- Deploy the current `google-apps-script/Code.gs` as a new Apps Script Web App version.
-- Configure a newly generated random 32+ character token in Script Properties and in the ERP's local backup settings. Never put it in source control or chat; do not reuse the earlier exposed token.
-- Run the read-only Test connection, create a small test backup, restore on a second browser/device, and verify stale/missing revision rejection and retry recovery.
+- Keep using the existing working Apps Script deployment, its current Web App URL and its current token. No code edit, new deployment, URL change, or token rotation is required for this Release Candidate.
+- Run the ERP's Test connection against the existing authenticated `ping` contract, create a small test backup, restore on a second browser/device, and verify the current stale-version conflict and retry behavior.
+- Do not paste the existing token into chat or commit it to source control.
 - Verify that passwords, hashes, salts, manager PIN, Drive URL, and backup token are excluded from uploaded JSON and that restore preserves device-local credentials/settings.
 
 ### Accounting
