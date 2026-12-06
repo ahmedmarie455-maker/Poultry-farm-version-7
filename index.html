@@ -2974,6 +2974,17 @@ const TxService = {
     });
     if (db.auditLogs.length > 500) db.auditLogs.length = 500;
   },
+  assertTransactionDate(date, label = "تاريخ الحركة") {
+    const value = String(date || Utils.today());
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+    if (!match) throw new Error(`${label} غير صالح.`);
+    const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
+    const parsed = new Date(year, month - 1, day);
+    if (parsed.getFullYear() !== year || parsed.getMonth() !== month - 1 || parsed.getDate() !== day || value > Utils.today()) {
+      throw new Error(`${label} يجب أن يكون تاريخاً صحيحاً لا يتجاوز اليوم.`);
+    }
+    return value;
+  },
   assertCycleOpen(cycleId, db) {
     if (!cycleId) return;
     const cycle = (db.cycles || []).find(c => c.id === cycleId);
@@ -3202,7 +3213,7 @@ const TxService = {
     return this.runAtomic(d => {
       if (!Array.isArray(data.items) || !data.items.length) throw new Error("أضف صنفاً واحداً على الأقل للفاتورة");
       const id = data.id || Utils.uid("PUR");
-      const purchaseDate = data.date || Utils.today();
+      const purchaseDate = this.assertTransactionDate(data.date, "تاريخ فاتورة الشراء");
       const previousPurchase = isEdit ? (d.purchases || []).find(p => p.id === id) : null;
       const previousStockTimestamp = isEdit ? (d.stockTx || []).find(tx => tx.refId === id)?.timestamp : null;
       const movementTimestamp = previousPurchase && previousPurchase.date === purchaseDate && Number(previousStockTimestamp) > 0 ? Number(previousStockTimestamp) : InventoryEngine.nextMovementTimestamp(d);
@@ -3336,7 +3347,8 @@ const TxService = {
       if (customerId && !(d.customers || []).some(customer => customer.id === customerId)) throw new Error("العميل المحدد غير موجود؛ راجع سجل العملاء.");
       const avgWeightKg = birdsCount > 0 ? Utils.round(totalWeightKg / birdsCount, 3) : 0;
       if (isEdit) this._removeLinkedEffects(d, id);
-      const rec = { id, invNo, date: data.date || Utils.today(), customerId, cycleId: data.cycleId || "", birdsCount, totalWeightKg, avgWeightKg, pricePerKg, total, paid, remaining, paymentMethod: data.paymentMethod || "نقدي (خزنة)", accountId: data.accountId || "", notes: data.notes || "" };
+      const saleDate = this.assertTransactionDate(data.date, "تاريخ فاتورة البيع");
+      const rec = { id, invNo, date: saleDate, customerId, cycleId: data.cycleId || "", birdsCount, totalWeightKg, avgWeightKg, pricePerKg, total, paid, remaining, paymentMethod: data.paymentMethod || "نقدي (خزنة)", accountId: data.accountId || "", notes: data.notes || "" };
       if (isEdit) {
         const idx = d.sales.findIndex(x => x.id === id);
         if (idx >= 0) d.sales[idx] = rec; else d.sales.unshift(rec);
@@ -3368,9 +3380,10 @@ const TxService = {
       if (amount <= 0) throw new Error("أدخل مبلغاً أكبر من صفر");
       if (isEdit) this._removeLinkedEffects(d, id);
 
+      const expenseDate = this.assertTransactionDate(data.date, "تاريخ المصروف");
       const rec = {
         id,
-        date: data.date || Utils.today(),
+        date: expenseDate,
         cycleId: data.cycleId || "",
         category: data.category || "مصروفات أخرى",
         description: data.description || "",
@@ -3435,8 +3448,9 @@ const TxService = {
       const amount = Math.max(0, Utils.num(data.amount, 0));
       if (amount <= 0) throw new Error("أدخل مبلغاً أكبر من صفر");
       if (isEdit) this._removeLinkedEffects(d, id);
+      const revenueDate = this.assertTransactionDate(data.date, "تاريخ الإيراد");
       const rec = {
-        id, date: data.date || Utils.today(), cycleId: data.cycleId || "",
+        id, date: revenueDate, cycleId: data.cycleId || "",
         category: data.category || "إيرادات أخرى", description: data.description || "",
         amount, paymentMethod: data.paymentMethod || "نقدي (خزنة)", accountId: data.accountId || ""
       };
@@ -3480,7 +3494,7 @@ const TxService = {
       if (amount <= 0) throw new Error("أدخل مبلغاً أكبر من صفر");
       if (isEdit) this._removeLinkedEffects(d, id);
       const rec = {
-        id, date: data.date || Utils.today(), partnerId,
+        id, date: this.assertTransactionDate(data.date, "تاريخ حركة الشريك"), partnerId,
         type: data.type || "إيداع رأس مال",
         capitalClass: data.capitalClass || "opex",
         amount,
@@ -3557,12 +3571,7 @@ const TxService = {
       const id = Utils.uid("PPY");
       const amount = Math.max(0, Utils.num(data.amount, 0));
       if (amount <= 0) throw new Error("أدخل مبلغاً أكبر من صفر");
-      const paymentDate = String(data.date || Utils.today());
-      const dateParts = paymentDate.split("-");
-      const year = Number(dateParts[0]), month = Number(dateParts[1]), day = Number(dateParts[2]);
-      const parsedDate = dateParts.length === 3 && dateParts.every(part => part.length > 0 && Number.isInteger(Number(part)))
-        ? new Date(year, month - 1, day) : null;
-      if (paymentDate.length !== 10 || !parsedDate || parsedDate.getFullYear() !== year || parsedDate.getMonth() !== month - 1 || parsedDate.getDate() !== day) throw new Error("تاريخ الدفعة غير صحيح.");
+      const paymentDate = this.assertTransactionDate(data.date, "تاريخ الدفعة");
       const paymentMethod = data.paymentMethod || "نقدي (خزنة)";
       if (data.partyType === "customer" && (paymentMethod === "دفع مباشر من شريك" || paymentMethod === "شريك")) {
         throw new Error("لا يمكن تسجيل تحصيل العميل كتمويل مباشر من شريك؛ سجّل التحصيل الفعلي من الخزنة أو البنك.");
@@ -3597,7 +3606,7 @@ const TxService = {
       const amount = Utils.round(days * dailyRate, 2);
       if (isEdit) this._removeLinkedEffects(d, id);
       const rec = {
-        id, date: data.date || Utils.today(), workerName: data.workerName || "عامل",
+        id, date: this.assertTransactionDate(data.date, "تاريخ العمالة"), workerName: data.workerName || "عامل",
         cycleId: data.cycleId || "", days, dailyRate, amount,
         paymentMethod: data.paymentMethod || "نقدي (خزنة)",
         accountId: data.accountId || "", partnerId: data.partnerId || "", notes: data.notes || ""
@@ -3641,7 +3650,7 @@ const TxService = {
       const balance = InventoryEngine.getWarehouseBalance(item.id, warehouseId, d);
       if (isOut && balance.qty + 0.0001 < qty) throw new Error(`لا يمكن خصم كمية أكبر من رصيد المخزن. المتاح ${Utils.fmtNum(balance.qty,2)} ${item.unit}`);
       const unitCost = data.unitCost !== "" && data.unitCost !== undefined ? Utils.num(data.unitCost, item.unitCost) : balance.avgCost;
-      d.stockTx.unshift({ id: Utils.uid("STX"), date: data.date || Utils.today(), timestamp: InventoryEngine.nextMovementTimestamp(d), itemId: item.id, warehouseId, direction: isOut ? "out" : "in", type, qty, unitCost, totalCost: Utils.round(qty * unitCost, 2), notes: data.notes || "تسوية مخزنية" });
+      d.stockTx.unshift({ id: Utils.uid("STX"), date: this.assertTransactionDate(data.date, "تاريخ التسوية المخزنية"), timestamp: InventoryEngine.nextMovementTimestamp(d), itemId: item.id, warehouseId, direction: isOut ? "out" : "in", type, qty, unitCost, totalCost: Utils.round(qty * unitCost, 2), notes: data.notes || "تسوية مخزنية" });
       InventoryEngine.recalculateMWAC(d, true);
     }, "تسوية مخزن", `${data.type} (${data.qty})`, db);
   },
@@ -3660,7 +3669,7 @@ const TxService = {
       const source = InventoryEngine.getWarehouseBalance(item.id, fromWarehouseId, d);
       if (source.qty + 0.0001 < qty) throw new Error(`الرصيد غير كافٍ في مخزن الصرف. المتاح ${Utils.fmtNum(source.qty,2)} ${item.unit}`);
       const id = Utils.uid("TRF");
-      const date = data.date || Utils.today();
+      const date = this.assertTransactionDate(data.date, "تاريخ التحويل المخزني");
       const unitCost = Utils.num(source.avgCost, item.unitCost);
       const timestamp = InventoryEngine.nextMovementTimestamp(d);
       d.stockTransfers.unshift({ id, date, timestamp, itemId: item.id, fromWarehouseId, toWarehouseId, qty, unitCost, notes: data.notes || "تحويل مخزني" });
@@ -3681,7 +3690,7 @@ const TxService = {
       if (!partner) throw new Error("اختر شريكاً صحيحاً للقرض");
       const amount = Utils.num(data.amount,0);
       const type = data.type || "استلام قرض من شريك";
-      const loanDate = data.date || Utils.today();
+      const loanDate = this.assertTransactionDate(data.date, "تاريخ حركة القرض");
       if (!(amount > 0) || !Number.isFinite(amount)) throw new Error("أدخل مبلغ قرض صحيحاً أكبر من صفر");
       if (!["استلام قرض من شريك","سداد قرض لشريك"].includes(type)) throw new Error("نوع حركة القرض غير صحيح");
       if (!/^\d{4}-\d{2}-\d{2}$/.test(loanDate) || loanDate > Utils.today()) throw new Error("تاريخ حركة القرض غير صالح أو في المستقبل");
@@ -9087,6 +9096,21 @@ QAEngine.runAll = async function() {
     const supplierFinal=supplierRows.reduce((balance,row)=>balance+row.debit-row.credit,0);
     near(supplierFinal,FinanceEngine.getSupplierBalance("SUP-LEDGER",db),"مطابقة رصيد كشف المورد مع الرصيد المحسوب");
   });
+
+  await add("V7.5: منع تسجيل حركات مالية ومخزنية بتاريخ مستقبلي", async()=>withAdmin(async db=>{
+    const tomorrow=new Date(); tomorrow.setDate(tomorrow.getDate()+1);
+    const futureDate=[tomorrow.getFullYear(),String(tomorrow.getMonth()+1).padStart(2,"0"),String(tomorrow.getDate()).padStart(2,"0")].join("-");
+    db.suppliers=[{id:"QA-FUTURE-SUP",name:"مورد اختبار"}];
+    db.partners=[{id:"QA-FUTURE-PARTNER",name:"شريك اختبار"}];
+    db.items=[{id:"QA-FUTURE-ITEM",name:"صنف اختبار",qty:0,unitCost:0,openingQty:0,openingUnitCost:0,warehouseId:db.warehouses[0].id,unit:"كيلو"}];
+    let rejected=0;
+    try { TxService.saveExpense({date:futureDate,amount:100,description:"مصروف مستقبلي"},db); } catch (_) { rejected++; }
+    try { TxService.savePartyPayment({date:futureDate,partyType:"supplier",partyId:"QA-FUTURE-SUP",amount:50},db); } catch (_) { rejected++; }
+    try { TxService.savePurchase({date:futureDate,supplierId:"QA-FUTURE-SUP",items:[{itemId:"QA-FUTURE-ITEM",warehouseId:db.warehouses[0].id,qty:10,unitPrice:20}],paid:0},db); } catch (_) { rejected++; }
+    try { TxService.savePartnerTx({date:futureDate,partnerId:"QA-FUTURE-PARTNER",amount:100,type:"إيداع رأس مال"},db); } catch (_) { rejected++; }
+    assert(rejected===4,"تم قبول حركة مالية أو مخزنية بتاريخ مستقبلي");
+    assert(db.expenses.length===0 && db.partyPayments.length===0 && db.purchases.length===0 && db.partnerTx.length===0 && db.stockTx.length===0,"تُرك أثر مالي أو مخزني بعد رفض التاريخ المستقبلي");
+  }));
 
   await add("V7.5: الذمم غير المسندة لطرف تظهر في المركز المالي", async()=>{
     const db=blankFinanceDB();
