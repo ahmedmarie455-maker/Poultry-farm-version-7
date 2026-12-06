@@ -190,3 +190,16 @@ This section supersedes the earlier historical workflow/head counts and the earl
 - Staging has 25 applied migrations; Production remains at 9. No Production schema/data/Auth change, Pages change, merge to `main` or deployment occurred.
 - Cycle close writes a locked allocation snapshot with `approvalStatus: pending` and `postingStatus: not_posted`. The snapshot is only an operational calculation; it does not authorize payment or create a payable/journal. The underlying cycle-profit basis and overhead/COGS/mortality/loss policies need accounting sign-off.
 - The supplied Mar3y logo and PWA assets are integrated in the repository. Actual installed Android/iOS icon refresh still requires device acceptance after deployment.
+
+## Latest verification update — 6 December 2026
+
+- Release Candidate head under test: `0a101af654afb5487537cab6f6041207dfa67267`.
+- Push run **#442** and pull-request run **#443** both passed on that exact application/test head.
+- All **25** Staging migration files were present; **47/47** Node unit/regression tests passed (0 failures, 0 skipped); Chromium browser smoke passed **2/2**.
+- The authenticated browser journey signed into Staging and loaded the Cloud Purchases workspace without creating or changing any cloud records. It asserted that all Supabase traffic remained on the Staging project and that no REST write request was sent.
+- Before completing that browser journey, the app's internal finance QA suite returned and checked **11** relevant passing scenarios. A new linked-OPEX case now verifies that an operating expense tied to a cycle is included in the cycle's direct costs, lowers cycle net profit, and is included in the close snapshot.
+- Other tested cycle rules include optional cycle links for company-level/pre-opening transactions, exclusion of CAPEX from cycle OPEX, blocking close while operating overhead remains unallocated, and preserving pending (not approved/posted/paid) allocation status.
+- PR #5 remains Draft. The workflow did not post a purchase invoice, modify company master data, send a password-reset email, run the live Drive backup/restore flow, or access Production.
+- No migration was applied to either database as part of these test runs. Production remains outside this Staging browser test.
+
+The automated results are not substitutes for the remaining external acceptance checks: live Drive upload and restore on a second device; one live Staging password-recovery flow; company-data purchase acceptance; manual leaked-password protection review; accounting-policy approval; and a separately reviewed Production/Pages cutover.
