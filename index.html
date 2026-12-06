@@ -7806,6 +7806,75 @@ QAEngine.runAll = async function() {
     assert(reopenBlocked,"تمت إعادة فتح دورة بعد اعتماد لقطة التوزيع");
   }));
 
+
+  await test("V7.2 QA: رفض رد رأس مال يتجاوز الرصيد المتبقي", async()=>withAdmin(async db=>{
+    db.partners=[{id:"QA-CAP-P",name:"Capital Partner"}];
+    TxService.savePartnerTx({partnerId:"QA-CAP-P",type:"إيداع رأس مال",capitalClass:"opex",amount:1000,accountMethod:"نقدي (خزنة)"},db);
+    const cashAfterContribution=FinanceEngine.getTotalCash(db);
+    const partnerTxCount=db.partnerTx.length, treasuryTxCount=db.treasuryTx.length;
+    let rejected=false;
+    try { TxService.savePartnerTx({partnerId:"QA-CAP-P",type:"رد رأس مال",capitalClass:"opex",amount:1001,accountMethod:"نقدي (خزنة)"},db); } catch(e) { rejected=true; }
+    assert(rejected,"تم قبول رد رأس مال يتجاوز المساهمة");
+    assert(db.partnerTx.length===partnerTxCount,"تم حفظ حركة رأس مال غير صالحة");
+    assert(db.treasuryTx.length===treasuryTxCount,"تم تسجيل حركة خزنة رغم رفض رد رأس المال");
+    near(FinanceEngine.getTotalCash(db),cashAfterContribution,"رصيد الخزنة بعد رفض رد رأس المال");
+  }));
+
+  await test("V7.2 QA: رفض حركات بتاريخ خارج فترة الدورة", async()=>withAdmin(async db=>{
+    db.cycles=[{id:"QA-DATE-C",name:"Date Guard Cycle",startDate:Utils.today(),status:"نشطة",locked:false,logs:[]}];
+    const invalidDate="2026-12-05";
+    let expenseRejected=false, revenueRejected=false, laborRejected=false;
+    try { TxService.saveExpense({cycleId:"QA-DATE-C",date:invalidDate,amount:100,description:"Invalid date"},db); } catch(e) { expenseRejected=true; }
+    try { TxService.saveRevenue({cycleId:"QA-DATE-C",date:invalidDate,amount:100,description:"Invalid date"},db); } catch(e) { revenueRejected=true; }
+    try { TxService.saveDailyLabor({cycleId:"QA-DATE-C",date:invalidDate,days:1,dailyRate:100,workerName:"QA"},db); } catch(e) { laborRejected=true; }
+    assert(expenseRejected&&revenueRejected&&laborRejected,"تم قبول حركة مالية بتاريخ خارج الدورة");
+    assert(db.expenses.length===0&&db.revenues.length===0&&db.dailyLabor.length===0,"تم حفظ حركة بتاريخ غير صحيح");
+  }));
+
+  await test("V7.2 QA: منع إغلاق دورة بها طيور حية غير مباعة", async()=>withAdmin(async db=>{
+    db.partners=[{id:"QA-LIVE-P",name:"Capital Partner"}];
+    db.partnerTx=[{id:"QA-LIVE-TX",partnerId:"QA-LIVE-P",type:"إيداع رأس مال",capitalClass:"opex",amount:1000}];
+    db.cycles=[{id:"QA-LIVE-C",name:"Live Birds Cycle",startDate:Utils.today(),initialCount:2,chickPrice:0,allocatedRent:0,status:"نشطة",locked:false,logs:[]}];
+    let rejected=false;
+    try { TxService.saveCycle({id:"QA-LIVE-C",status:"مغلقة"},db); } catch(e) { rejected=true; }
+    assert(rejected,"تم إغلاق دورة لا يزال بها طيور حية");
+    assert(db.cycles[0].status==="نشطة"&&!db.cycles[0].profitAllocationSnapshot,"تغيرت حالة الدورة رغم رفض الإغلاق");
+  }));
+
+  await test("V7.2 QA: اتزان المركز المالي بعد الإهلاك ومسحوبات الأرباح", async()=>withAdmin(async db=>{
+    db.items=[]; db.stockTx=[]; db.cycles=[]; db.sales=[]; db.revenues=[]; db.expenses=[]; db.dailyLabor=[];
+    db.partnerLoans=[]; db.partnerTx=[]; db.fixedAssets=[]; db.customers=[]; db.suppliers=[]; db.purchases=[]; db.partyPayments=[];
+    db.treasuries=[{id:"QA-CASH",name:"QA Cash",openingBalance:0}]; db.banks=[]; db.treasuryTx=[]; db.bankTx=[];
+    db.partners=[{id:"QA-BS-P",name:"Balance Sheet Partner"}];
+    TxService.savePartnerTx({partnerId:"QA-BS-P",type:"إيداع رأس مال",capitalClass:"opex",amount:20000,accountMethod:"نقدي (خزنة)",accountId:"QA-CASH"},db);
+    const capex=TxService.saveExpense({date:Utils.today(),amount:12000,isCapex:true,description:"QA machine",paymentMethod:"نقدي (خزنة)",accountId:"QA-CASH"},db);
+    db.fixedAssets.push({id:"QA-BS-AST",name:"QA machine",acquisitionDate:Utils.today(),cost:12000,salvageValue:0,usefulLifeMonths:24,linkedExpenseId:capex.id,status:"active"});
+    TxService.saveRevenue({date:Utils.today(),amount:5000,description:"QA revenue",paymentMethod:"نقدي (خزنة)",accountId:"QA-CASH"},db);
+    TxService.savePartnerTx({partnerId:"QA-BS-P",type:"سحب أرباح / شخصي",amount:1000,accountMethod:"نقدي (خزنة)",accountId:"QA-CASH"},db);
+    const bs=FinanceEngine.getBalanceSheet(db);
+    near(bs.accumulatedDepreciation,500,"الإهلاك المتراكم");
+    near(bs.profitWithdrawals,1000,"مسحوبات الأرباح");
+    near(bs.retainedEarnings,3500,"الأرباح المحتجزة بعد التسويات");
+    near(bs.variance,0,"فرق اتزان المركز المالي");
+  }));
+
+  await test("V7.2 QA: تقرير الشركاء يستخدم لقطات الإغلاق المعلقة فقط", async()=>{
+    const previousDB=window.DB;
+    const db=createDefaultDB();
+    db.partners=[{id:"QA-REPORT-P",name:"Report Partner"}];
+    db.cycles=[
+      {id:"QA-REPORT-PENDING",profitAllocationSnapshot:{approvalStatus:"pending",postingStatus:"not_posted",partnerAllocations:[{partnerId:"QA-REPORT-P",allocation:750}]}},
+      {id:"QA-REPORT-APPROVED",profitAllocationSnapshot:{approvalStatus:"approved",postingStatus:"not_posted",partnerAllocations:[{partnerId:"QA-REPORT-P",allocation:500}]}},
+      {id:"QA-REPORT-POSTED",profitAllocationSnapshot:{approvalStatus:"pending",postingStatus:"posted",partnerAllocations:[{partnerId:"QA-REPORT-P",allocation:250]}}
+    ];
+    try {
+      window.DB=db;
+      const report=Views._buildReportData("partners");
+      assert(report.headers[8]==="مخصص رأس المال من لقطات الإغلاق (معلق)","عنوان التقرير لا يوضح طبيعة التخصيص");
+      near(report.rows[0][8],750,"التخصيص المعلق للشريك");
+    } finally { window.DB=previousDB; }
+  });
+
   return results;
 };
 
