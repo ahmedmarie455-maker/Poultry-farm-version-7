@@ -31,10 +31,18 @@ function doPost(e) {
     const req = JSON.parse(raw);
     const props = PropertiesService.getScriptProperties();
     const configuredToken = String(props.getProperty(MAR3Y_PROP_TOKEN) || "");
-    if (!configuredToken || !req || typeof req.token !== "string" || req.token !== configuredToken) {
+    if (configuredToken.length < 32 || !req || typeof req.token !== "string" || req.token !== configuredToken) {
       return json_({ ok: false, error: "Unauthorized" });
     }
 
+    // Lightweight authenticated health check. It never reads or writes backup contents.
+    if (req.action === "ping") {
+      return json_({
+        ok: true,
+        hasBackup: Boolean(props.getProperty(MAR3Y_PROP_LATEST)),
+        latestRevision: Number(props.getProperty(MAR3Y_PROP_REVISION) || 0)
+      });
+    }
     if (req.action === "restore") return restoreLatest_();
     if (req.action !== "backup") return json_({ ok: false, error: "Unknown action" });
     if (!req.backup || typeof req.backup !== "object" || !req.backup.settings) {
