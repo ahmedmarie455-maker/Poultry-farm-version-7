@@ -72,9 +72,19 @@ test("Staging owner can sign in and load the cloud purchases workspace without c
 
   const allocationQa = await page.evaluate(async () => {
     const all = await QAEngine.runAll();
-    return all.filter(x => x.name.includes("التأمين المسترد مساهمة رأسمالية") || x.name.includes("إغلاق الدورة يحفظ لقطة توزيع") || x.name.includes("منع توزيع أرباح دورة قبل مراجعة المصروفات العامة") || x.name.includes("معاينة الإغلاق تعرض التوزيع"));
+    return all.filter(x =>
+      x.name.includes("التأمين المسترد مساهمة رأسمالية") ||
+      x.name.includes("إغلاق الدورة يحفظ لقطة توزيع") ||
+      x.name.includes("منع توزيع أرباح دورة قبل مراجعة المصروفات العامة") ||
+      x.name.includes("معاينة الإغلاق تعرض التوزيع") ||
+      x.name.includes("رفض رد رأس مال يتجاوز الرصيد المتبقي") ||
+      x.name.includes("رفض حركات بتاريخ خارج فترة الدورة") ||
+      x.name.includes("منع إغلاق دورة بها طيور حية") ||
+      x.name.includes("اتزان المركز المالي بعد الإهلاك ومسحوبات الأرباح") ||
+      x.name.includes("تقرير الشركاء يستخدم لقطات الإغلاق المعلقة")
+    );
   });
-  expect(allocationQa).toHaveLength(4);
+  expect(allocationQa).toHaveLength(9);
   expect(allocationQa.filter(x => !x.pass)).toEqual([]);
 
   const settingsNav = page.locator("#sidebar-nav .nav-item").filter({ hasText: "الإعدادات وفحص QA" }).first();
