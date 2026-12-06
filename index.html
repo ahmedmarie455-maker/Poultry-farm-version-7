@@ -2603,8 +2603,9 @@ const ProductionEngine = {
     // General expenses dated within this cycle must be reviewed and allocated before a profit close.
     // Do not silently omit shared farm overhead from the distributable-profit basis.
     const cycleStartDate = String(cycle.startDate || cycle.startedOn || "");
-    // Closing previews/snapshots must use the effective close date, not a planned future end date.
-    const cycleEndDate = String(options.scopeEndDate || cycle.endDate || Utils.today());
+    // Closing and closed-cycle views must use the effective close date, not a planned future end date.
+    const savedCloseDate = cycle.profitAllocationSnapshot && cycle.profitAllocationSnapshot.closeDate;
+    const cycleEndDate = String(options.scopeEndDate || savedCloseDate || cycle.endDate || Utils.today());
     const unallocatedExpenses = (db.expenses || []).filter(e => {
       if (e.isCapex || e.cycleId) return false;
       const expenseDate = String(e.date || "");
@@ -3011,7 +3012,7 @@ const TxService = {
             netProfit: metrics.netProfit, managementRatePct: managerRate,
             partners: partnerSummary.rows.map(row => ({ partnerId: row.partner.id, name: row.partner.name, closingCapitalBalance: row.shareBasis }))
           });
-          snapshot = { policyVersion: "capital-allocation-v1", approvalStatus: "pending", postingStatus: "not_posted", closedAt: new Date().toISOString(), cycleId: current.id, cycleName: current.name,
+          snapshot = { policyVersion: "capital-allocation-v1", approvalStatus: "pending", postingStatus: "not_posted", closeDate: scopeEndDate, closedAt: new Date().toISOString(), cycleId: current.id, cycleName: current.name,
             netProfit: metrics.netProfit, totalRevenue: metrics.totalRevenue, totalCost: metrics.totalCost,
             profitBasis: { salesRevenue: metrics.salesRevenue, otherRevenue: metrics.otherRevenue, chicksCost: metrics.chicksCost, feedCost: metrics.feedCostFromLogs, allocatedRent: metrics.rentCost, directExpenses: metrics.directExpenses, cycleLabor: metrics.cycleLabor },
             profitBasisNote: "صافي الربح تشغيلي تقديري من الإيرادات والتكاليف المسجلة. يجب تسجيل الأدوية والتحصينات كمصروفات مرتبطة بالدورة، وتوزيع المصروفات العامة قبل الإغلاق. الإهلاك لا يُخصم من ربح الدورة الحالي.",
@@ -7946,6 +7947,9 @@ QAEngine.runAll = async function() {
     const closed=TxService.saveCycle({id:"QA-FUTURE-OH-C",status:"مغلقة"},db);
     near(closed.profitAllocationSnapshot.netProfit,1000,"ربح الدورة عند الإغلاق الفعلي");
     assert(closed.profitAllocationSnapshot&&closed.status==="مغلقة","لم يتم إغلاق الدورة رغم عدم وجود تكاليف عامة مستحقة حتى تاريخ الإغلاق");
+    assert(closed.profitAllocationSnapshot.closeDate===today,"لم يُحفظ تاريخ الإغلاق الفعلي في لقطة الدورة");
+    const closedMetrics=ProductionEngine.getCycleMetrics(closed,db);
+    near(closedMetrics.unallocatedExpenseAmount,0,"تكاليف عامة مستقبلية في مؤشرات الدورة المغلقة");
   }));
 
   await test("V7.2 QA: العمالة العامة غير المرتبطة بدورة تمنع إغلاقها حتى التخصيص", async()=>withAdmin(async db=>{
