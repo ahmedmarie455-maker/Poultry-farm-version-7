@@ -9615,6 +9615,19 @@ if (typeof QAEngine !== "undefined") {
           throw new Error("The review modal must list the unallocated expense causing the blocker.");
         }
         UI.closeModal();
+
+        db.expenses = [];
+        db.sales = [];
+        Views._previewCycleClose("QA-PREVIEW-C");
+        const liveBirdButton = document.querySelector('#modal-foot button[onclick*="_confirmCycleClose"]');
+        const reviewText = document.getElementById("modal-body").textContent;
+        if (!liveBirdButton || !liveBirdButton.disabled || !reviewText.includes("طائر حي")) {
+          throw new Error("The review modal must block closing while live birds remain in the cycle.");
+        }
+        if (!reviewText.includes("الأدوية والتحصينات")) {
+          throw new Error("The review modal must explain that medicines and vaccines need cycle-linked OPEX entries.");
+        }
+        UI.closeModal();
       } finally {
         AuthService.currentUser = priorUser;
         window.DB = priorDB;
