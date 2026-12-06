@@ -159,3 +159,18 @@ Current release branch head: `e6704f540707912063d96906e20aaa07aa374566`.
 - PR #5 remains open and Draft, targeting `test/staging-browser-smoke`. No merge, Production migration/data/Auth change, Pages change, or Apps Script deployment change occurred.
 
 These results establish passing CI and a read-only authenticated Staging browser journey only. Live Drive upload/restore/conflict, live password recovery, real company-data invoice acceptance, device PWA acceptance, accounting sign-off and Production cutover remain open gates. Partner snapshots remain pending calculations, not approvals or payments.
+
+
+## Latest cycle-close date-scope correction — 6 December 2026
+
+A further review found that an active cycle with a planned future end date could incorrectly treat unlinked general OPEX or daily labor dated after the actual close date as an unresolved cost for that cycle. The close preview and immutable close snapshot now pass the effective close date into cycle metrics, so only unallocated operating costs dated through the effective close date block the close. Normal cycle metrics retain their planned-end-date behavior outside the close workflow. Linked transactions dated after the effective close date remain blocked by the existing date-scope guard.
+
+Added regression: `V7.2 QA: التكاليف العامة المستقبلية لا تعطل إغلاق الدورة قبل تاريخها`. The Staging browser test now requires all **13** selected internal finance QA scenarios to be present and passing.
+
+- Application fix: `aac8f3a48eaac526dfed29f4f411e2f500f5f2ae`.
+- Browser assertion: `1aefa2c5ff48983fcef764437360788d7bb2ed08`.
+- GitHub Actions push run **#492** and pull-request run **#493** both passed on the exact application/test head `1aefa2c5ff48983fcef764437360788d7bb2ed08`.
+- Migration completeness, inline JavaScript/auth safeguards, Node/Supabase/migration-planner tests and Chromium Staging browser smoke all passed.
+- The authenticated browser test remains read-only; no company records, Production data/settings, Pages configuration or Apps Script deployment were changed.
+
+PR #5 remains Draft and open. These CI results do not replace live Drive restore/conflict, password recovery, real company-data purchase acceptance, device PWA checks, accounting-policy sign-off or Production cutover approval.
