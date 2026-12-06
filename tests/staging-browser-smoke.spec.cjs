@@ -72,9 +72,9 @@ test("Staging owner can sign in and load the cloud purchases workspace without c
 
   const allocationQa = await page.evaluate(async () => {
     const all = await QAEngine.runAll();
-    return all.filter(x => x.name.includes("التأمين المسترد مساهمة رأسمالية") || x.name.includes("إغلاق الدورة يحفظ لقطة توزيع") || x.name.includes("منع توزيع أرباح دورة قبل مراجعة المصروفات العامة"));
+    return all.filter(x => x.name.includes("التأمين المسترد مساهمة رأسمالية") || x.name.includes("إغلاق الدورة يحفظ لقطة توزيع") || x.name.includes("منع توزيع أرباح دورة قبل مراجعة المصروفات العامة") || x.name.includes("معاينة الإغلاق تعرض التوزيع"));
   });
-  expect(allocationQa).toHaveLength(3);
+  expect(allocationQa).toHaveLength(4);
   expect(allocationQa.filter(x => !x.pass)).toEqual([]);
 
   expect([...new Set(supabaseHosts)]).toEqual(["kdzuqqxrykbugpovvbgj.supabase.co"]);
