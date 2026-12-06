@@ -121,10 +121,12 @@ function pruneOldBackups_(folder, latestId) {
     if (/^Mar3y_Backup_.*\.json$/.test(file.getName())) files.push(file);
   }
   files.sort(function(a, b) { return b.getLastUpdated().getTime() - a.getLastUpdated().getTime(); });
-  let kept = 0;
+  // Keep the latest file plus at most 29 older versions (30 total).
+  let keptOlder = 0;
   files.forEach(function(file) {
-    if (file.getId() === latestId || kept < MAR3Y_KEEP_VERSIONS) {
-      kept++;
+    if (file.getId() === latestId) return;
+    if (keptOlder < MAR3Y_KEEP_VERSIONS - 1) {
+      keptOlder++;
     } else {
       file.setTrashed(true);
     }
