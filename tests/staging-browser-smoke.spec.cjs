@@ -96,6 +96,7 @@ test("Staging owner can sign in and load the cloud purchases workspace without c
       x.name.includes("تكلفة MWAC تحترم ترتيب الوارد والصرف في نفس اليوم") ||
       x.name.includes("الأصل المستبعد لا يعاد احتساب CAPEX المرتبط به") ||
       x.name.includes("الذمم غير المسندة لطرف تظهر في المركز المالي") ||
+      x.name.includes("منع تسجيل حركات مالية ومخزنية بتاريخ مستقبلي") ||
       x.name.includes("رفض تحصيل العميل كتمويل مباشر من شريك") ||
       x.name.includes("رفض دفعة لطرف غير موجود") ||
       x.name.includes("رفض مبلغ سداد شراء سالب") ||
@@ -108,7 +109,7 @@ test("Staging owner can sign in and load the cloud purchases workspace without c
       x.name.includes("رفض تسجيل حركة خزنة بحساب غير موجود")
     );
   });
-  expect(allocationQa).toHaveLength(33);
+  expect(allocationQa).toHaveLength(34);
   expect(allocationQa.filter(x => !x.pass)).toEqual([]);
 
   const settingsNav = page.locator("#sidebar-nav .nav-item").filter({ hasText: "الإعدادات وفحص QA" }).first();
