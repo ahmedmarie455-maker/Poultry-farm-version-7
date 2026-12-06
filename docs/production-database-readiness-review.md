@@ -172,3 +172,9 @@ The current Production privilege findings remain: RLS is enabled on all 19 publi
 The current branch's Actions runs #467 (push) and #468 (pull request) passed on the verified head: 48/48 Node tests, 2/2 Chromium Staging tests and 26 migration-file checks. The authenticated browser journey is read-only and includes 11 internal finance QA assertions. It does not constitute real invoice entry, live Drive/restore, email recovery or Production acceptance.
 
 PR #5 remains Draft, open and targeted at `test/staging-browser-smoke`. `main`, GitHub Pages, Production schema/data/Auth and the existing Apps Script deployment remain outside this work. Obtain a verified Production backup, reconcile the actual migration ledger, review and rehearse all 17 migrations in order, and obtain explicit cutover approval before any Production change.
+
+## Finance regression follow-up — 6 December 2026
+
+The release candidate now blocks cycle close when daily labor has no cycle link but falls within the cycle's operating period. This closes a gap where general OPEX was blocked as unallocated but daily labor, stored in its own collection, could be omitted from the cycle profit snapshot. Pre-opening labor remains company-level. A dedicated internal QA scenario covers this behavior, and the authenticated browser assertion count is now 12.
+
+Fix commit: `43b202259b2c6d64fc2a643e1f0b12cfa249e56b`; browser assertion commit: `1dfbb0fa310443dcac17535d635004ea01240724`. CI results for the updated head remain pending verification.
