@@ -7912,6 +7912,28 @@ QAEngine.runAll = async function() {
     near(wholeFarm.capexExpenses,500,"معدات CAPEX العامة خارج مصروفات التشغيل");
   }));
 
+  await test("V7.2 QA: مصروف OPEX المرتبط بالدورة يُخصم من ربحها ويُسمح بالإغلاق", async()=>withAdmin(async db=>{
+    const today=Utils.today();
+    db.partners=[{id:"QA-DIRECT-OPEX-P",name:"Direct OPEX Partner"}];
+    db.partnerTx=[{id:"QA-DIRECT-OPEX-CAP",partnerId:"QA-DIRECT-OPEX-P",type:"إيداع رأس مال",capitalClass:"opex",amount:10000}];
+    db.cycles=[{id:"QA-DIRECT-OPEX-C",name:"Direct OPEX Cycle",startDate:today,endDate:today,initialCount:1,chickPrice:0,allocatedRent:0,status:"نشطة",locked:false,logs:[]}];
+    db.sales=[{id:"QA-DIRECT-OPEX-S",cycleId:"QA-DIRECT-OPEX-C",date:today,birdsCount:1,totalWeightKg:2,total:1000}];
+
+    const expense=TxService.saveExpense({
+      date:today,cycleId:"QA-DIRECT-OPEX-C",amount:250,isCapex:false,
+      category:"مصروفات أخرى",description:"Cycle-linked operating cost"
+    },db);
+    assert(expense.cycleId==="QA-DIRECT-OPEX-C","لم يتم حفظ ارتباط مصروف التشغيل بالدورة المحددة");
+
+    const metrics=ProductionEngine.getCycleMetrics(db.cycles[0],db);
+    near(metrics.unallocatedExpenseAmount,0,"المصروف المرتبط لا يجب أن يظهر كمصروف عام غير موزع");
+    near(metrics.directExpenses,250,"تكلفة OPEX المباشرة للدورة");
+    near(metrics.netProfit,750,"صافي ربح الدورة بعد خصم OPEX");
+
+    const closed=TxService.saveCycle({id:"QA-DIRECT-OPEX-C",status:"مغلقة"},db);
+    near(closed.profitAllocationSnapshot.netProfit,750,"لقطة الإغلاق بعد خصم مصروف OPEX");
+  }));
+
   return results;
 };
 
