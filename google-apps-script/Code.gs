@@ -35,25 +35,11 @@ function doPost(e) {
       return json_({ ok: false, error: "Unauthorized" });
     }
 
-    // Read-only health check: verify the token and the Apps Script user's Drive access.
-    // It never creates folders/files, restores data, or reads backup contents.
+    // Lightweight authenticated health check. It never reads or writes backup contents.
     if (req.action === "ping") {
-      const rootFolder = DriveApp.getRootFolder();
-      const folderId = props.getProperty(MAR3Y_PROP_FOLDER);
-      if (folderId) DriveApp.getFolderById(folderId).getId();
-
-      const latestId = props.getProperty(MAR3Y_PROP_LATEST);
-      let hasBackup = false;
-      if (latestId) {
-        const latestFile = DriveApp.getFileById(latestId);
-        if (latestFile.isTrashed()) throw new Error("The latest backup file is in the Drive trash");
-        hasBackup = true;
-      }
-
       return json_({
         ok: true,
-        driveAccess: Boolean(rootFolder && rootFolder.getId()),
-        hasBackup: hasBackup,
+        hasBackup: Boolean(props.getProperty(MAR3Y_PROP_LATEST)),
         latestRevision: Number(props.getProperty(MAR3Y_PROP_REVISION) || 0)
       });
     }
@@ -71,17 +57,13 @@ function doPost(e) {
       const folder = getBackupFolder_(props);
       const incomingRevision = Number(req.backup._lastSavedAt || 0);
       const currentRevision = Number(props.getProperty(MAR3Y_PROP_REVISION) || 0);
-      if (currentRevision > 0 && (
-        !Number.isFinite(incomingRevision) ||
-        incomingRevision <= 0 ||
-        incomingRevision < currentRevision
-      )) {
+      if (currentRevision && incomingRevision && incomingRevision < currentRevision) {
         return json_({
           ok: false,
           conflict: true,
           error: "STALE_BACKUP",
           latestRevision: currentRevision,
-          incomingRevision: Number.isFinite(incomingRevision) ? incomingRevision : 0
+          incomingRevision: incomingRevision
         });
       }
 
