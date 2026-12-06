@@ -6223,13 +6223,15 @@ Views.accounts = function() {
             <tr><td>قيمة المخزون (MWAC)</td><td class="num">${Utils.fmtMoney(bs.inventory)}</td></tr>
             <tr><td>ذمم العملاء المسجلون</td><td class="num">${Utils.fmtMoney(bs.receivables)}</td></tr>
             <tr><td>ذمم مبيعات غير مسندة لطرف</td><td class="num">${Utils.fmtMoney(bs.unassignedReceivables)}</td></tr>
-            <tr><td>دفعات مقدمة للموردين (أصول)</td><td class="num">${Utils.fmtMoney(bs.supplierAdvances)}</td></tr>
+            <tr><td>دفعات مقدمة للموردين المسجلين (أصول)</td><td class="num">${Utils.fmtMoney(bs.supplierAdvances)}</td></tr>
+            <tr><td>دفعات مقدمة لمورد غير مسجل (أصول)</td><td class="num">${Utils.fmtMoney(bs.unassignedSupplierAdvances)}</td></tr>
             <tr><td>أصول ومعدات وتأسيس (CAPEX)</td><td class="num">${Utils.fmtMoney(bs.capexAssets)}</td></tr>
             <tr style="background:var(--info-soft)"><td><strong>إجمالي الأصول</strong></td><td class="num"><strong>${Utils.fmtMoney(bs.totalAssets)}</strong></td></tr>
             <tr><th colspan="2">الالتزامات وحقوق الشركاء</th></tr>
             <tr><td>ذمم الموردين المسجلين</td><td class="num">${Utils.fmtMoney(bs.payables)}</td></tr>
             <tr><td>ذمم مشتريات غير مسندة لمورد</td><td class="num">${Utils.fmtMoney(bs.unassignedPayables)}</td></tr>
-            <tr><td>دفعات مقدمة من العملاء (التزامات)</td><td class="num">${Utils.fmtMoney(bs.customerAdvances)}</td></tr>
+            <tr><td>دفعات مقدمة من العملاء المسجلين (التزامات)</td><td class="num">${Utils.fmtMoney(bs.customerAdvances)}</td></tr>
+            <tr><td>دفعات مقدمة من عميل غير مسجل (التزامات)</td><td class="num">${Utils.fmtMoney(bs.unassignedCustomerAdvances)}</td></tr>
             <tr><td>تأمينات مستردة للشركاء</td><td class="num">${Utils.fmtMoney(bs.depositsLiability)}</td></tr>
             <tr><td>صافي رأس مال الشركاء</td><td class="num">${Utils.fmtMoney(bs.partnerEquity)}</td></tr>
             <tr><td>الأرباح المحتجزة بعد الإهلاك ومسحوبات الأرباح</td><td class="num">${Utils.fmtMoney(bs.retainedEarnings)}</td></tr>
@@ -8559,7 +8561,7 @@ Views.accounts=function(){
   if(tab==="payables") content=`<div class="v71-stat-grid compact">${V71.stat("الموردون / الذمم الدائنة",Utils.fmtMoney(bs.totalPayables),"يشمل الفواتير غير المسندة لمورد","truck")}${V71.stat("قروض الشركاء",Utils.fmtMoney(bs.partnerLoansLiability),"التزامات منفصلة عن رأس المال","partners")}${V71.stat("تأمينات الشركاء",Utils.fmtMoney(bs.depositsLiability),"تأمينات مستردة حسب سجل الشركاء","shield")}</div><div class="v71-panel v71-top-gap"><div class="v71-panel-heading"><div><b>أرصدة الموردين المستحقة</b><small>رصيد افتتاحي + مشتريات آجلة − سداد</small></div><button class="btn btn-secondary btn-sm" onclick="App.go('suppliers')">إدارة الموردين</button></div>${bs.unassignedPayables>0.005?`<div class="v71-note">توجد ذمم دائنة غير مسندة لمورد مسجل بقيمة ${Utils.fmtMoney(bs.unassignedPayables)}؛ راجع فواتير الشراء العامة/النقدية قبل اعتماد المطابقة.</div>`:""}${V71.table(["المورد","الهاتف","الرصيد المستحق","إجراء"],suppliers.map(x=>`<tr><td><b>${Utils.esc(x.p.name)}</b></td><td>${Utils.esc(x.p.phone||"—")}</td><td><b>${Utils.fmtMoney(x.b)}</b></td><td><button class="btn btn-secondary btn-xs" onclick="App.go('suppliers');setTimeout(()=>Views._openPartyStatement('supplier','${Utils.esc(x.p.id)}'),50)">كشف حساب</button></td></tr>`).join(""),"لا توجد ذمم دائنة مسجلة.")}</div>`;
   if(tab==="assets") content=`<div class="v71-stat-grid compact">${V71.stat("إجمالي التكلفة",Utils.fmtMoney(assets.grossCost),"الأصول المسجلة + CAPEX قديم غير مربوط","building")}${V71.stat("مجمع الإهلاك",Utils.fmtMoney(assets.accumulatedDepreciation),"حساب خط مستقيم تقديري","trending-down")}${V71.stat("صافي القيمة الدفترية",Utils.fmtMoney(assets.netBookValue),"حتى تاريخ اليوم","wallet")}${V71.stat("CAPEX غير مربوط",Utils.fmtMoney(assets.legacyUnregisteredCapex),"لم يسجل كأصل تفصيلي","alert")}</div><div class="v71-panel v71-top-gap"><div class="v71-panel-heading"><div><b>سجل الأصول والإهلاك</b><small>العمر الإنتاجي والقيمة التخريدية وتاريخ الاقتناء</small></div>${AuthService.can("add","accounts")?`<button class="btn btn-primary btn-sm" onclick="Views._openAssetModal()">＋ إضافة أصل</button>`:""}</div>${V71.table(["الأصل","الاقتناء","التكلفة","الإهلاك المتراكم","صافي القيمة","العمر","ملاحظات"],assets.rows.map(r=>`<tr><td><b>${Utils.esc(r.asset.name)}</b></td><td>${Utils.esc(r.asset.acquisitionDate)}</td><td>${Utils.fmtMoney(r.cost)}</td><td>${Utils.fmtMoney(r.accumulatedDepreciation)}</td><td><b>${Utils.fmtMoney(r.netBookValue)}</b></td><td>${r.monthsDepreciated}/${r.usefulLifeMonths} شهر</td><td>${Utils.esc(r.asset.notes||"—")}</td></tr>`).join(""),"لا توجد أصول تفصيلية؛ يظهر CAPEX القديم كقيمة غير مرتبطة في الأعلى.")}</div>`;
   if(tab==="statements") {
-    const lines=[ ["الأصول","النقدية بالخزنة",bs.cash],["الأصول","الأرصدة البنكية",bs.bank],["الأصول","المخزون",bs.inventory],["الأصول","ذمم العملاء المسجلون",bs.receivables],["الأصول","ذمم مبيعات غير مسندة لطرف",bs.unassignedReceivables],["الأصول","صافي الأصول الثابتة",bs.capexAssets],["الأصول","تأمينات مستردة ممولة من الشركاء",bs.refundableDepositsAsset],["الالتزامات","ذمم الموردين المسجلين",bs.payables],["الالتزامات","ذمم مشتريات غير مسندة لمورد",bs.unassignedPayables],["الالتزامات","قروض الشركاء",bs.partnerLoansLiability],["حقوق الشركاء","صافي رأس المال",bs.partnerEquity],["حقوق الشركاء","النتيجة المتراكمة بعد الإهلاك ومسحوبات الأرباح",bs.retainedEarnings] ];
+    const lines=[ ["الأصول","النقدية بالخزنة",bs.cash],["الأصول","الأرصدة البنكية",bs.bank],["الأصول","المخزون",bs.inventory],["الأصول","ذمم العملاء المسجلون",bs.receivables],["الأصول","ذمم مبيعات غير مسندة لطرف",bs.unassignedReceivables],["الأصول","دفعات مقدمة لمورد غير مسجل",bs.unassignedSupplierAdvances],["الأصول","دفعات مقدمة للموردين المسجلين",bs.supplierAdvances],["الأصول","صافي الأصول الثابتة",bs.capexAssets],["الأصول","تأمينات مستردة ممولة من الشركاء",bs.refundableDepositsAsset],["الالتزامات","ذمم الموردين المسجلين",bs.payables],["الالتزامات","ذمم مشتريات غير مسندة لمورد",bs.unassignedPayables],["الالتزامات","دفعات مقدمة من عميل غير مسجل",bs.unassignedCustomerAdvances],["الالتزامات","دفعات مقدمة من العملاء المسجلين",bs.customerAdvances],["الالتزامات","قروض الشركاء",bs.partnerLoansLiability],["حقوق الشركاء","صافي رأس المال",bs.partnerEquity],["حقوق الشركاء","النتيجة المتراكمة بعد الإهلاك ومسحوبات الأرباح",bs.retainedEarnings] ];
     content=`<div class="v71-panel"><div class="v71-panel-heading"><div><b>قائمة الدخل الإدارية</b><small>جميع الدورات والسجلات المتاحة</small></div></div><div class="v71-stat-grid compact">${V71.stat("إجمالي الإيرادات",Utils.fmtMoney(pnl.totalRevenue),`مبيعات ${Utils.fmtMoney(pnl.sales)} + أخرى ${Utils.fmtMoney(pnl.otherRev)}`,"trending-up")}${V71.stat("إجمالي التشغيل",Utils.fmtMoney(pnl.totalOpex),"كتاكيت + علف + إيجار + OPEX + عمالة","wallet")}${V71.stat("CAPEX المسجل",Utils.fmtMoney(pnl.capexExpenses),"منفصل عن OPEX","building")}${V71.stat("صافي الربح",Utils.fmtMoney(pnl.netProfit),`هامش ${pnl.marginPct}%`,"chart")}</div><div class="v71-finance-lines v71-top-gap"><div><span>مبيعات الدواجن</span><b>${Utils.fmtMoney(pnl.sales)}</b></div><div><span>إيرادات أخرى</span><b>${Utils.fmtMoney(pnl.otherRev)}</b></div><div><span>تكلفة الكتاكيت</span><b>${Utils.fmtMoney(pnl.chicks)}</b></div><div><span>العلف المستهلك</span><b>${Utils.fmtMoney(pnl.feedConsumed)}</b></div><div><span>الإيجار المحمل</span><b>${Utils.fmtMoney(pnl.allocatedRent)}</b></div><div><span>مصروفات تشغيلية</span><b>${Utils.fmtMoney(pnl.opexExpenses)}</b></div><div><span>العمالة</span><b>${Utils.fmtMoney(pnl.labor)}</b></div><div class="total"><span>صافي الربح التشغيلي التقديري</span><b>${Utils.fmtMoney(pnl.netProfit)}</b></div></div></div><div class="v71-panel v71-top-gap"><div class="v71-panel-heading"><div><b>ملخص المركز المالي</b><small>أرصدة مشتقة من الوحدات الفرعية الحالية</small></div></div>${V71.table(["التصنيف","الحساب","القيمة"],lines.map(x=>`<tr><td>${x[0]}</td><td>${x[1]}</td><td>${Utils.fmtMoney(x[2])}</td></tr>`).join(""),"لا توجد بيانات مالية.")}<div class="v71-note">فرق الاتزان الحالي: ${Utils.fmtMoney(bs.variance)}. هذا ملخص إداري مشتق وليس ميزان مراجعة؛ قد يظهر فرق بسبب عدم وجود دفتر أستاذ مزدوج القيد والتسويات الافتتاحية.</div></div>`;
   }
   return `<div class="v71-workspace v71-finance">${V71.head("MAR3Y / FINANCIAL CONTROL CENTER","المركز المالي والتحكم النقدي","مساحة موحدة للسيولة والذمم والمعاملات والأصول والقوائم الإدارية.",`<span class="v71-live-chip">${Utils.fmtMoney(bs.cash+bs.bank)} سيولة مسجلة</span>`)}<div class="v71-finance-hero"><div><span class="v71-overline">AVAILABLE LIQUIDITY</span><strong>${Utils.fmtMoney(bs.cash+bs.bank)}</strong><small>الخزنة ${Utils.fmtMoney(bs.cash)} · البنوك ${Utils.fmtMoney(bs.bank)}</small></div><div class="v71-finance-hero-side"><span>صافي الربح التشغيلي التقديري</span><b>${Utils.fmtMoney(pnl.netProfit)}</b><small>وفق البيانات والسجلات المسجلة</small></div></div>${V71.tabs(tabs,tab,"V71.setFinanceTab")}<div class="v71-workspace-content">${content}</div></div>`;
@@ -9149,21 +9151,33 @@ QAEngine.runAll = async function() {
     const warehouseId=db.warehouses[0].id, treasuryId=db.treasuries[0].id;
     db.items=[{id:"QA-UNASSIGNED-STOCK",name:"مخزون غير مسند",qty:20,unitCost:25,openingQty:0,openingUnitCost:0,warehouseId,unit:"كيلو"}];
     db.stockTx=[{id:"QA-UNASSIGNED-IN",date:today,itemId:"QA-UNASSIGNED-STOCK",warehouseId,direction:"in",type:"مشتريات",qty:20,unitCost:25,totalCost:500}];
-    db.purchases=[{id:"QA-UNASSIGNED-PUR",date:today,supplierId:"",total:500,paid:100,remaining:400}];
-    db.sales=[{id:"QA-UNASSIGNED-SAL",date:today,customerId:"",total:700,paid:200,remaining:500}];
+    db.purchases=[{id:"QA-UNASSIGNED-PUR",date:today,supplierId:"ORPHAN-SUP",total:500,paid:100,remaining:400}];
+    db.sales=[{id:"QA-UNASSIGNED-SAL",date:today,customerId:"ORPHAN-CUS",total:700,paid:200,remaining:500}];
+    db.partyPayments=[
+      {id:"QA-ORPHAN-CUS-PAY",partyType:"customer",partyId:"ORPHAN-CUS",amount:100},
+      {id:"QA-ORPHAN-SUP-PAY",partyType:"supplier",partyId:"ORPHAN-SUP",amount:50},
+      {id:"QA-ORPHAN-CUS-ADV",partyType:"customer",partyId:"ORPHAN-ADV-CUS",amount:30},
+      {id:"QA-ORPHAN-SUP-ADV",partyType:"supplier",partyId:"ORPHAN-ADV-SUP",amount:20}
+    ];
     db.treasuryTx=[
       {id:"QA-UNASSIGNED-OUT",date:today,treasuryId,type:"صادر",amount:100},
-      {id:"QA-UNASSIGNED-IN-CASH",date:today,treasuryId,type:"وارد",amount:200}
+      {id:"QA-UNASSIGNED-IN-CASH",date:today,treasuryId,type:"وارد",amount:200},
+      {id:"QA-ORPHAN-CUS-REC",date:today,treasuryId,type:"وارد",amount:100},
+      {id:"QA-ORPHAN-SUP-PAID",date:today,treasuryId,type:"صادر",amount:50},
+      {id:"QA-ORPHAN-CUS-ADV-REC",date:today,treasuryId,type:"وارد",amount:30},
+      {id:"QA-ORPHAN-SUP-ADV-PAID",date:today,treasuryId,type:"صادر",amount:20}
     ];
     const bs=FinanceEngine.getBalanceSheet(db);
     near(bs.receivables,0,"الذمم المرتبطة بعملاء مسجلين");
     near(bs.unassignedReceivables,500,"الذمم المدينة غير المسندة");
     near(bs.totalReceivables,500,"إجمالي الذمم المدينة");
     near(bs.payables,0,"الذمم المرتبطة بموردين مسجلين");
-    near(bs.unassignedPayables,400,"الذمم الدائنة غير المسندة");
-    near(bs.totalPayables,400,"إجمالي الذمم الدائنة");
-    near(bs.totalAssets,1100,"إجمالي الأصول بعد إضافة الذمم غير المسندة");
-    near(bs.totalLiabAndEquity,1100,"الالتزامات وحقوق الملكية بعد إضافة الذمم غير المسندة");
+    near(bs.unassignedPayables,350,"الذمم الدائنة غير المسندة بعد السداد");
+    near(bs.totalPayables,350,"إجمالي الذمم الدائنة");
+    near(bs.unassignedCustomerAdvances,30,"دفعات مقدمة من عميل غير مسجل");
+    near(bs.unassignedSupplierAdvances,20,"دفعات مقدمة لمورد غير مسجل");
+    near(bs.totalAssets,1080,"إجمالي الأصول بعد إضافة الذمم والدفعات غير المسندة");
+    near(bs.totalLiabAndEquity,1080,"الالتزامات وحقوق الملكية بعد إضافة الذمم والدفعات غير المسندة");
   });
 
   await add("V7.5: الأصل المستبعد لا يعاد احتساب CAPEX المرتبط به كأصل قديم", async()=>{
