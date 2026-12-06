@@ -2923,9 +2923,32 @@ const FinanceEngine = {
     const customerBalances = (db.customers || []).map(c => this.getCustomerBalance(c.id, db));
     const receivables = Utils.round(customerBalances.reduce((s, b) => s + Math.max(0, b), 0), 2);
     const customerAdvances = Utils.round(customerBalances.reduce((s, b) => s + Math.max(0, -b), 0), 2);
-    const knownCustomerIds = new Set((db.customers || []).map(c => c.id));
-    const unassignedReceivables = Utils.round((db.sales || []).filter(sale => !sale.customerId || !knownCustomerIds.has(sale.customerId))
-      .reduce((sum, sale) => sum + Math.max(0, Utils.num(sale.remaining, Utils.num(sale.total) - Utils.num(sale.paid))), 0), 2);
+    const collectUnassignedPartyBalances = (kind, masters, invoices, idField) => {
+      const knownIds = new Set((masters || []).map(party => party.id));
+      const netByParty = new Map();
+      for (const invoice of (invoices || [])) {
+        const partyId = String(invoice[idField] || "");
+        if (knownIds.has(partyId)) continue;
+        const key = partyId || "__unassigned__";
+        const remaining = Math.max(0, Utils.num(invoice.remaining, Utils.num(invoice.total) - Utils.num(invoice.paid)));
+        netByParty.set(key, Utils.round((netByParty.get(key) || 0) + remaining, 2));
+      }
+      for (const payment of (db.partyPayments || [])) {
+        if (payment.partyType !== kind) continue;
+        const partyId = String(payment.partyId || "");
+        if (knownIds.has(partyId)) continue;
+        const key = partyId || "__unassigned__";
+        netByParty.set(key, Utils.round((netByParty.get(key) || 0) - Math.max(0, Utils.num(payment.amount, 0)), 2));
+      }
+      const balances = [...netByParty.values()];
+      return {
+        receivable: Utils.round(balances.reduce((sum, value) => sum + Math.max(0, value), 0), 2),
+        advance: Utils.round(balances.reduce((sum, value) => sum + Math.max(0, -value), 0), 2)
+      };
+    };
+    const unassignedCustomer = collectUnassignedPartyBalances("customer", db.customers, db.sales, "customerId");
+    const unassignedReceivables = unassignedCustomer.receivable;
+    const unassignedCustomerAdvances = unassignedCustomer.advance;
     const totalReceivables = Utils.round(receivables + unassignedReceivables, 2);
     const assetSummary = AssetEngine.getSummary(db);
     const capexAssets = Utils.round(assetSummary.netBookValue, 2);
@@ -2934,14 +2957,14 @@ const FinanceEngine = {
     const supplierBalances = (db.suppliers || []).map(sup => this.getSupplierBalance(sup.id, db));
     const payables = Utils.round(supplierBalances.reduce((s, b) => s + Math.max(0, b), 0), 2);
     const supplierAdvances = Utils.round(supplierBalances.reduce((s, b) => s + Math.max(0, -b), 0), 2);
-    const knownSupplierIds = new Set((db.suppliers || []).map(sup => sup.id));
-    const unassignedPayables = Utils.round((db.purchases || []).filter(purchase => !purchase.supplierId || !knownSupplierIds.has(purchase.supplierId))
-      .reduce((sum, purchase) => sum + Math.max(0, Utils.num(purchase.remaining, Utils.num(purchase.total) - Utils.num(purchase.paid))), 0), 2);
+    const unassignedSupplier = collectUnassignedPartyBalances("supplier", db.suppliers, db.purchases, "supplierId");
+    const unassignedPayables = unassignedSupplier.receivable;
+    const unassignedSupplierAdvances = unassignedSupplier.advance;
     const totalPayables = Utils.round(payables + unassignedPayables, 2);
     const partnerSum = PartnerEngine.getSummary(db);
     // Refundable deposits funded as partner capital are company assets, not partner liabilities.
     const refundableDepositsAsset = Utils.round(partnerSum.totalDeposits, 2);
-    const totalAssets = Utils.round(cash + bank + inventory + totalReceivables + supplierAdvances + capexAssets + refundableDepositsAsset, 2);
+    const totalAssets = Utils.round(cash + bank + inventory + totalReceivables + supplierAdvances + unassignedSupplierAdvances + capexAssets + refundableDepositsAsset, 2);
 
     const depositsLiability = 0;
     const partnerLoansLiability = PartnerLoanEngine.getSummary(db).totalOutstanding;
@@ -2950,10 +2973,10 @@ const FinanceEngine = {
     const accumulatedDepreciation = Utils.round(assetSummary.accumulatedDepreciation, 2);
     const profitWithdrawals = Utils.round(partnerSum.totalProfitWithdrawals, 2);
     const retainedEarnings = Utils.round(pnl.netProfit - accumulatedDepreciation - profitWithdrawals, 2);
-    const totalLiabAndEquity = Utils.round(totalPayables + customerAdvances + depositsLiability + partnerLoansLiability + partnerEquity + retainedEarnings, 2);
+    const totalLiabAndEquity = Utils.round(totalPayables + customerAdvances + unassignedCustomerAdvances + depositsLiability + partnerLoansLiability + partnerEquity + retainedEarnings, 2);
 
     return {
-      cash, bank, inventory, receivables, unassignedReceivables, totalReceivables, supplierAdvances, capexAssets, refundableDepositsAsset, accumulatedDepreciation, profitWithdrawals, totalAssets,
+      cash, bank, inventory, receivables, unassignedReceivables, unassignedCustomerAdvances, totalReceivables, supplierAdvances, unassignedSupplierAdvances, capexAssets, refundableDepositsAsset, accumulatedDepreciation, profitWithdrawals, totalAssets,
       payables, unassignedPayables, totalPayables, customerAdvances, depositsLiability, partnerLoansLiability, partnerEquity, retainedEarnings,
       totalLiabAndEquity,
       variance: Utils.round(totalAssets - totalLiabAndEquity, 2)
