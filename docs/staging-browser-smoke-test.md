@@ -311,3 +311,9 @@ The authenticated, read-only Staging smoke now requires **34** selected finance 
 - Posted financial and stock movements reject invalid or future dates, preventing a future-dated stock receipt from increasing today's available MWAC stock.
 
 Application commit: `95e275df0b0f88c5e519362c7d1fbf91da2345c9`; browser assertion commit: `c30ac27b7d37f1240c04fb9e812e2633bd6ed89c`. PR Actions run **#599** was still in progress when this note was written. The additions are pending exact-head CI validation until that run completes successfully.
+
+### Orphan payment coverage — 6 December 2026
+
+The unassigned-balance regression also nets historical party payments whose party master record is missing. It verifies that unresolved customer receipts reduce unassigned receivables or become customer advances, and unresolved supplier payments reduce unassigned payables or become supplier advances. Both advance balances are included on the appropriate Balance Sheet side.
+
+Application commit: `b78eb796285af1ba07cfaa52280dfa09a6884ff7`; browser assertion commit: `9f6cae8750c895c1a39fbafeb71fe69652cf189d`. Exact-head PR Actions run **#621** is pending.
