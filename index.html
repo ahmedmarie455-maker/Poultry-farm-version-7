@@ -2396,6 +2396,10 @@ const AuthService = {
 
 /* --- 6. CHRONOLOGICAL MWAC INVENTORY ENGINE --- */
 const InventoryEngine = {
+  nextMovementTimestamp(db = window.DB) {
+    const latest = (db.stockTx || []).reduce((max, tx) => Math.max(max, Number(tx.timestamp) || 0), 0);
+    return Math.max(Date.now(), latest + 1);
+  },
   _isOut(tx) {
     if (tx && (tx.direction === "in" || tx.direction === "out")) return tx.direction === "out";
     const t = String(tx && tx.type || "");
@@ -3123,7 +3127,7 @@ const TxService = {
       const date = logData.date || Utils.today();
       const priorLog = isEdit ? (cyc.logs || []).find(l => l.id === id) : null;
       const priorStockTimestamp = isEdit ? (d.stockTx || []).find(tx => tx.refId === id)?.timestamp : null;
-      const movementTimestamp = priorLog && priorLog.date === date && Number(priorStockTimestamp) > 0 ? Number(priorStockTimestamp) : Date.now();
+      const movementTimestamp = priorLog && priorLog.date === date && Number(priorStockTimestamp) > 0 ? Number(priorStockTimestamp) : InventoryEngine.nextMovementTimestamp(d);
       this.assertCycleDate(cycleId, date, d);
       if ((cyc.logs || []).some(l => l.date === date && l.id !== id)) throw new Error("توجد يومية مسجلة بالفعل لهذا التاريخ في هذه الدورة");
       const feedKg = Utils.num(logData.feedKg, 0);
@@ -3191,7 +3195,7 @@ const TxService = {
       const purchaseDate = data.date || Utils.today();
       const previousPurchase = isEdit ? (d.purchases || []).find(p => p.id === id) : null;
       const previousStockTimestamp = isEdit ? (d.stockTx || []).find(tx => tx.refId === id)?.timestamp : null;
-      const movementTimestamp = previousPurchase && previousPurchase.date === purchaseDate && Number(previousStockTimestamp) > 0 ? Number(previousStockTimestamp) : Date.now();
+      const movementTimestamp = previousPurchase && previousPurchase.date === purchaseDate && Number(previousStockTimestamp) > 0 ? Number(previousStockTimestamp) : InventoryEngine.nextMovementTimestamp(d);
       const invNo = data.invNo || ("PUR-" + (d.settings.nextPurchaseNum++));
       const stockBefore = InventoryEngine.recalculateMWAC(d, false);
       const cleanItems = data.items.map(line => {
@@ -3622,7 +3626,7 @@ const TxService = {
       const balance = InventoryEngine.getWarehouseBalance(item.id, warehouseId, d);
       if (isOut && balance.qty + 0.0001 < qty) throw new Error(`لا يمكن خصم كمية أكبر من رصيد المخزن. المتاح ${Utils.fmtNum(balance.qty,2)} ${item.unit}`);
       const unitCost = data.unitCost !== "" && data.unitCost !== undefined ? Utils.num(data.unitCost, item.unitCost) : balance.avgCost;
-      d.stockTx.unshift({ id: Utils.uid("STX"), date: data.date || Utils.today(), timestamp: Date.now(), itemId: item.id, warehouseId, direction: isOut ? "out" : "in", type, qty, unitCost, totalCost: Utils.round(qty * unitCost, 2), notes: data.notes || "تسوية مخزنية" });
+      d.stockTx.unshift({ id: Utils.uid("STX"), date: data.date || Utils.today(), timestamp: InventoryEngine.nextMovementTimestamp(d), itemId: item.id, warehouseId, direction: isOut ? "out" : "in", type, qty, unitCost, totalCost: Utils.round(qty * unitCost, 2), notes: data.notes || "تسوية مخزنية" });
       InventoryEngine.recalculateMWAC(d, true);
     }, "تسوية مخزن", `${data.type} (${data.qty})`, db);
   },
@@ -3643,7 +3647,7 @@ const TxService = {
       const id = Utils.uid("TRF");
       const date = data.date || Utils.today();
       const unitCost = Utils.num(source.avgCost, item.unitCost);
-      const timestamp = Date.now();
+      const timestamp = InventoryEngine.nextMovementTimestamp(d);
       d.stockTransfers.unshift({ id, date, timestamp, itemId: item.id, fromWarehouseId, toWarehouseId, qty, unitCost, notes: data.notes || "تحويل مخزني" });
       d.stockTx.unshift(
         { id: Utils.uid("STX"), transferId: id, date, timestamp, itemId: item.id, warehouseId: toWarehouseId, direction: "in", type: "تحويل وارد", qty, unitCost, totalCost: Utils.round(qty*unitCost,2), notes: `تحويل ${id} من ${UI.getNameById(d.warehouses,fromWarehouseId)}` },
@@ -8442,7 +8446,7 @@ Views._saveBatchReceipt=function(){
     if(expiryDate&&expiryDate<Utils.today())throw new Error("لا يمكن استلام تشغيلة منتهية الصلاحية. راجع المورد أو سجّلها كمرتجع/هالك وفق الإجراء المعتمد.");
     const item=DB.items.find(i=>i.id===itemId);if(!item)throw new Error("الصنف غير موجود");
     if((DB.inventoryBatches||[]).some(b=>b.itemId===itemId&&b.warehouseId===warehouseId&&String(b.batchNo||"").trim().toLowerCase()===batchNo.toLowerCase()))throw new Error("رقم التشغيلة مسجل بالفعل لهذا الصنف في المخزن المحدد");
-    TxService.runAtomic(d=>{const batchId=Utils.uid("BAT");d.inventoryBatches.push({id:batchId,itemId,warehouseId,batchNo,expiryDate,receivedDate:date,unitCost,notes});d.stockTx.unshift({id:Utils.uid("STX"),batchId,batchNo,date,timestamp:Date.now(),itemId,warehouseId,direction:"in",type:"استلام تشغيلة",qty,unitCost,totalCost:Utils.round(qty*unitCost,2),notes});InventoryEngine.recalculateMWAC(d,true);},"استلام تشغيلة مخزنية",`${batchNo} · ${qty}`);
+    TxService.runAtomic(d=>{const batchId=Utils.uid("BAT");d.inventoryBatches.push({id:batchId,itemId,warehouseId,batchNo,expiryDate,receivedDate:date,unitCost,notes});d.stockTx.unshift({id:Utils.uid("STX"),batchId,batchNo,date,timestamp:InventoryEngine.nextMovementTimestamp(d),itemId,warehouseId,direction:"in",type:"استلام تشغيلة",qty,unitCost,totalCost:Utils.round(qty*unitCost,2),notes});InventoryEngine.recalculateMWAC(d,true);},"استلام تشغيلة مخزنية",`${batchNo} · ${qty}`);
     UI.closeModal();UI.toast("تم استلام التشغيلة وربطها بحركة المخزون","success");App.render();
   }catch(e){UI.toast(e.message,"danger");}
 };
