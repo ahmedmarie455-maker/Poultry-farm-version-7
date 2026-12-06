@@ -100,3 +100,11 @@ Until these steps are complete, keep PR #5 Draft and keep the existing Productio
 - The remaining gates are unchanged: live Drive upload/second-device restore/stale-revision acceptance; live Staging recovery-email test; real company-data purchase-entry acceptance; manual leaked-password protection review; accounting policy sign-off and separate allocation approval/correction/reversal/payment workflow; and reviewed Production/Pages cutover.
 
 These CI checks validate source code, isolated finance QA scenarios and a read-only authenticated Staging browser journey. They do not claim live Drive, email delivery, company invoice entry, device icon acceptance or Production readiness.
+
+## Documentation-only follow-up verification — 2026-12-06
+
+The three release documentation updates were committed after the application/test head `0a101af654afb5487537cab6f6041207dfa67267`. They changed only these files: `docs/release-integration-plan.md`, `docs/staging-browser-smoke-test.md`, and `docs/production-database-readiness-review.md`. The current branch head is `72413b8d78ede6f2f4d799f8ee45fdd0a1783240`.
+
+GitHub Actions **#448 (push)** and **#449 (pull request)** both passed on the current documentation head. The same checks were rerun successfully: 25 migration files tracked, 47/47 Node tests passed (0 failed, 0 skipped), and 2/2 Chromium Staging browser tests passed. No application source, migration, Production data/settings, Pages configuration, or Apps Script deployment changed in these three documentation-only commits.
+
+The current branch comparison is **300 commits ahead and 9 behind** `main`, from common ancestor `c5279fe283f52e27432204ccb128593db8488f49`. `main` remains at `1106dc7a351c476481964ef116d660615eb5e302`. PR #5 remains Draft.
