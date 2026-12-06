@@ -2945,8 +2945,8 @@ const TxService = {
         const idx = d.cycles.findIndex(c => c.id === data.id);
         if (idx < 0) throw new Error("الدورة غير موجودة");
         const current = d.cycles[idx];
-        if (current.profitAllocationSnapshot && data.status === "نشطة") throw new Error("لا يمكن إعادة فتح دورة لها لقطة توزيع أرباح معتمدة.");
-        if (current.profitAllocationSnapshot && Object.keys(data).some(key => !["id","locked"].includes(key))) throw new Error("بيانات الدورة ذات لقطة توزيع معتمدة غير قابلة للتعديل؛ استخدم إجراء تصحيح منفصل.");
+        if (current.profitAllocationSnapshot && data.status === "نشطة") throw new Error("لا يمكن إعادة فتح دورة لها لقطة إغلاق محفوظة.");
+        if (current.profitAllocationSnapshot && Object.keys(data).some(key => !["id","locked"].includes(key))) throw new Error("بيانات الدورة بعد حفظ لقطة الإغلاق غير قابلة للتعديل؛ استخدم إجراء تصحيح منفصل.");
         const closingNow = data.status === "مغلقة" && current.status !== "مغلقة";
         let snapshot = current.profitAllocationSnapshot || null;
         if (closingNow && !snapshot) {
@@ -2956,7 +2956,7 @@ const TxService = {
             throw new Error(
               "لا يمكن إغلاق الدورة واعتماد لقطة توزيع الأرباح قبل مراجعة " +
               metrics.unallocatedExpenses.length + " مصروف عام غير موزع خلال فترة الدورة (إجمالي " +
-              amount + "). اربط المصروف بالدورة أو وزّع قيمته على الدورات المعنية أولاً."
+              amount + "). اربط المصروف بدورة واحدة أو قسّمه إلى قيود منفصلة مرتبطة بالدورات المعنية مع الحفاظ على إجمالي المبلغ."
             );
           }
           const partnerSummary = PartnerEngine.getSummary(d);
@@ -2965,10 +2965,10 @@ const TxService = {
             netProfit: metrics.netProfit, managementRatePct: managerRate,
             partners: partnerSummary.rows.map(row => ({ partnerId: row.partner.id, name: row.partner.name, closingCapitalBalance: row.shareBasis }))
           });
-          snapshot = { policyVersion: "capital-allocation-v1", closedAt: new Date().toISOString(), cycleId: current.id, cycleName: current.name,
+          snapshot = { policyVersion: "capital-allocation-v1", approvalStatus: "pending", postingStatus: "not_posted", closedAt: new Date().toISOString(), cycleId: current.id, cycleName: current.name,
             netProfit: metrics.netProfit, totalRevenue: metrics.totalRevenue, totalCost: metrics.totalCost,
             profitBasis: { salesRevenue: metrics.salesRevenue, otherRevenue: metrics.otherRevenue, chicksCost: metrics.chicksCost, feedCost: metrics.feedCostFromLogs, allocatedRent: metrics.rentCost, directExpenses: metrics.directExpenses, cycleLabor: metrics.cycleLabor },
-            profitBasisNote: "صافي الربح هنا مبني على الإيرادات وتكاليف الدورة المرتبطة بها والإيجار المحمّل عليها فقط؛ المصروفات العامة غير الموزعة على دورة لا تدخل في الحساب.",
+            profitBasisNote: "صافي الربح محسوب من إيرادات الدورة وتكاليفها المباشرة والتكاليف المخصصة لها؛ يجب توزيع المصروفات العامة على الدورات قبل الإغلاق.",
             managementRatePct: allocation.managementRatePct, managementAllocation: allocation.managementAllocation,
             residualProfit: allocation.residualProfit, totalClosingCapital: allocation.totalCapital, partnerAllocations: allocation.capitalPercentages };
         }
@@ -3899,7 +3899,7 @@ Views.cycles = function() {
         </div>
       </div>
 
-      ${cyc.profitAllocationSnapshot ? `<div class="card"><div class="card-header"><div><div class="card-title">لقطة توزيع أرباح الدورة المعتمدة</div><div class="form-hint">أُنشئت عند إغلاق الدورة في ${Utils.esc(cyc.profitAllocationSnapshot.closedAt || "—")}، ولا تتغير مع المساهمات أو الإعدادات اللاحقة.</div></div><span class="badge badge-success">معتمدة عند الإغلاق</span></div><div class="v7-statline"><div class="v7-stat"><label>صافي ربح الدورة</label><strong>${Utils.fmtMoney(cyc.profitAllocationSnapshot.netProfit)}</strong></div><div class="v7-stat"><label>نسبة الإدارة</label><strong>${cyc.profitAllocationSnapshot.managementRatePct}%</strong></div><div class="v7-stat"><label>استحقاق الإدارة</label><strong>${Utils.fmtMoney(cyc.profitAllocationSnapshot.managementAllocation)}</strong></div><div class="v7-stat"><label>المتبقي للشركاء</label><strong>${Utils.fmtMoney(cyc.profitAllocationSnapshot.residualProfit)}</strong></div></div><div class="table-wrap"><table><thead><tr><th>الشريك</th><th>رأس المال عند الإغلاق</th><th>نسبة المشاركة</th><th>التوزيع المستحق</th></tr></thead><tbody>${cyc.profitAllocationSnapshot.partnerAllocations.map(p=>`<tr><td><strong>${Utils.esc(p.name||UI.getNameById(DB.partners,p.partnerId,"شريك محذوف"))}</strong></td><td class="num">${Utils.fmtMoney(p.closingCapitalBalance)}</td><td class="num">${p.capitalPct}%</td><td class="num"><strong>${Utils.fmtMoney(p.allocation)}</strong></td></tr>`).join("")}</tbody></table></div></div>` : ""}
+      ${cyc.profitAllocationSnapshot ? `<div class="card"><div class="card-header"><div><div class="card-title">الحساب المحفوظ لتوزيع أرباح الدورة</div><div class="form-hint">حُفظ عند إغلاق الدورة في ${Utils.esc(cyc.profitAllocationSnapshot.closedAt || "—")} ويظل ثابتاً رغم تغيّر المساهمات أو الإعدادات اللاحقة. هذا حساب مبدئي للمراجعة فقط، ولا ينشئ مستحقات أو دفعات.</div></div><span class="badge badge-warning">غير معتمد للصرف</span></div><div class="v7-statline"><div class="v7-stat"><label>صافي ربح الدورة</label><strong>${Utils.fmtMoney(cyc.profitAllocationSnapshot.netProfit)}</strong></div><div class="v7-stat"><label>نسبة الإدارة</label><strong>${cyc.profitAllocationSnapshot.managementRatePct}%</strong></div><div class="v7-stat"><label>استحقاق الإدارة</label><strong>${Utils.fmtMoney(cyc.profitAllocationSnapshot.managementAllocation)}</strong></div><div class="v7-stat"><label>المتبقي للشركاء</label><strong>${Utils.fmtMoney(cyc.profitAllocationSnapshot.residualProfit)}</strong></div></div><div class="table-wrap"><table><thead><tr><th>الشريك</th><th>رأس المال عند الإغلاق</th><th>نسبة المشاركة</th><th>التوزيع المستحق</th></tr></thead><tbody>${cyc.profitAllocationSnapshot.partnerAllocations.map(p=>`<tr><td><strong>${Utils.esc(p.name||UI.getNameById(DB.partners,p.partnerId,"شريك محذوف"))}</strong></td><td class="num">${Utils.fmtMoney(p.closingCapitalBalance)}</td><td class="num">${p.capitalPct}%</td><td class="num"><strong>${Utils.fmtMoney(p.allocation)}</strong></td></tr>`).join("")}</tbody></table></div></div>` : ""}
 
       <div class="card">
         <div class="card-header">
@@ -7607,8 +7607,10 @@ QAEngine.runAll = async function() {
     db.sales=[{id:"QA-CLOSE-S",cycleId:"QA-CLOSE-C",date:Utils.today(),birdsCount:1,totalWeightKg:2,total:1000}];
     const closed=TxService.saveCycle({id:"QA-CLOSE-C",status:"مغلقة"},db);
     near(closed.profitAllocationSnapshot.managementAllocation,250,"نصيب الإدارة");
+    assert(closed.profitAllocationSnapshot.approvalStatus==="pending","لا يجوز اعتبار لقطة الحساب موافقة نهائية");
+    assert(closed.profitAllocationSnapshot.postingStatus==="not_posted","لقطة الحساب لا تنشئ قيد استحقاق أو دفعة");
     near(closed.profitAllocationSnapshot.partnerAllocations[0].allocation,750,"توزيع الشريك");
-    assert(closed.locked===true,"يجب قفل الدورة تلقائياً عند اعتماد التوزيع");
+    assert(closed.locked===true,"يجب قفل الدورة تلقائياً عند حفظ لقطة الإغلاق");
     let saleDeleteBlocked=false; try { TxService.deleteSale("QA-CLOSE-S",db); } catch(e) { saleDeleteBlocked=true; }
     assert(saleDeleteBlocked,"تم حذف فاتورة بيع مرتبطة بدورة مغلقة");
     let expenseAddBlocked=false; try { TxService.saveExpense({cycleId:"QA-CLOSE-C",amount:10,description:"late cost"},db); } catch(e) { expenseAddBlocked=true; }
