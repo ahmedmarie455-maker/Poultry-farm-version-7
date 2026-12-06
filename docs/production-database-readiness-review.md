@@ -118,3 +118,16 @@ This section supersedes the earlier historical description of the Purchases UI a
 - The latest code validation before this documentation refresh was GitHub Actions #411 on commit `c26068a0c1702034ce673bc023372418949e827a`: 47/47 Node tests passed, all 25 migration files were tracked, and Chromium smoke tests passed 2/2. The current documentation-only follow-up commit is undergoing its own CI run.
 - Live Google Drive acceptance, live password recovery, leaked-password protection review, device icon acceptance, and accounting policy sign-off remain open. The existing Apps Script deployment, URL and token must remain unchanged.
 - The cycle-close allocation record is a pending operational snapshot only. The present net-profit basis is not a completed statutory profit model; overhead, feed/chick/WIP valuation, COGS, mortality and loss-sharing policies remain to be agreed. No partner payment should be made from the pending snapshot.
+
+
+## Read-only schema preflight — 6 December 2026
+
+The connected Production and Staging projects were compared using read-only Supabase metadata queries. Neither project was modified.
+
+- Both projects are `ACTIVE_HEALTHY` and use PostgreSQL 17.12.
+- Production has 19 public application tables; Staging has 21. The only additional Staging tables are `purchase_invoices` and `purchase_invoice_lines`. The only column difference across the 19 common public tables is Staging's `inventory_items.inventory_account_key`. RLS is enabled on all 19 common tables in both projects.
+- The 16 migration versions not yet applied to Production therefore include the two new purchase tables, the inventory mapping column, the atomic purchase/mapping functions, supporting indexes, tenant-scope constraint, function hardening, and permission/policy changes.
+- Production currently has 1 production-cycle row, 37 chart-of-account rows and 1 accounting-period row. It has 0 inventory items, partners, suppliers, warehouses, stock movements, journal entries and journal lines. Do not treat Production as an empty database: preserve the existing organization, membership, farm/shed/cycle and chart-of-account records.
+- A read-only integrity check found 0 orphaned stock-movement cycle references and 0 production cycles without an organization in both projects. The cycle-scope foreign key migration has no currently detected orphan rows to reject.
+- Production Security Advisor currently reports three authenticated-callable SECURITY DEFINER functions (`create_organization`, `post_journal_entry`, and `reverse_journal_entry`) plus Leaked Password Protection Disabled. The Staging migrations revoke browser execution of the three internal functions; Staging retains only the two intended authenticated purchase/mapping RPC warnings, plus the same leaked-password warning.
+- This is a useful preflight, not a Production migration approval. Take and verify a backup, reconcile the live migration ledger, review all 16 SQL migrations in sequence, rehearse on Staging, and test the Production feature activation separately before cutover. The Cloud Purchases UI is hard-gated to Staging in the current app; applying the migrations alone will not enable it in Production.
