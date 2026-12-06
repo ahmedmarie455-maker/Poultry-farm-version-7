@@ -2923,6 +2923,10 @@ const FinanceEngine = {
     const customerBalances = (db.customers || []).map(c => this.getCustomerBalance(c.id, db));
     const receivables = Utils.round(customerBalances.reduce((s, b) => s + Math.max(0, b), 0), 2);
     const customerAdvances = Utils.round(customerBalances.reduce((s, b) => s + Math.max(0, -b), 0), 2);
+    const knownCustomerIds = new Set((db.customers || []).map(c => c.id));
+    const unassignedReceivables = Utils.round((db.sales || []).filter(sale => !sale.customerId || !knownCustomerIds.has(sale.customerId))
+      .reduce((sum, sale) => sum + Math.max(0, Utils.num(sale.remaining, Utils.num(sale.total) - Utils.num(sale.paid))), 0), 2);
+    const totalReceivables = Utils.round(receivables + unassignedReceivables, 2);
     const assetSummary = AssetEngine.getSummary(db);
     const capexAssets = Utils.round(assetSummary.netBookValue, 2);
 
@@ -2930,10 +2934,14 @@ const FinanceEngine = {
     const supplierBalances = (db.suppliers || []).map(sup => this.getSupplierBalance(sup.id, db));
     const payables = Utils.round(supplierBalances.reduce((s, b) => s + Math.max(0, b), 0), 2);
     const supplierAdvances = Utils.round(supplierBalances.reduce((s, b) => s + Math.max(0, -b), 0), 2);
+    const knownSupplierIds = new Set((db.suppliers || []).map(sup => sup.id));
+    const unassignedPayables = Utils.round((db.purchases || []).filter(purchase => !purchase.supplierId || !knownSupplierIds.has(purchase.supplierId))
+      .reduce((sum, purchase) => sum + Math.max(0, Utils.num(purchase.remaining, Utils.num(purchase.total) - Utils.num(purchase.paid))), 0), 2);
+    const totalPayables = Utils.round(payables + unassignedPayables, 2);
     const partnerSum = PartnerEngine.getSummary(db);
     // Refundable deposits funded as partner capital are company assets, not partner liabilities.
     const refundableDepositsAsset = Utils.round(partnerSum.totalDeposits, 2);
-    const totalAssets = Utils.round(cash + bank + inventory + receivables + supplierAdvances + capexAssets + refundableDepositsAsset, 2);
+    const totalAssets = Utils.round(cash + bank + inventory + totalReceivables + supplierAdvances + capexAssets + refundableDepositsAsset, 2);
 
     const depositsLiability = 0;
     const partnerLoansLiability = PartnerLoanEngine.getSummary(db).totalOutstanding;
@@ -2942,11 +2950,11 @@ const FinanceEngine = {
     const accumulatedDepreciation = Utils.round(assetSummary.accumulatedDepreciation, 2);
     const profitWithdrawals = Utils.round(partnerSum.totalProfitWithdrawals, 2);
     const retainedEarnings = Utils.round(pnl.netProfit - accumulatedDepreciation - profitWithdrawals, 2);
-    const totalLiabAndEquity = Utils.round(payables + customerAdvances + depositsLiability + partnerLoansLiability + partnerEquity + retainedEarnings, 2);
+    const totalLiabAndEquity = Utils.round(totalPayables + customerAdvances + depositsLiability + partnerLoansLiability + partnerEquity + retainedEarnings, 2);
 
     return {
-      cash, bank, inventory, receivables, supplierAdvances, capexAssets, refundableDepositsAsset, accumulatedDepreciation, profitWithdrawals, totalAssets,
-      payables, customerAdvances, depositsLiability, partnerLoansLiability, partnerEquity, retainedEarnings,
+      cash, bank, inventory, receivables, unassignedReceivables, totalReceivables, supplierAdvances, capexAssets, refundableDepositsAsset, accumulatedDepreciation, profitWithdrawals, totalAssets,
+      payables, unassignedPayables, totalPayables, customerAdvances, depositsLiability, partnerLoansLiability, partnerEquity, retainedEarnings,
       totalLiabAndEquity,
       variance: Utils.round(totalAssets - totalLiabAndEquity, 2)
     };
@@ -3217,7 +3225,6 @@ const TxService = {
       const remaining = Utils.round(total - paid, 2);
       const supplierId = data.supplierId || "";
       if (supplierId && !(d.suppliers || []).some(supplier => supplier.id === supplierId)) throw new Error("المورد المحدد غير موجود؛ راجع سجل الموردين.");
-      if (remaining > 0.005 && !supplierId) throw new Error("لا يمكن حفظ فاتورة شراء آجلة أو جزئية دون ربطها بمورد مسجل؛ اربط المورد حتى يظهر الرصيد المستحق في كشف الحساب.");
 
       if (isEdit) this._removeLinkedEffects(d, id);
 
@@ -3327,7 +3334,6 @@ const TxService = {
       const remaining = Utils.round(total - paid, 2);
       const customerId = data.customerId || "";
       if (customerId && !(d.customers || []).some(customer => customer.id === customerId)) throw new Error("العميل المحدد غير موجود؛ راجع سجل العملاء.");
-      if (remaining > 0.005 && !customerId) throw new Error("لا يمكن حفظ فاتورة بيع آجلة أو جزئية دون ربطها بعميل مسجل؛ اربط العميل حتى يظهر الرصيد المستحق في كشف الحساب.");
       const avgWeightKg = birdsCount > 0 ? Utils.round(totalWeightKg / birdsCount, 3) : 0;
       if (isEdit) this._removeLinkedEffects(d, id);
       const rec = { id, invNo, date: data.date || Utils.today(), customerId, cycleId: data.cycleId || "", birdsCount, totalWeightKg, avgWeightKg, pricePerKg, total, paid, remaining, paymentMethod: data.paymentMethod || "نقدي (خزنة)", accountId: data.accountId || "", notes: data.notes || "" };
@@ -9070,29 +9076,27 @@ QAEngine.runAll = async function() {
     near(supplierFinal,FinanceEngine.getSupplierBalance("SUP-LEDGER",db),"مطابقة رصيد كشف المورد مع الرصيد المحسوب");
   });
 
-  await add("V7.5: رفض الرصيد الآجل دون عميل أو مورد مسجل", async()=>{
-    const priorUser=AuthService.currentUser;
-    const db=createDefaultDB();
-    AuthService.currentUser=db.users[0];
-    try {
-      const today=Utils.today();
-      const item={id:"QA-PARTY-LINK-ITEM",name:"QA Stock",qty:0,unitCost:0,openingQty:0,openingUnitCost:0,warehouseId:db.warehouses[0].id,unit:"كيلو"};
-      db.items=[item];
-      let rejected=false;
-      try { TxService.savePurchase({date:today,items:[{itemId:item.id,warehouseId:item.warehouseId,qty:10,unitPrice:20}],paid:0,paymentMethod:"آجل"},db); } catch (_) { rejected=true; }
-      assert(rejected && db.purchases.length===0 && db.stockTx.length===0,"تم حفظ فاتورة شراء آجلة دون مورد وربطها بمخزون");
-      rejected=false;
-      try { TxService.savePurchase({date:today,supplierId:"MISSING-SUP",items:[{itemId:item.id,warehouseId:item.warehouseId,qty:10,unitPrice:20}],paid:0,paymentMethod:"آجل"},db); } catch (_) { rejected=true; }
-      assert(rejected && db.purchases.length===0 && db.stockTx.length===0,"تم قبول مورد غير موجود في فاتورة شراء آجلة");
-
-      db.cycles=[{id:"QA-PARTY-LINK-CYCLE",name:"QA Cycle",startDate:today,endDate:today,initialCount:10,chickPrice:0,allocatedRent:0,status:"نشطة",locked:false,logs:[]}];
-      rejected=false;
-      try { TxService.saveSale({date:today,cycleId:"QA-PARTY-LINK-CYCLE",birdsCount:1,totalWeightKg:2,pricePerKg:100,paid:0},db); } catch (_) { rejected=true; }
-      assert(rejected && db.sales.length===0 && db.treasuryTx.length===0,"تم حفظ فاتورة بيع آجلة دون عميل وربطها بالذمم");
-      rejected=false;
-      try { TxService.saveSale({date:today,cycleId:"QA-PARTY-LINK-CYCLE",customerId:"MISSING-CUS",birdsCount:1,totalWeightKg:2,pricePerKg:100,paid:0},db); } catch (_) { rejected=true; }
-      assert(rejected && db.sales.length===0 && db.treasuryTx.length===0,"تم قبول عميل غير موجود في فاتورة بيع آجلة");
-    } finally { AuthService.currentUser=priorUser; }
+  await add("V7.5: الذمم غير المسندة لطرف تظهر في المركز المالي", async()=>{
+    const db=blankFinanceDB();
+    const today=Utils.today();
+    const warehouseId=db.warehouses[0].id, treasuryId=db.treasuries[0].id;
+    db.items=[{id:"QA-UNASSIGNED-STOCK",name:"مخزون غير مسند",qty:20,unitCost:25,openingQty:0,openingUnitCost:0,warehouseId,unit:"كيلو"}];
+    db.stockTx=[{id:"QA-UNASSIGNED-IN",date:today,itemId:"QA-UNASSIGNED-STOCK",warehouseId,direction:"in",type:"مشتريات",qty:20,unitCost:25,totalCost:500}];
+    db.purchases=[{id:"QA-UNASSIGNED-PUR",date:today,supplierId:"",total:500,paid:100,remaining:400}];
+    db.sales=[{id:"QA-UNASSIGNED-SAL",date:today,customerId:"",total:700,paid:200,remaining:500}];
+    db.treasuryTx=[
+      {id:"QA-UNASSIGNED-OUT",date:today,treasuryId,type:"صادر",amount:100},
+      {id:"QA-UNASSIGNED-IN-CASH",date:today,treasuryId,type:"وارد",amount:200}
+    ];
+    const bs=FinanceEngine.getBalanceSheet(db);
+    near(bs.receivables,0,"الذمم المرتبطة بعملاء مسجلين");
+    near(bs.unassignedReceivables,500,"الذمم المدينة غير المسندة");
+    near(bs.totalReceivables,500,"إجمالي الذمم المدينة");
+    near(bs.payables,0,"الذمم المرتبطة بموردين مسجلين");
+    near(bs.unassignedPayables,400,"الذمم الدائنة غير المسندة");
+    near(bs.totalPayables,400,"إجمالي الذمم الدائنة");
+    near(bs.totalAssets,1100,"إجمالي الأصول بعد إضافة الذمم غير المسندة");
+    near(bs.totalLiabAndEquity,1100,"الالتزامات وحقوق الملكية بعد إضافة الذمم غير المسندة");
   });
 
   await add("V7.5: الأصل المستبعد لا يعاد احتساب CAPEX المرتبط به كأصل قديم", async()=>{
