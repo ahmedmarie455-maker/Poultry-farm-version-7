@@ -3536,9 +3536,13 @@ const TxService = {
       const parsedDate = dateParts.length === 3 && dateParts.every(part => part.length > 0 && Number.isInteger(Number(part)))
         ? new Date(year, month - 1, day) : null;
       if (paymentDate.length !== 10 || !parsedDate || parsedDate.getFullYear() !== year || parsedDate.getMonth() !== month - 1 || parsedDate.getDate() !== day) throw new Error("تاريخ الدفعة غير صحيح.");
+      const paymentMethod = data.paymentMethod || "نقدي (خزنة)";
+      if (data.partyType === "customer" && (paymentMethod === "دفع مباشر من شريك" || paymentMethod === "شريك")) {
+        throw new Error("لا يمكن تسجيل تحصيل العميل كتمويل مباشر من شريك؛ سجّل التحصيل الفعلي من الخزنة أو البنك.");
+      }
       const rec = {
         id, date: paymentDate, partyType: data.partyType, partyId: data.partyId,
-        amount, paymentMethod: data.paymentMethod || "نقدي (خزنة)",
+        amount, paymentMethod,
         accountId: data.accountId || "", partnerId: data.partnerId || "", notes: data.notes || ""
       };
       d.partyPayments.unshift(rec);
@@ -5249,13 +5253,16 @@ Views._deleteParty = function(kind, id) {
 
 Views._openPartyPayModal = function(kind, partyId) {
   const isSup = kind === "supplier";
+  const partyPaymentMethods = isSup
+    ? UI.paymentMethodOptions("نقدي (خزنة)")
+    : ["نقدي (خزنة)", "تحويل بنكي / محفظة"].map(method => `<option value="${method}">${method}</option>`).join("");
   UI.openModal(isSup ? "سداد دفعة لمورد" : "تحصيل دفعة من عميل", `
     <div class="form-row">
       <div class="form-group"><label class="form-label">التاريخ</label><input id="f-pp-date" type="date" class="form-control" value="${Utils.today()}" /></div>
       <div class="form-group"><label class="form-label">المبلغ *</label><input id="f-pp-amt" type="number" step="0.01" class="form-control" /></div>
     </div>
     <div class="form-row">
-      <div class="form-group"><label class="form-label">الطريقة</label><select id="f-pp-method" class="form-control">${UI.paymentMethodOptions("نقدي (خزنة)")}</select></div>
+      <div class="form-group"><label class="form-label">الطريقة</label><select id="f-pp-method" class="form-control">${partyPaymentMethods}</select></div>
       <div class="form-group" id="f-pp-acc-wrap"><label class="form-label">الحساب</label><select id="f-pp-acc" class="form-control"></select></div>
       <div class="form-group" id="f-pp-prt-wrap" style="display:none"><label class="form-label">الشريك</label><select id="f-pp-prt" class="form-control">${UI.partnerOptions()}</select></div>
     </div>
@@ -9072,6 +9079,23 @@ QAEngine.runAll = async function() {
       TxService.deleteParty("supplier","SUP-EMPTY",db);
       TxService.deleteParty("customer","CUS-EMPTY",db);
       assert(!db.suppliers.some(x=>x.id==="SUP-EMPTY") && !db.customers.some(x=>x.id==="CUS-EMPTY"),"تعذر حذف سجل فارغ دون حركات");
+    } finally { AuthService.currentUser=priorUser; }
+  });
+
+  await add("V7.5: رفض تحصيل العميل كتمويل مباشر من شريك دون أثر مالي", async()=>{
+    const priorUser=AuthService.currentUser;
+    const db=blankFinanceDB();
+    db.users=createDefaultDB().users;
+    db.partners=[{id:"QA-PARTNER",name:"شريك اختبار"}];
+    AuthService.currentUser=db.users[0];
+    try {
+      db.customers=[{id:"QA-CUSTOMER",name:"عميل اختبار",openingBalance:500}];
+      let rejected=false;
+      try {
+        TxService.savePartyPayment({partyType:"customer",partyId:"QA-CUSTOMER",amount:100,paymentMethod:"دفع مباشر من شريك",partnerId:"QA-PARTNER"},db);
+      } catch (_) { rejected=true; }
+      assert(rejected,"تم قبول تحصيل عميل ممول مباشرة من شريك");
+      assert(db.partyPayments.length===0 && db.partnerTx.length===0 && db.treasuryTx.length===0 && db.bankTx.length===0,"تم إنشاء أثر دفترية أو نقدي رغم رفض طريقة التحصيل");
     } finally { AuthService.currentUser=priorUser; }
   });
 
