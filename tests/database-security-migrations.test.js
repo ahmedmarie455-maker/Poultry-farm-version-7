@@ -148,5 +148,5 @@ test("unused SECURITY DEFINER journal RPCs cannot be called directly by authenti
 
 test("organization creation SECURITY DEFINER RPC is not browser-callable", () => {
   const sql = migration("20261206092522_revoke_unused_create_organization_rpc.sql");
-  assert.match(sql, /REVOKE EXECUTE ON FUNCTION public\\.create_organization\\(text, text\\) FROM PUBLIC, anon, authenticated/i);
+  assert.ok(sql.includes("REVOKE EXECUTE ON FUNCTION public.create_organization(text, text) FROM PUBLIC, anon, authenticated;"));
 });
