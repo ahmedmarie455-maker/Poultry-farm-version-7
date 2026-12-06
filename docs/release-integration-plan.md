@@ -356,4 +356,11 @@ The unassigned-balance calculation now keeps each unresolved party reference in 
 
 A new QA scenario covers multiple missing IDs and blank IDs, including receivables, payables, customer advances and supplier advances. The authenticated Staging smoke now requires **35** selected finance QA scenarios.
 
-Latest PR head: `4c5407e8d5b1c1af1a6fb42b9c72aa0e0afdc1af`. Exact-head Actions run **#629** is pending; do not mark the new scenario validated until it passes.
+Latest validated code/test head: `d03de932f9898acac0b88755e4c24f1415ba0e23`.
+
+- Push validation: Actions run **47664340442** — passed.
+- Pull-request validation: Actions run **47664347399** — passed.
+- The authenticated Staging browser smoke passed **2/2** tests, including all **35** selected finance QA scenarios.
+- Node, Supabase and migration-planner suite: **48/48 passed**; complete Staging migration history check passed.
+- The browser journey remained read-only and asserted zero Supabase REST write requests.
+- The unassigned-balance regression now verifies that unresolved non-empty party IDs net only against the same ID, while blank-ID invoices and advances remain separate and are never cross-netted.
