@@ -325,3 +325,16 @@ Validated branch head: `e3639443e624fb333ad1e7e2cf20d08d7db57a71`.
 - The application commit containing the customer-receipt guard and monotonic inventory timestamp correction is `38fe84f1ae3006933e36408ca5475222adfdc635`; the expanded browser assertion is `84b6cbe96d625a48d55f2e34cb78c32e51ce34e9`.
 
 This validates code and the read-only Staging browser journey only. It does not replace live company-data acceptance, Drive restore/conflict testing, password-recovery testing, mobile PWA acceptance, accounting-policy sign-off, or Production rehearsal.
+
+## Follow-up: unassigned balances and transaction-date integrity — 6 December 2026
+
+The existing QA suite deliberately creates cash/general purchases without a supplier and cash-trader sales without a customer, including outstanding balances. Requiring every invoice to have a named party would break this supported workflow. The release correction therefore preserves unassigned invoices and makes their balances visible instead of rejecting them.
+
+- Balance Sheet now separates registered-party receivables/payables from **unassigned receivables/payables**, includes both in total assets/liabilities, and carries them into the balance-sheet variance calculation.
+- The Financial Control Center shows unassigned totals and a warning in the receivables/payables views so they are not silently omitted from reconciliation.
+- A regression constructs an unassigned purchase, sale, stock receipt and partial cash settlements, then verifies the balance sheet reconciles at EGP 1,100 on both sides.
+- Supplied customer/supplier IDs are still validated against the master records; invalid IDs are rejected. Blank IDs remain supported for cash/general invoices.
+- Posted financial and stock movements now reject invalid or future dates. This covers purchases, sales, expenses, other revenues, partner transactions/loans, party payments, daily labor, stock adjustments and transfers. Cycle-bound records use the same real-calendar-date validation in addition to the cycle window. Historical dates remain allowed.
+- The authenticated Staging browser suite now requires **34** selected finance QA scenarios, including the unassigned-balance and future-date regressions.
+
+Application head for this follow-up: `95e275df0b0f88c5e519362c7d1fbf91da2345c9`. Browser assertion head: `c30ac27b7d37f1240c04fb9e812e2633bd6ed89c`. The latest PR validation run **#599** was still running at the time of this documentation update; do not mark these latest changes CI-validated until it completes successfully.
