@@ -151,9 +151,9 @@ This section supersedes the historical migration counts, RPC exposure counts, an
 
 ### Google Drive backup acceptance
 
-- The Release Candidate Apps Script health check now makes read-only Drive calls to verify Drive access and, when configured, the backup folder/latest file. The ERP UI reports success only when the Apps Script confirms Drive access.
-- A backup with a missing, zero, non-finite, or older revision is rejected once a newer cloud revision exists. Existing local-first queue/retry, recovery snapshot, redaction, restore settings preservation, and 30-version retention behavior remain covered by unit tests.
-- The Apps Script change is source-code validated only until a **new Web App version** is deployed from the user's Google account and configured with a newly generated random token of at least 32 characters in Script Properties and ERP Settings. Do not reuse the earlier token shared in chat. Then run Test connection, upload a small test snapshot, restore it in a second browser/device, and verify stale-revision rejection. No live Drive end-to-end test is claimed yet.
+- The Release Candidate now accepts the existing deployed Apps Script `ping` response contract: `{ ok, hasBackup, latestRevision }`. The existing Web App URL and token remain unchanged.
+- No Apps Script source edit, new deployment, URL change, or token rotation is required for this integration. The local-first queue/retry, recovery snapshot, redaction, restore settings preservation, stale-revision handling, and 30-version retention behavior remain covered by tests for the existing script.
+- The live Google Drive end-to-end flow still needs acceptance from the running ERP using the already configured deployment: run Test connection, upload a small test snapshot, restore it in a second browser/device, and verify the stale-version conflict. Do not change the existing Apps Script deployment or credentials.
 
 ### Cycle profit allocation and accounting boundary
 
@@ -170,3 +170,8 @@ This section supersedes the historical migration counts, RPC exposure counts, an
 ### Verification update — after CI run #397
 
 The Release Candidate's newer security, Drive-health and PWA-cache changes were revalidated on commit `901f14c282402b2dce8c27330387570febcf56ec`: GitHub Actions run #397 passed the 25-migration completeness check, all 47 Node tests (0 failures / 0 skipped), and both Chromium Staging browser tests (2/2). This supersedes the earlier note above saying those changes were awaiting a fresh CI run. The live Drive, live password-reset email, and company-data invoice-entry gates remain external acceptance items.
+
+
+### User-confirmed Drive integration decision
+
+The user confirmed that the existing Google Apps Script deployment is already working and should remain in use. Do not request a code edit, a new Web App deployment, a URL change, or token rotation. The Release Candidate's Test connection has been restored to the existing authenticated ping response shape `{ ok, hasBackup, latestRevision }`, and the source/test files are aligned to the existing script contract.
