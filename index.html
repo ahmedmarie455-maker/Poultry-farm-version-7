@@ -3226,7 +3226,9 @@ const TxService = {
       const total = Utils.round(totalWeightKg * pricePerKg, 2);
       const paidInput = Utils.num(data.paid,0);
       if (!Number.isFinite(paidInput) || paidInput < 0) throw new Error("المبلغ المدفوع غير صحيح");
-      const paid = Math.min(total, paidInput);
+      const normalizedPaid = Utils.round(paidInput, 2);
+      if (normalizedPaid > total) throw new Error("المبلغ المحصل أكبر من إجمالي الفاتورة؛ راجع قيمة التحصيل وسجّل أي زيادة كدفعة مقدمة مستقلة للعميل.");
+      const paid = normalizedPaid;
       const remaining = Utils.round(total - paid, 2);
       const avgWeightKg = birdsCount > 0 ? Utils.round(totalWeightKg / birdsCount, 3) : 0;
       if (isEdit) this._removeLinkedEffects(d, id);
@@ -8499,6 +8501,27 @@ QAEngine.runAll = async function() {
     assert(Math.abs(first.feedCost - 1000) < 0.01, "تكلفة العلف الأولية لا تطابق متوسط تكلفة المخزون");
     assert(Math.abs(ProductionEngine.getCycleMetrics(db.cycles[0],db).feedCostFromLogs - 1500) < 0.01, "تكلفة العلف بعد تعديل اليومية لم تتحدث مع الكمية الجديدة");
     assert(Math.abs(InventoryEngine.getWarehouseBalance("QA-FEED","WH-1",db).qty - 850) < 0.001, "رصيد المخزن بعد تعديل اليومية غير صحيح");
+  }));
+
+  await add("V7.2 QA: رفض تحصيل فاتورة بيع بأكثر من إجماليها دون أثر نقدي", async () => withAdmin(db => {
+    const today = Utils.today();
+    db.cycles = [{id:"QA-SALE-C",name:"Sale Payment Guard",startDate:today,initialCount:20,chickPrice:0,allocatedRent:0,locked:false,status:"نشطة",logs:[]}];
+    const cashBefore = FinanceEngine.getTotalCash(db);
+    const saleCount = db.sales.length;
+    const treasuryCount = db.treasuryTx.length;
+    let rejected = false;
+    try {
+      TxService.saveSale({date:today,cycleId:"QA-SALE-C",birdsCount:2,totalWeightKg:5,pricePerKg:10,paid:60,paymentMethod:"نقدي (خزنة)"},db);
+    } catch(e) { rejected = true; }
+    assert(rejected,"تم قبول تحصيل يتجاوز إجمالي فاتورة البيع");
+    assert(db.sales.length===saleCount,"تم حفظ فاتورة بيع رغم رفض التحصيل الزائد");
+    assert(db.treasuryTx.length===treasuryCount,"تم تسجيل حركة خزنة رغم رفض التحصيل الزائد");
+    near(FinanceEngine.getTotalCash(db),cashBefore,"رصيد الخزنة بعد رفض التحصيل الزائد");
+    const saved = TxService.saveSale({date:today,cycleId:"QA-SALE-C",birdsCount:2,totalWeightKg:5,pricePerKg:10,paid:50,paymentMethod:"نقدي (خزنة)"},db);
+    near(saved.total,50,"إجمالي الفاتورة");
+    near(saved.paid,50,"المبلغ المحصل");
+    near(saved.remaining,0,"المتبقي");
+    assert(db.treasuryTx.length===treasuryCount+1,"لم تُسجل حركة الخزنة الصحيحة بعد التحصيل المطابق");
   }));
 
   await add("V7.2 QA: اليومية دون خصم مخزن تتطلب تكلفة علف يدوية", async () => withAdmin(db => {
