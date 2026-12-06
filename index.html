@@ -8496,7 +8496,21 @@ QAEngine.runAll = async function() {
     const linked = db.stockTx.filter(x => x.refId === first.id);
     assert(linked.length === 1, "عدد حركات الصرف المرتبطة باليومية ليس حركة واحدة");
     assert(linked[0].qty === 150, "كمية حركة الصرف لا تطابق الكمية المعدلة");
+    assert(Math.abs(first.feedCost - 1000) < 0.01, "تكلفة العلف الأولية لا تطابق متوسط تكلفة المخزون");
+    assert(Math.abs(ProductionEngine.getCycleMetrics(db.cycles[0],db).feedCostFromLogs - 1500) < 0.01, "تكلفة العلف بعد تعديل اليومية لم تتحدث مع الكمية الجديدة");
     assert(Math.abs(InventoryEngine.getWarehouseBalance("QA-FEED","WH-1",db).qty - 850) < 0.001, "رصيد المخزن بعد تعديل اليومية غير صحيح");
+  }));
+
+  await add("V7.2 QA: اليومية دون خصم مخزن تتطلب تكلفة علف يدوية", async () => withAdmin(db => {
+    const today = Utils.today();
+    db.cycles = [{id:"QA-MANUAL-FEED-C",name:"Manual Feed Cost",startDate:today,initialCount:100,chickPrice:0,allocatedRent:0,locked:false,status:"نشطة",logs:[]}];
+    let rejected = false;
+    try { TxService.saveDailyLog("QA-MANUAL-FEED-C",{date:today,mortality:0,feedKg:25},db); } catch(e) { rejected = true; }
+    assert(rejected,"تم حفظ كمية علف بدون صنف مخزني وبدون تكلفة يدوية");
+    assert(db.cycles[0].logs.length===0 && db.stockTx.length===0,"تم حفظ يومية أو حركة مخزون رغم غياب تكلفة العلف");
+    const saved = TxService.saveDailyLog("QA-MANUAL-FEED-C",{date:today,mortality:0,feedKg:25,feedCost:625},db);
+    assert(Math.abs(saved.feedCost-625)<0.01,"لم تُحفظ تكلفة العلف اليدوية");
+    assert(Math.abs(ProductionEngine.getCycleMetrics(db.cycles[0],db).feedCostFromLogs-625)<0.01,"تكلفة العلف اليدوية لم تدخل في تكلفة الدورة");
   }));
 
   await add("V7.1+: تغيير صنف أو مخزن العلف يستبدل الحركة القديمة", async () => withAdmin(db => {
