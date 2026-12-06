@@ -4989,7 +4989,7 @@ Views._openSaleModal = function(saleId = null) {
     </div>
     <div class="form-row-3">
       <div class="form-group"><label class="form-label">الإجمالي</label><input id="f-sal-total" class="form-control" readonly value="${s ? s.total : 157500}" /></div>
-      <div class="form-group"><label class="form-label">المحصّل الآن</label><input id="f-sal-paid" type="number" step="0.01" class="form-control" value="${s ? s.paid : 157500}" /></div>
+      <div class="form-group"><label class="form-label">المحصّل الآن</label><input id="f-sal-paid" type="number" step="0.01" class="form-control" data-auto="${s ? "0" : "1"}" oninput="this.dataset.auto=0" value="${s ? s.paid : 157500}" /></div>
       <div class="form-group"><label class="form-label">طريقة التحصيل</label>
         <select id="f-sal-method" class="form-control">
           <option value="نقدي (خزنة)" ${(!s || s.paymentMethod==="نقدي (خزنة)")?"selected":""}>نقدي (خزنة)</option>
@@ -5012,7 +5012,8 @@ Views._calcSalTotal = function() {
   const pr = Utils.num(document.getElementById("f-sal-price").value, 0);
   const tot = Utils.round(kg * pr, 2);
   document.getElementById("f-sal-total").value = tot;
-  document.getElementById("f-sal-paid").value = tot;
+  const paidInput = document.getElementById("f-sal-paid");
+  if (paidInput && paidInput.dataset.auto === "1") paidInput.value = tot;
 };
 
 Views._saveSale = function(saleId) {
@@ -8522,6 +8523,23 @@ QAEngine.runAll = async function() {
     near(saved.paid,50,"المبلغ المحصل");
     near(saved.remaining,0,"المتبقي");
     assert(db.treasuryTx.length===treasuryCount+1,"لم تُسجل حركة الخزنة الصحيحة بعد التحصيل المطابق");
+    const fields = {};
+    for (const id of ["f-sal-kg","f-sal-price","f-sal-total","f-sal-paid"]) {
+      fields[id] = document.createElement("input");
+      fields[id].id = id;
+      document.body.appendChild(fields[id]);
+    }
+    fields["f-sal-kg"].value = "10";
+    fields["f-sal-price"].value = "10";
+    fields["f-sal-paid"].value = "35";
+    fields["f-sal-paid"].dataset.auto = "0";
+    Views._calcSalTotal();
+    near(fields["f-sal-total"].value,100,"إجمالي البيع بعد تعديل الوزن/السعر");
+    near(fields["f-sal-paid"].value,35,"الحفاظ على التحصيل الجزئي عند تعديل الفاتورة");
+    fields["f-sal-paid"].dataset.auto = "1";
+    Views._calcSalTotal();
+    near(fields["f-sal-paid"].value,100,"تحديث التحصيل الافتراضي التلقائي للفواتير الجديدة");
+    Object.values(fields).forEach(field => field.remove());
   }));
 
   await add("V7.2 QA: اليومية دون خصم مخزن تتطلب تكلفة علف يدوية", async () => withAdmin(db => {
