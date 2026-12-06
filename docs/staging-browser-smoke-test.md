@@ -221,3 +221,9 @@ On application/security head `85c100d6bdb24d2d262e757986613082fedf408a`, Actions
 On release head `a3d63c1a75930ff83d793c47734d27c57355f25d`, GitHub Actions push run **#467** and pull-request run **#468** both passed. The current workflow validates all 26 tracked Staging migrations, 48/48 Node unit/regression tests (0 failures, 0 skipped), and 2/2 Chromium Staging browser tests. The authenticated Staging journey also verifies 11 internal finance QA scenarios, checks that requests use the Staging Supabase project, and asserts no REST write requests.
 
 This is source-code and read-only Staging browser validation. It does not create a purchase invoice or change company master data. Live Apps Script/Drive upload and second-device restore, stale-version conflict, password recovery email/link, Auth redirect/template review, manual Leaked Password Protection review, company-data invoice acceptance and device-level PWA acceptance remain external gates. Production remains unchanged at 9 migrations; Staging has 26. PR #5 remains Draft.
+
+## Finance regression follow-up — 6 December 2026
+
+A targeted regression was added for unlinked daily labor. Labor is stored separately from general expenses, so it previously escaped the unallocated operating-cost blocker at cycle close. It is now included in the same close-review list when dated within the cycle period; pre-opening labor remains company-level. The new internal QA scenario verifies that the cycle cannot close while shared labor remains unallocated and that the labor still appears in whole-farm P&L.
+
+The authenticated Staging browser assertion now checks **12** internal finance QA scenarios. Fix commit: `43b202259b2c6d64fc2a643e1f0b12cfa249e56b`; browser assertion commit: `1dfbb0fa310443dcac17535d635004ea01240724`.
