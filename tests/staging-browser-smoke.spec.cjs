@@ -88,10 +88,11 @@ test("Staging owner can sign in and load the cloud purchases workspace without c
       x.name.includes("التكاليف العامة المستقبلية لا تعطل إغلاق الدورة") ||
       x.name.includes("اليومية دون خصم مخزن تتطلب تكلفة علف يدوية") ||
       x.name.includes("رفض تحصيل فاتورة بيع بأكثر من إجماليها دون أثر نقدي") ||
+      x.name.includes("منع حذف أو تقليل فاتورة شراء تسببت في استهلاك مخزونها") ||
       x.name.includes("رفض سداد فاتورة شراء بأكثر من إجماليها دون أثر نقدي أو مخزني")
     );
   });
-  expect(allocationQa).toHaveLength(16);
+  expect(allocationQa).toHaveLength(17);
   expect(allocationQa.filter(x => !x.pass)).toEqual([]);
 
   const settingsNav = page.locator("#sidebar-nav .nav-item").filter({ hasText: "الإعدادات وفحص QA" }).first();
