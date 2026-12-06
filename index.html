@@ -9115,6 +9115,8 @@ QAEngine.runAll = async function() {
   await add("V7.5: الذمم غير المسندة لطرف تظهر في المركز المالي", async()=>{
     const db=blankFinanceDB();
     const today=Utils.today();
+    db.warehouses=[{id:"QA-UNASSIGNED-WH",name:"مخزن الذمم غير المسندة"}];
+    db.treasuries=[{id:"QA-UNASSIGNED-TR",name:"خزنة الذمم غير المسندة",openingBalance:0}];
     const warehouseId=db.warehouses[0].id, treasuryId=db.treasuries[0].id;
     db.items=[{id:"QA-UNASSIGNED-STOCK",name:"مخزون غير مسند",qty:20,unitCost:25,openingQty:0,openingUnitCost:0,warehouseId,unit:"كيلو"}];
     db.stockTx=[{id:"QA-UNASSIGNED-IN",date:today,itemId:"QA-UNASSIGNED-STOCK",warehouseId,direction:"in",type:"مشتريات",qty:20,unitCost:25,totalCost:500}];
