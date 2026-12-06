@@ -9178,8 +9178,8 @@ QAEngine.runAll = async function() {
     ];
     const bs=FinanceEngine.getBalanceSheet(db);
     near(bs.receivables,0,"الذمم المرتبطة بعملاء مسجلين");
-    near(bs.unassignedReceivables,500,"الذمم المدينة غير المسندة");
-    near(bs.totalReceivables,500,"إجمالي الذمم المدينة");
+    near(bs.unassignedReceivables,400,"الذمم المدينة غير المسندة بعد التحصيل");
+    near(bs.totalReceivables,400,"إجمالي الذمم المدينة");
     near(bs.payables,0,"الذمم المرتبطة بموردين مسجلين");
     near(bs.unassignedPayables,350,"الذمم الدائنة غير المسندة بعد السداد");
     near(bs.totalPayables,350,"إجمالي الذمم الدائنة");
