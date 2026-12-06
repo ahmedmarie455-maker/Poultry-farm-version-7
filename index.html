@@ -4084,12 +4084,19 @@ Views._previewCycleClose = function(cycleId) {
 
     const metrics = ProductionEngine.getCycleMetrics(cycle, DB);
     const unresolved = metrics.unallocatedExpenses || [];
+    const partnerSummary = PartnerEngine.getSummary(DB);
+    const negativeCapitalRows = partnerSummary.rows.filter(row => row.netCapital < -0.01);
+    const closingDate = String(cycle.endDate || Utils.today());
+    const scopeEndDate = closingDate < Utils.today() ? closingDate : Utils.today();
+    const scopedEntries = [
+      ...(DB.sales || []), ...(DB.revenues || []), ...(DB.expenses || []), ...(DB.dailyLabor || [])
+    ].filter(entry => entry.cycleId === cycle.id && entry.date &&
+      ((cycle.startDate && entry.date < cycle.startDate) || entry.date > scopeEndDate));
     const rate = DB.settings.managementRatePct == null ? 25 : Utils.num(DB.settings.managementRatePct, 25);
     let allocation = null;
     let allocationError = "";
     if (!unresolved.length) {
       try {
-        const partnerSummary = PartnerEngine.getSummary(DB);
         allocation = PartnerAllocationEngine.calculateByCapital({
           netProfit: metrics.netProfit,
           managementRatePct: rate,
@@ -4117,6 +4124,9 @@ Views._previewCycleClose = function(cycleId) {
       `<tr><td>${Utils.esc(row.name || UI.getNameById(DB.partners, row.partnerId, "شريك"))}</td><td class="num">${Utils.fmtMoney(row.closingCapitalBalance)}</td><td class="num">${Utils.fmtNum(row.capitalPct,2)}%</td><td class="num"><strong>${Utils.fmtMoney(row.allocation)}</strong></td></tr>`
     ).join("") : "";
     const blockers = [];
+    if (metrics.liveBirds > 0) blockers.push("لا يمكن إغلاق الدورة وبها " + metrics.liveBirds + " طائر حي غير مباع. سجّل البيع أو النافق أولاً.");
+    if (scopedEntries.length) blockers.push("توجد " + scopedEntries.length + " حركة مرتبطة بتاريخ خارج فترة الدورة. صحّح تاريخ الحركة أو ارتباطها أولاً.");
+    if (negativeCapitalRows.length) blockers.push("رأس المال المسجل سالب لدى: " + negativeCapitalRows.map(row => row.partner.name).join("، ") + ". راجع ردود رأس المال قبل الإغلاق.");
     if (unresolved.length) blockers.push(`يوجد ${unresolved.length} مصروف عام غير موزع بقيمة ${Utils.fmtMoney(metrics.unallocatedExpenseAmount)} داخل فترة الدورة. اربط المصروف بدورة أو وزّعه محاسبيًا قبل الإغلاق.`);
     if (allocationError) blockers.push(allocationError);
     const blockHtml = blockers.length
@@ -4144,6 +4154,7 @@ Views._previewCycleClose = function(cycleId) {
       ${blockHtml}
       <div class="card"><div class="card-header"><div class="card-title">أساس احتساب النتيجة</div></div>
         <div class="table-wrap"><table><tbody>${basis}<tr><th>صافي النتيجة</th><th class="num">${Utils.fmtMoney(metrics.netProfit)}</th></tr></tbody></table></div>
+        <div class="v7-inline-note v7-warning-note" style="margin-top:12px">صافي نتيجة الدورة تقديري من السجلات المسجلة. سجّل الأدوية والتحصينات كمصروفات OPEX مرتبطة بالدورة؛ الإهلاك لا يُخصم من ربح الدورة الحالي.</div>
       </div>
       ${unresolved.length ? `<div class="card"><div class="card-header"><div class="card-title">مصروفات تحتاج تخصيصًا</div></div>${overheadTable}</div>` : ""}
       ${partnerTable}
