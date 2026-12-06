@@ -84,3 +84,19 @@ Until these steps are complete, keep PR #5 Draft and keep the existing Productio
 - Supabase Staging has 25 applied migration records; Production remains at 9. No Production migration, Auth setting, Pages change, merge to `main`, or branch deletion was performed.
 - The Release Candidate is **280 commits ahead and 9 commits behind** `main` from their common ancestor. The nine main-only commits still need Pages publishing-path review before the final merge. PR #5 remains Draft and targets `test/staging-browser-smoke`; it is not the final merge into `main`.
 - Cycle close currently saves a locked, pending allocation snapshot. It is not a partner-distribution approval, GL posting, payable or payment workflow. The calculation basis and overhead/COGS/mortality/loss policies still require accounting sign-off.
+
+## Verification snapshot — 2026-12-06 (latest)
+
+- Release Candidate head: `0a101af654afb5487537cab6f6041207dfa67267`.
+- GitHub Actions **#442 (push)** and **#443 (pull request)** both completed successfully on this exact head.
+- Static validation parsed all inline application scripts and checked the auth/integration safeguards.
+- All **25** Staging migration files were present in the repository.
+- **47/47** Node unit/regression tests passed; 0 failures and 0 skipped.
+- Chromium Staging browser smoke passed **2/2**. The authenticated journey signed into Staging, opened the Cloud Purchases workspace and performed no REST writes.
+- The browser test now asserts **11 internal finance QA scenarios**, including the new linked-OPEX regression: an OPEX expense assigned to a cycle is included in that cycle's direct cost, reduces its net profit, and is retained in the pending close snapshot.
+- The complementary scenarios continue to verify that pre-opening OPEX and equipment CAPEX can remain unlinked to the first cycle; unallocated operating overhead during a cycle blocks close; and cycle close is not treated as a partner payment.
+- The Release Candidate compares to `main` as **297 commits ahead and 9 behind**, from common ancestor `c5279fe283f52e27432204ccb128593db8488f49`. `main` remains at `1106dc7a351c476481964ef116d660615eb5e302`.
+- PR #5 remains Draft and targets `test/staging-browser-smoke`. No merge, Pages update, Production migration, Production Auth change, or Apps Script deployment change was performed.
+- The remaining gates are unchanged: live Drive upload/second-device restore/stale-revision acceptance; live Staging recovery-email test; real company-data purchase-entry acceptance; manual leaked-password protection review; accounting policy sign-off and separate allocation approval/correction/reversal/payment workflow; and reviewed Production/Pages cutover.
+
+These CI checks validate source code, isolated finance QA scenarios and a read-only authenticated Staging browser journey. They do not claim live Drive, email delivery, company invoice entry, device icon acceptance or Production readiness.
