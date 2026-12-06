@@ -165,3 +165,8 @@ This section supersedes the historical migration counts, RPC exposure counts, an
 
 - PR #5 remains Draft. `main`, GitHub Pages, and Supabase Production have not been updated. All original feature branches remain intact.
 - The CI results #378 and #379 refer to the earlier head `f80ef75`; the latest security migration, Drive verification, and service-worker changes require their own fresh CI run before considering the updated candidate validated.
+
+
+### Verification update — after CI run #397
+
+The Release Candidate's newer security, Drive-health and PWA-cache changes were revalidated on commit `901f14c282402b2dce8c27330387570febcf56ec`: GitHub Actions run #397 passed the 25-migration completeness check, all 47 Node tests (0 failures / 0 skipped), and both Chromium Staging browser tests (2/2). This supersedes the earlier note above saying those changes were awaiting a fresh CI run. The live Drive, live password-reset email, and company-data invoice-entry gates remain external acceptance items.
