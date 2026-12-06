@@ -9654,7 +9654,7 @@ if (typeof QAEngine !== "undefined") {
         db.expenses = [{ id: "QA-OH-E", date: Utils.today(), cycleId: "", category: "مصروفات أخرى", description: "Unallocated overhead", amount: 200, isCapex: false }];
         let blocked = false;
         try { TxService.saveCycle({ id: "QA-OH-C", status: "مغلقة" }, db); }
-        catch (e) { blocked = /مصروف عام غير موزع/.test(String(e && e.message || e)); }
+        catch (e) { blocked = /تكلفة تشغيلية عامة غير موزعة/.test(String(e && e.message || e)); }
         if (!blocked) throw new Error("A cycle closed while a general expense in its date range remained unallocated.");
         if (db.cycles[0].profitAllocationSnapshot || db.cycles[0].status !== "نشطة") {
           throw new Error("A rejected close must not lock the cycle or save a profit allocation snapshot.");
@@ -9662,7 +9662,7 @@ if (typeof QAEngine !== "undefined") {
       } finally { AuthService.currentUser = priorUser; }
       results.push({ name: "V7.1 QA: منع توزيع أرباح دورة قبل مراجعة المصروفات العامة غير الموزعة", pass: true, detail: "نجح الاختبار" });
     } catch (e) {
-      results.push({ name: "V7.1 QA: منع توزيع أرباح دورة قبل مراجعة المصروفات العامة غير الموزعة", pass: false, detail: e.message });
+      results.push({ name: "V7.1 QA: منع توزيع أرباح دورة قبل مراجعة المصروفات العامة غير الموزعة", pass: false, detail: e && (e.stack || e.message) || String(e) });
     }
 
     try {
