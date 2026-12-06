@@ -77,3 +77,20 @@ For a profitable cycle:
 - PWA manifest, favicon, Android launcher icons, Apple touch icon, and service-worker cache are updated to the user-supplied Mar3y logo.
 - Production `main` and Pages settings remain unchanged until explicit release approval.
 - Leaked-password protection remains a manual Auth Dashboard release gate; enable it under Authentication → Settings / Password Security after confirming the project's plan supports it.
+
+## Finance ledger integrity follow-up — 6 December 2026
+
+The Release Candidate now includes the following focused safeguards:
+
+- Customer and supplier statements are generated from one shared ledger-row builder. The opening balance is shown first, followed by dated invoices and on-account receipts/payments in ascending date order. On the same date, the invoice row precedes its settlement rows.
+- Positive opening balances appear on the debit/amount-due side; negative opening balances appear on the credit/advance side. A zero opening balance is omitted from the statement.
+- The statement's running final balance is displayed and is regression-tested against the corresponding customer/supplier balance calculation.
+- A party receipt/payment is rejected if its party type is unsupported, its customer/supplier does not exist, or its date is not a real calendar date. Rejection occurs before any party or cash/bank/partner-linked record is committed.
+- Party receipts/payments remain on-account movements against the party balance; they are not allocated to a specific invoice. Amounts exceeding the current due balance continue to create a negative party balance, which the management balance sheet classifies as a customer advance liability or supplier advance asset. This is not a formal invoice-allocation workflow.
+- Purchase invoice settlement amounts below zero are now rejected instead of being silently coerced to zero. Amounts above the invoice total remain rejected; supplier advances must be recorded as separate party payments.
+
+### Inventory chronology limitation retained deliberately
+
+The MWAC engine orders inventory movements by transaction date, then by a stored timestamp where one exists. For same-date movements with no timestamp, it uses a deterministic inbound-before-outbound tie-break. Most legacy purchase, daily-consumption and adjustment movements contain a date but no event time, so this tie-break is not proof of the actual intraday sequence. Do not interpret same-day MWAC ordering as timestamp-level chronology. A future operational decision is required before introducing an event-time field or changing this convention; no historical stock movements are rewritten by this follow-up.
+
+These changes do not implement invoice-level payment allocation, formal COGS, or any unapproved accounting policy. Current management reports retain their existing non-statutory limitations.
