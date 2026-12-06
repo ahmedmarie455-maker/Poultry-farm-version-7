@@ -10,6 +10,7 @@ function createHarness() {
   const folders = new Map();
   const files = new Map();
   let nextId = 0;
+  let driveAvailable = true;
 
   const scriptProperties = {
     getProperty(key) { return properties.has(key) ? properties.get(key) : null; },
@@ -28,6 +29,7 @@ function createHarness() {
     getId() { return this.id; }
     getName() { return this.name; }
     getLastUpdated() { return this.updated; }
+    isTrashed() { return this.trashed; }
     getBlob() { return { getDataAsString: () => this.content }; }
     setTrashed(value) { this.trashed = Boolean(value); }
   }
@@ -56,6 +58,10 @@ function createHarness() {
   }
 
   const DriveApp = {
+    getRootFolder() {
+      if (!driveAvailable) throw new Error("Drive access denied");
+      return { getId: () => "root-drive" };
+    },
     createFolder(name) { return new MockFolder(name); },
     getFolderById(id) {
       if (!folders.has(id)) throw new Error("Folder not found");
@@ -109,7 +115,8 @@ function createHarness() {
     activeFileCount() {
       return [...files.values()].filter(file => !file.trashed).length;
     },
-    setToken(value) { scriptProperties.setProperty("MAR3Y_BACKUP_TOKEN", value); }
+    setToken(value) { scriptProperties.setProperty("MAR3Y_BACKUP_TOKEN", value); },
+    setDriveAvailable(value) { driveAvailable = Boolean(value); }
   };
 }
 
@@ -151,10 +158,18 @@ test("stale backup revisions are rejected without replacing the latest snapshot"
   h.setToken("test-secret-32-characters-minimum");
   const token = "test-secret-32-characters-minimum";
   assert.equal(h.post({ action: "backup", token, backup: { settings: {}, _lastSavedAt: 3000 } }).ok, true);
-  const stale = h.post({ action: "backup", token, backup: { settings: {}, _lastSavedAt: 2999 } });
-  assert.equal(stale.ok, false);
-  assert.equal(stale.conflict, true);
-  assert.equal(stale.error, "STALE_BACKUP");
+  const staleRequests = [
+    { settings: {}, _lastSavedAt: 2999 },
+    { settings: {} },
+    { settings: {}, _lastSavedAt: 0 }
+  ];
+  for (const backup of staleRequests) {
+    const stale = h.post({ action: "backup", token, backup });
+    assert.equal(stale.ok, false);
+    assert.equal(stale.conflict, true);
+    assert.equal(stale.error, "STALE_BACKUP");
+    assert.equal(stale.latestRevision, 3000);
+  }
   assert.equal(h.activeFileCount(), 1);
   assert.equal(h.post({ action: "restore", token }).revision, 3000);
 });
@@ -179,6 +194,7 @@ test("authenticated ping reports backup presence without returning or changing b
   h.setToken(token);
   assert.deepEqual(h.post({ action: "ping", token }), {
     ok: true,
+    driveAccess: true,
     hasBackup: false,
     latestRevision: 0
   });
@@ -186,13 +202,21 @@ test("authenticated ping reports backup presence without returning or changing b
   assert.equal(h.post({ action: "backup", token, backup }).ok, true);
   assert.deepEqual(h.post({ action: "ping", token }), {
     ok: true,
+    driveAccess: true,
     hasBackup: true,
     latestRevision: 4321
   });
   assert.equal(h.activeFileCount(), 1);
+
+  h.setDriveAvailable(false);
+  const unavailable = h.post({ action: "ping", token });
+  assert.equal(unavailable.ok, false);
+  assert.match(unavailable.error, /Drive access denied/);
 });
 
 test("the deployed source does not contain a hard-coded backup secret", () => {
   assert.match(source, /const MAR3Y_PROP_TOKEN = "MAR3Y_BACKUP_TOKEN"/);
+  assert.match(source, /DriveApp\\.getRootFolder\\(\\)/);
+  assert.match(source, /latestFile\\.isTrashed\\(\\)/);
   assert.doesNotMatch(source, /CHANGE_ME_WITH_A_LONG_RANDOM_SECRET|const MAR3Y_BACKUP_TOKEN\s*=/);
 });
