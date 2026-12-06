@@ -62,9 +62,10 @@ For a profitable cycle:
 ## Release acceptance criteria
 
 - Authentication and password recovery remain functional.
-- RLS and all required Supabase migrations are retained and validated.
+- RLS and all required Supabase migrations are retained and validated. Staging now revokes direct authenticated EXECUTE on internal journal-posting and journal-reversal RPCs; the atomic purchase function can still call the posting function under its owner privileges.
 - Purchase invoice and inventory/account mapping regression tests pass.
-- Drive backup auto-sync, restore, and stale-version conflict protection work with the integrated app.
+- Drive backup auto-sync, restore, and stale-version conflict protection work with the integrated app. The Apps Script uses a 32+ character Script Property token and exposes an authenticated, read-only `ping` action for testing connectivity without restoring data.
 - Capital ledger and cycle profit allocation pass unit and browser tests.
 - PWA manifest, favicon, Android launcher icons, Apple touch icon, and service-worker cache are updated to the user-supplied Mar3y logo.
 - Production `main` and Pages settings remain unchanged until explicit release approval.
+- Leaked-password protection remains a manual Auth Dashboard release gate; enable it under Authentication → Settings / Password Security after confirming the project's plan supports it.
