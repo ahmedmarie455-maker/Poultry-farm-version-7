@@ -6385,11 +6385,14 @@ Views._testCloudBackup = async function() {
     if (config.token.length < 32) throw new Error("رمز الحماية قصير. أنشئ رمزاً عشوائياً جديداً بطول 32 حرفاً على الأقل، وحدّث Script Properties.");
     CloudSync.setStatus("sync", "جارٍ اختبار الاتصال");
     const result = await CloudSync.request("ping");
-    CloudSync.setStatus("online", "متصل");
+    if (result.driveAccess !== true) {
+      throw new Error("تم قبول رمز الحماية، لكن لم يتم تأكيد الوصول إلى Google Drive. انشر إصدار Apps Script المحدّث وامنحه صلاحية Drive ثم أعد الاختبار.");
+    }
+    CloudSync.setStatus("online", "متصل بـ Google Drive");
     UI.toast(
       result.hasBackup
-        ? "الاتصال ناجح ورمز الحماية صحيح. توجد نسخة سحابية سابقة."
-        : "الاتصال ناجح ورمز الحماية صحيح. لا توجد نسخة سحابية بعد؛ ارفع أول نسخة.",
+        ? "تم التحقق من الرمز والوصول إلى Google Drive، وتوجد نسخة سحابية سابقة."
+        : "تم التحقق من الرمز والوصول إلى Google Drive. لا توجد نسخة سحابية بعد؛ ارفع أول نسخة.",
       "success"
     );
     return result;
