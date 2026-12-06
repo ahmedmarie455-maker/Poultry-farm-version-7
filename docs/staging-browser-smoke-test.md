@@ -289,3 +289,16 @@ Added QA scenario: `V7.2 QA: اليومية دون خصم مخزن تتطلب ت
 - CI reported **48/48** Node/Supabase/migration-planner tests passed, **0** failed; Chromium Staging smoke passed **2/2**. The authenticated browser test asserts all 14 selected finance QA scenarios pass and remained read-only.
 
 This does not settle accounting treatment for feed/chick/WIP valuation, shared overhead, COGS, mortality or depreciation. No Production, Pages or Apps Script changes occurred. PR #5 remains Draft and unmerged.
+
+## Latest finance QA browser coverage — 6 December 2026
+
+The authenticated, read-only Staging browser journey now selects and requires **24** finance regression scenarios, including:
+- Chronological customer/supplier statements and opening-balance reconciliation.
+- Refusal to delete a customer or supplier with opening balances, invoices or party payments.
+- Rejection of unsupported customer receipts recorded as direct partner funding.
+- Same-day MWAC ordering where feed consumption precedes a later purchase receipt.
+- Existing cycle-close, purchase-stock-shortage, invoice-overpayment and closed-cycle sales protections.
+
+The latest PR validation is Actions run **#569** on application commit `38fe84f1ae3006933e36408ca5475222adfdc635` and browser assertion commit `2008caab30d7e9a8463f7564b789d763768d5287`: **48/48** Node/Supabase/migration-planner tests passed, Chromium smoke **2/2** passed, all 24 selected finance QA scenarios passed, and the authenticated journey asserted zero REST write requests.
+
+This remains read-only Staging browser validation. It does not substitute for live Google Drive upload/restore/conflict acceptance, password recovery, or a real company-data multi-line purchase.
