@@ -7913,6 +7913,8 @@ QAEngine.runAll = async function() {
   const withAdmin = async fn => {
     const previous = AuthService.currentUser;
     const db = createDefaultDB();
+    db.suppliers = [{id:"QA-SUPPLIER",name:"QA Supplier"}];
+    db.customers = [{id:"QA-CUSTOMER",name:"QA Customer"}];
     AuthService.currentUser = db.users[0];
     try { await fn(db); } finally { AuthService.currentUser = previous; }
   };
@@ -7921,7 +7923,7 @@ QAEngine.runAll = async function() {
     const item = { id:"QA-OPEN-1", code:"QA-OPEN-1", name:"QA Feed", category:"أعلاف", unit:"كيلو", qty:100, openingQty:100, unitCost:10, openingUnitCost:10, minQty:0, warehouseId:db.warehouses[0].id };
     db.items.push(item);
     InventoryEngine.recalculateMWAC(db, true);
-    const purchase = TxService.savePurchase({ date:"2026-11-01", items:[{itemId:item.id,qty:100,unitPrice:20}], paid:0, paymentMethod:"آجل" }, db);
+    const purchase = TxService.savePurchase({ date:"2026-11-01", supplierId:"QA-SUPPLIER", items:[{itemId:item.id,qty:100,unitPrice:20}], paid:0, paymentMethod:"آجل" }, db);
     near(item.qty,200,"الكمية بعد الشراء");
     near(item.unitCost,15,"متوسط التكلفة بعد الشراء");
     TxService.deletePurchase(purchase.id,db);
@@ -8585,12 +8587,12 @@ QAEngine.runAll=async function(){
   await add("V7.2: حذف فاتورة شراء يحافظ على الرصيد الافتتاحي",async()=>{
     const db=createDefaultDB();db.items=[{id:"OPEN-1",name:"Feed",qty:40,unitCost:12,openingQty:40,openingUnitCost:12,warehouseId:"WH-1"}];
     const prior=AuthService.currentUser;AuthService.currentUser=db.users[0];
-    try{const p=TxService.savePurchase({date:"2026-01-01",items:[{itemId:"OPEN-1",qty:60,unitPrice:18}],paid:0},db);assert(db.items[0].qty===100,"لم يجمع الرصيد الافتتاحي مع المشتريات");TxService.deletePurchase(p.id,db);assert(db.items[0].qty===40,"لم يرجع الرصيد إلى الرصيد الافتتاحي بعد الحذف");}finally{AuthService.currentUser=prior;}
+    try{db.suppliers=[{id:"QA-SUPPLIER",name:"QA Supplier"}];const p=TxService.savePurchase({date:"2026-01-01",supplierId:"QA-SUPPLIER",items:[{itemId:"OPEN-1",qty:60,unitPrice:18}],paid:0},db);assert(db.items[0].qty===100,"لم يجمع الرصيد الافتتاحي مع المشتريات");TxService.deletePurchase(p.id,db);assert(db.items[0].qty===40,"لم يرجع الرصيد إلى الرصيد الافتتاحي بعد الحذف");}finally{AuthService.currentUser=prior;}
   });
   await add("V7.2: حذف فاتورة شراء دون رصيد افتتاحي يعيد الصفر",async()=>{
     const db=createDefaultDB();db.items=[{id:"ZERO-1",name:"Feed",qty:0,unitCost:0,openingQty:0,openingUnitCost:0,warehouseId:"WH-1"}];
     const prior=AuthService.currentUser;AuthService.currentUser=db.users[0];
-    try{const p=TxService.savePurchase({date:"2026-01-01",items:[{itemId:"ZERO-1",qty:75,unitPrice:20}],paid:0},db);assert(db.items[0].qty===75,"لم يتم تسجيل كمية المشتريات");TxService.deletePurchase(p.id,db);assert(db.items[0].qty===0,"لم يعد الرصيد إلى الصفر بعد حذف الفاتورة");}finally{AuthService.currentUser=prior;}
+    try{db.suppliers=[{id:"QA-SUPPLIER",name:"QA Supplier"}];const p=TxService.savePurchase({date:"2026-01-01",supplierId:"QA-SUPPLIER",items:[{itemId:"ZERO-1",qty:75,unitPrice:20}],paid:0},db);assert(db.items[0].qty===75,"لم يتم تسجيل كمية المشتريات");TxService.deletePurchase(p.id,db);assert(db.items[0].qty===0,"لم يعد الرصيد إلى الصفر بعد حذف الفاتورة");}finally{AuthService.currentUser=prior;}
   });
   await add("V7.2: الرصيد الافتتاحي يستمر مع الوارد والصادر",async()=>{
     const db=createDefaultDB();db.items=[{id:"MIX-1",name:"Feed",qty:0,unitCost:0,openingQty:50,openingUnitCost:10,warehouseId:"WH-1"}];
@@ -8622,6 +8624,8 @@ QAEngine.runAll = async function() {
   const withAdmin = async (fn) => {
     const priorUser = AuthService.currentUser;
     const db = createDefaultDB();
+    db.suppliers = [{id:"QA-SUPPLIER",name:"QA Supplier"}];
+    db.customers = [{id:"QA-CUSTOMER",name:"QA Customer"}];
     AuthService.currentUser = db.users[0];
     try { await fn(db); } finally { AuthService.currentUser = priorUser; }
   };
@@ -8685,11 +8689,11 @@ QAEngine.runAll = async function() {
       {id:"QA-CLOSED-SALE-C",name:"Closed Sale Cycle",startDate:today,initialCount:20,chickPrice:0,allocatedRent:0,locked:true,status:"مغلقة",logs:[],profitAllocationSnapshot:{closeDate:today}},
       {id:"QA-OPEN-SALE-C",name:"Open Sale Cycle",startDate:today,initialCount:20,chickPrice:0,allocatedRent:0,locked:false,status:"نشطة",logs:[]}
     ];
-    const sale = {id:"QA-CLOSED-SALE",invNo:"QA-CLOSED-001",date:today,customerId:"",cycleId:"QA-CLOSED-SALE-C",birdsCount:2,totalWeightKg:4,avgWeightKg:2,pricePerKg:10,total:40,paid:0,remaining:40,paymentMethod:"نقدي (خزنة)",accountId:"",notes:""};
+    const sale = {id:"QA-CLOSED-SALE",invNo:"QA-CLOSED-001",date:today,customerId:"QA-CUSTOMER",cycleId:"QA-CLOSED-SALE-C",birdsCount:2,totalWeightKg:4,avgWeightKg:2,pricePerKg:10,total:40,paid:0,remaining:40,paymentMethod:"نقدي (خزنة)",accountId:"",notes:""};
     db.sales = [sale];
     let rejected = false;
     try {
-      TxService.saveSale({id:sale.id,invNo:sale.invNo,date:today,cycleId:"QA-OPEN-SALE-C",birdsCount:2,totalWeightKg:4,pricePerKg:10,paid:0,paymentMethod:"نقدي (خزنة)"},db);
+      TxService.saveSale({id:sale.id,invNo:sale.invNo,date:today,customerId:"QA-CUSTOMER",cycleId:"QA-OPEN-SALE-C",birdsCount:2,totalWeightKg:4,pricePerKg:10,paid:0,paymentMethod:"نقدي (خزنة)"},db);
     } catch(e) { rejected = true; }
     assert(rejected,"تم تعديل أو نقل فاتورة بيع مرتبطة بدورة مغلقة");
     assert(db.sales.length===1 && db.sales[0].cycleId==="QA-CLOSED-SALE-C","تغيرت فاتورة البيع المرتبطة بالدورة المغلقة");
@@ -8700,7 +8704,7 @@ QAEngine.runAll = async function() {
     db.items = [{id:"QA-STOCK-GUARD",name:"QA Stock Guard Feed",qty:0,unitCost:10,warehouseId:"QA-STOCK-WH",unit:"كجم"}];
     db.warehouses = [{id:"QA-STOCK-WH",name:"QA Stock Guard Warehouse"}];
     db.cycles = [{id:"QA-STOCK-C",name:"Stock Guard Cycle",startDate:today,initialCount:100,chickPrice:0,allocatedRent:0,locked:false,status:"نشطة",logs:[]}];
-    const purchase = TxService.savePurchase({date:today,items:[{itemId:"QA-STOCK-GUARD",warehouseId:"QA-STOCK-WH",qty:10,unitPrice:10}],paid:0},db);
+    const purchase = TxService.savePurchase({date:today,supplierId:"QA-SUPPLIER",items:[{itemId:"QA-STOCK-GUARD",warehouseId:"QA-STOCK-WH",qty:10,unitPrice:10}],paid:0},db);
     const log = TxService.saveDailyLog("QA-STOCK-C",{date:today,mortality:0,feedItemId:"QA-STOCK-GUARD",warehouseId:"QA-STOCK-WH",feedKg:8},db);
     assert(Math.abs(InventoryEngine.getWarehouseBalance("QA-STOCK-GUARD","QA-STOCK-WH",db).qty-2)<0.001,"رصيد المخزون بعد استهلاك العلف غير صحيح");
     const purchaseCount = db.purchases.length, stockCount = db.stockTx.length;
@@ -8710,12 +8714,12 @@ QAEngine.runAll = async function() {
     assert(db.purchases.length===purchaseCount && db.stockTx.length===stockCount,"تغيرت الفاتورة أو حركات المخزون رغم رفض الحذف");
     let editRejected = false;
     try {
-      TxService.savePurchase({id:purchase.id,invNo:purchase.invNo,date:today,items:[{itemId:"QA-STOCK-GUARD",warehouseId:"QA-STOCK-WH",qty:5,unitPrice:10}],paid:0},db);
+      TxService.savePurchase({id:purchase.id,invNo:purchase.invNo,date:today,supplierId:"QA-SUPPLIER",items:[{itemId:"QA-STOCK-GUARD",warehouseId:"QA-STOCK-WH",qty:5,unitPrice:10}],paid:0},db);
     } catch(e) { editRejected = true; }
     assert(editRejected,"تم تقليل كمية فاتورة الشراء إلى أقل من الكمية المستهلكة");
     assert(db.purchases[0].id===purchase.id && db.purchases[0].items[0].qty===10,"لم يتم التراجع عن تعديل فاتورة الشراء غير الصالح");
     assert(db.stockTx.filter(x=>x.refId===purchase.id).reduce((sum,x)=>sum+Utils.num(x.qty),0)===10,"تغيرت حركة التوريد بعد رفض التعديل");
-    const updated = TxService.savePurchase({id:purchase.id,invNo:purchase.invNo,date:today,items:[{itemId:"QA-STOCK-GUARD",warehouseId:"QA-STOCK-WH",qty:9,unitPrice:10}],paid:0},db);
+    const updated = TxService.savePurchase({id:purchase.id,invNo:purchase.invNo,date:today,supplierId:"QA-SUPPLIER",items:[{itemId:"QA-STOCK-GUARD",warehouseId:"QA-STOCK-WH",qty:9,unitPrice:10}],paid:0},db);
     assert(updated.items[0].qty===9,"لم يُسمح بتعديل كمية آمنة لا تسبب عجزاً");
     assert(Math.abs(InventoryEngine.getWarehouseBalance("QA-STOCK-GUARD","QA-STOCK-WH",db).qty-1)<0.001,"رصيد المخزون بعد التعديل الآمن غير صحيح");
     assert(db.cycles[0].logs.some(x=>x.id===log.id),"تغيرت اليومية المرتبطة باستهلاك المخزون");
@@ -8793,8 +8797,8 @@ QAEngine.runAll = async function() {
   await add("V7.1+: تعديل فاتورة شراء لا يكرر الوارد أو السداد", async () => withAdmin(db => {
     const today = Utils.today();
     db.items = [{id:"QA-PUR-ITEM", name:"QA Purchase Item", qty:0, unitCost:0, warehouseId:"WH-1", unit:"كيلو"}];
-    const first = TxService.savePurchase({date:today, items:[{itemId:"QA-PUR-ITEM", warehouseId:"WH-1", qty:100, unitPrice:20}], paid:1000}, db);
-    TxService.savePurchase({id:first.id, invNo:first.invNo, date:today, items:[{itemId:"QA-PUR-ITEM", warehouseId:"WH-1", qty:200, unitPrice:30}], paid:3000}, db);
+    const first = TxService.savePurchase({date:today, supplierId:"QA-SUPPLIER", items:[{itemId:"QA-PUR-ITEM", warehouseId:"WH-1", qty:100, unitPrice:20}], paid:1000}, db);
+    TxService.savePurchase({id:first.id, invNo:first.invNo, date:today, supplierId:"QA-SUPPLIER", items:[{itemId:"QA-PUR-ITEM", warehouseId:"WH-1", qty:200, unitPrice:30}], paid:3000}, db);
     const linked = db.stockTx.filter(x => x.refId === first.id);
     assert(linked.length === 1, "تعديل الفاتورة أنشأ أكثر من حركة وارد مرتبطة بها");
     assert(linked[0].direction === "in" && linked[0].qty === 200 && linked[0].unitCost === 30, "حركة الوارد لا تطابق الفاتورة المعدلة");
@@ -8806,7 +8810,7 @@ QAEngine.runAll = async function() {
   await add("V7.1+: حذف فاتورة شراء يعكس المخزون بالكامل", async () => withAdmin(db => {
     const today = Utils.today();
     db.items = [{id:"QA-DELETE-ITEM", name:"QA Delete Item", qty:0, unitCost:0, warehouseId:"WH-1", unit:"كيلو"}];
-    const first = TxService.savePurchase({date:today, items:[{itemId:"QA-DELETE-ITEM", warehouseId:"WH-1", qty:75, unitPrice:18}], paid:0}, db);
+    const first = TxService.savePurchase({date:today, supplierId:"QA-SUPPLIER", items:[{itemId:"QA-DELETE-ITEM", warehouseId:"WH-1", qty:75, unitPrice:18}], paid:0}, db);
     TxService.deletePurchase(first.id, db);
     assert(!db.purchases.some(x => x.id === first.id), "الفاتورة ما زالت موجودة بعد الحذف");
     assert(!db.stockTx.some(x => x.refId === first.id), "حركة المخزون المرتبطة بالفاتورة لم تُحذف");
@@ -8823,12 +8827,13 @@ QAEngine.runAll = async function() {
       const today = Utils.today();
       db.items[0].qty = 50;
       db.items[0].unitCost = 10;
-      db.purchases = [{id:"QA-ROLLBACK-PUR", invNo:"QA-ROLLBACK-001", date:today, supplierId:"", cycleId:"", warehouseId:"WH-1", items:[{itemId:"QA-ROLLBACK-ITEM", warehouseId:"WH-1", qty:50, unitPrice:10, total:500}], total:500, paid:0, remaining:500, paymentMethod:"نقدي (خزنة)", accountId:"", partnerId:"", notes:""}];
+      db.suppliers = [{id:"QA-SUPPLIER",name:"QA Supplier"}];
+      db.purchases = [{id:"QA-ROLLBACK-PUR", invNo:"QA-ROLLBACK-001", date:today, supplierId:"QA-SUPPLIER", cycleId:"", warehouseId:"WH-1", items:[{itemId:"QA-ROLLBACK-ITEM", warehouseId:"WH-1", qty:50, unitPrice:10, total:500}], total:500, paid:0, remaining:500, paymentMethod:"نقدي (خزنة)", accountId:"", partnerId:"", notes:""}];
       db.stockTx = [{id:"QA-ROLLBACK-STX", date:today, itemId:"QA-ROLLBACK-ITEM", warehouseId:"WH-1", direction:"in", type:"مشتريات", qty:50, unitCost:10, totalCost:500, refId:"QA-ROLLBACK-PUR"}];
       const before = JSON.stringify(db);
       StorageEngine.save = () => false;
       let failed = false;
-      try { TxService.savePurchase({id:"QA-ROLLBACK-PUR", invNo:"QA-ROLLBACK-001", date:today, items:[{itemId:"QA-ROLLBACK-ITEM", warehouseId:"WH-1", qty:90, unitPrice:15}], paid:0}, db); }
+      try { TxService.savePurchase({id:"QA-ROLLBACK-PUR", invNo:"QA-ROLLBACK-001", date:today, supplierId:"QA-SUPPLIER", items:[{itemId:"QA-ROLLBACK-ITEM", warehouseId:"WH-1", qty:90, unitPrice:15}], paid:0}, db); }
       catch (_) { failed = true; }
       assert(failed, "كان يجب رفض التعديل عند فشل الحفظ");
       assert(JSON.stringify(db) === before, "البيانات لم تعد إلى حالتها السابقة بعد فشل الحفظ");
@@ -8865,8 +8870,9 @@ QAEngine.runAll = async function() {
     db.items = [{ id:"QA-ITEM", code:"QA-1", name:"علف اختبار", category:"أعلاف", unit:"كيلو", qty:0, unitCost:0, minQty:0, warehouseId:"WH-1" }];
     const previousUser = AuthService.currentUser; AuthService.currentUser = db.users[0];
     try {
-      const first = TxService.savePurchase({ date:Utils.today(), items:[{itemId:"QA-ITEM", warehouseId:"WH-1", qty:100, unitPrice:20}], paid:500, paymentMethod:"نقدي (خزنة)" }, db);
-      TxService.savePurchase({ id:first.id, invNo:first.invNo, date:Utils.today(), items:[{itemId:"QA-ITEM", warehouseId:"WH-1", qty:50, unitPrice:30}], paid:600, paymentMethod:"نقدي (خزنة)" }, db);
+      db.suppliers=[{id:"QA-SUPPLIER",name:"QA Supplier"}];
+      const first = TxService.savePurchase({ date:Utils.today(), supplierId:"QA-SUPPLIER", items:[{itemId:"QA-ITEM", warehouseId:"WH-1", qty:100, unitPrice:20}], paid:500, paymentMethod:"نقدي (خزنة)" }, db);
+      TxService.savePurchase({ id:first.id, invNo:first.invNo, date:Utils.today(), supplierId:"QA-SUPPLIER", items:[{itemId:"QA-ITEM", warehouseId:"WH-1", qty:50, unitPrice:30}], paid:600, paymentMethod:"نقدي (خزنة)" }, db);
       assert(db.purchases.length===1, "تكرر سجل فاتورة الشراء بعد التعديل");
       assert(db.stockTx.filter(x=>x.refId===first.id).length===1, "حركات المخزون المرتبطة بالفاتورة ليست حركة واحدة");
       assert(db.treasuryTx.filter(x=>x.refId===first.id).length===1, "حركات الخزنة المرتبطة بالفاتورة ليست حركة واحدة");
@@ -8880,7 +8886,8 @@ QAEngine.runAll = async function() {
     db.items = [{ id:"QA-ITEM", code:"QA-1", name:"علف اختبار", category:"أعلاف", unit:"كيلو", qty:0, unitCost:0, minQty:0, warehouseId:"WH-1" }];
     const previousUser = AuthService.currentUser; AuthService.currentUser = db.users[0];
     try {
-      const purchase = TxService.savePurchase({ date:Utils.today(), items:[{itemId:"QA-ITEM", warehouseId:"WH-1", qty:75, unitPrice:24}], paid:900, paymentMethod:"نقدي (خزنة)" }, db);
+      db.suppliers=[{id:"QA-SUPPLIER",name:"QA Supplier"}];
+      const purchase = TxService.savePurchase({ date:Utils.today(), supplierId:"QA-SUPPLIER", items:[{itemId:"QA-ITEM", warehouseId:"WH-1", qty:75, unitPrice:24}], paid:900, paymentMethod:"نقدي (خزنة)" }, db);
       TxService.deletePurchase(purchase.id, db);
       assert(!db.purchases.some(x=>x.id===purchase.id), "فاتورة الشراء ما زالت موجودة بعد الحذف");
       assert(!db.stockTx.some(x=>x.refId===purchase.id), "حركة وارد المخزون لم تُحذف");
@@ -8894,8 +8901,9 @@ QAEngine.runAll = async function() {
     db.cycles = [{ id:"QA-CYCLE", name:"دورة اختبار", initialCount:100, startDate:Utils.today(), status:"نشطة", locked:false, logs:[] }];
     const previousUser = AuthService.currentUser; AuthService.currentUser = db.users[0];
     try {
-      const first = TxService.saveSale({ date:Utils.today(), cycleId:"QA-CYCLE", birdsCount:20, totalWeightKg:40, pricePerKg:60, paid:1000, paymentMethod:"نقدي (خزنة)" }, db);
-      TxService.saveSale({ id:first.id, invNo:first.invNo, date:Utils.today(), cycleId:"QA-CYCLE", birdsCount:10, totalWeightKg:25, pricePerKg:70, paid:1200, paymentMethod:"نقدي (خزنة)" }, db);
+      db.customers=[{id:"QA-CUSTOMER",name:"QA Customer"}];
+      const first = TxService.saveSale({ date:Utils.today(), customerId:"QA-CUSTOMER", cycleId:"QA-CYCLE", birdsCount:20, totalWeightKg:40, pricePerKg:60, paid:1000, paymentMethod:"نقدي (خزنة)" }, db);
+      TxService.saveSale({ id:first.id, invNo:first.invNo, date:Utils.today(), customerId:"QA-CUSTOMER", cycleId:"QA-CYCLE", birdsCount:10, totalWeightKg:25, pricePerKg:70, paid:1200, paymentMethod:"نقدي (خزنة)" }, db);
       assert(db.sales.length===1, "تكرر سجل فاتورة البيع بعد التعديل");
       assert(db.treasuryTx.filter(x=>x.refId===first.id).length===1, "حركات التحصيل المرتبطة بالفاتورة ليست حركة واحدة");
       assert(db.treasuryTx.find(x=>x.refId===first.id).amount===1200, "قيمة التحصيل القديمة لم تستبدل بالقيمة الجديدة");
@@ -8908,7 +8916,8 @@ QAEngine.runAll = async function() {
     db.cycles = [{ id:"QA-CYCLE", name:"دورة اختبار", initialCount:100, startDate:Utils.today(), status:"نشطة", locked:false, logs:[] }];
     const previousUser = AuthService.currentUser; AuthService.currentUser = db.users[0];
     try {
-      const sale = TxService.saveSale({ date:Utils.today(), cycleId:"QA-CYCLE", birdsCount:15, totalWeightKg:30, pricePerKg:65, paid:800, paymentMethod:"نقدي (خزنة)" }, db);
+      db.customers=[{id:"QA-CUSTOMER",name:"QA Customer"}];
+      const sale = TxService.saveSale({ date:Utils.today(), customerId:"QA-CUSTOMER", cycleId:"QA-CYCLE", birdsCount:15, totalWeightKg:30, pricePerKg:65, paid:800, paymentMethod:"نقدي (خزنة)" }, db);
       TxService.deleteSale(sale.id, db);
       assert(!db.sales.some(x=>x.id===sale.id), "فاتورة البيع ما زالت موجودة بعد الحذف");
       assert(!db.treasuryTx.some(x=>x.refId===sale.id), "حركة التحصيل لم تُحذف من الخزنة");
@@ -8922,11 +8931,12 @@ QAEngine.runAll = async function() {
     AuthService.currentUser = db.users[0]; window.DB = db;
     try {
       StorageEngine.save = () => true; // isolate QA data; never write mock data to real localStorage
-      const purchase = TxService.savePurchase({ date:Utils.today(), items:[{itemId:"QA-ITEM", warehouseId:"WH-1", qty:20, unitPrice:10}], paid:100, paymentMethod:"نقدي (خزنة)" }, db);
+      db.suppliers=[{id:"QA-SUPPLIER",name:"QA Supplier"}];
+      const purchase = TxService.savePurchase({ date:Utils.today(), supplierId:"QA-SUPPLIER", items:[{itemId:"QA-ITEM", warehouseId:"WH-1", qty:20, unitPrice:10}], paid:100, paymentMethod:"نقدي (خزنة)" }, db);
       const before = JSON.stringify({ purchases:db.purchases, stockTx:db.stockTx, treasuryTx:db.treasuryTx, items:db.items });
       StorageEngine.save = () => false;
       let rejected = false;
-      try { TxService.savePurchase({ id:purchase.id, invNo:purchase.invNo, date:Utils.today(), items:[{itemId:"QA-ITEM", warehouseId:"WH-1", qty:40, unitPrice:15}], paid:300, paymentMethod:"نقدي (خزنة)" }, db); }
+      try { TxService.savePurchase({ id:purchase.id, invNo:purchase.invNo, date:Utils.today(), supplierId:"QA-SUPPLIER", items:[{itemId:"QA-ITEM", warehouseId:"WH-1", qty:40, unitPrice:15}], paid:300, paymentMethod:"نقدي (خزنة)" }, db); }
       catch (_) { rejected = true; }
       assert(rejected, "لم يرفض النظام العملية عند فشل الحفظ");
       const after = JSON.stringify({ purchases:db.purchases, stockTx:db.stockTx, treasuryTx:db.treasuryTx, items:db.items });
@@ -9155,7 +9165,8 @@ QAEngine.runAll = async function() {
       db.cycles=[{id:"QA-TIME-CYCLE",name:"Same-day chronology",startDate:today,endDate:today,initialCount:100,chickPrice:0,allocatedRent:0,status:"نشطة",locked:false,logs:[]}];
       TxService.saveDailyLog("QA-TIME-CYCLE",{date:today,mortality:0,feedKg:50,feedItemId:item.id,warehouseId:item.warehouseId},db);
       const issue=db.stockTx.find(x=>x.refId && x.direction==="out");
-      TxService.savePurchase({date:today,items:[{itemId:item.id,warehouseId:item.warehouseId,qty:100,unitPrice:20}],paid:0,paymentMethod:"آجل"},db);
+      db.suppliers=[{id:"QA-SUPPLIER",name:"QA Supplier"}];
+      TxService.savePurchase({date:today,supplierId:"QA-SUPPLIER",items:[{itemId:item.id,warehouseId:item.warehouseId,qty:100,unitPrice:20}],paid:0,paymentMethod:"آجل"},db);
       const receipt=db.stockTx.find(x=>x.refId && x.direction==="in");
       assert(issue && receipt && Number(issue.timestamp)>0 && Number(receipt.timestamp)>Number(issue.timestamp),"حركات المخزون الجديدة لا تحفظ ترتيب وقت التسجيل");
       const state=InventoryEngine.recalculateMWAC(db,false)[item.id];
