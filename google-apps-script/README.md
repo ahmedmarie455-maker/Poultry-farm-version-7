@@ -1,52 +1,41 @@
-# Mar3y ERP V7 — Google Drive Backup Setup
+# Mar3y ERP V7 — Google Drive Backup
 
-This Apps Script is a small backup bridge only. It does not host the ERP or replace local storage.
+This folder documents the Apps Script backup bridge already used by the ERP.
 
-## 1. Create the Apps Script project
+## Existing working deployment
 
-1. Open https://script.google.com/ while signed in to the Google account that owns the Drive backups.
-2. Create a new project named **Mar3y ERP Drive Backup**.
-3. Replace the contents of `Code.gs` with the code in this folder.
-4. Open **Project Settings → Script Properties → Add script property**.
-5. Set the property name to `MAR3Y_BACKUP_TOKEN` and the value to a newly generated, random secret (at least 32 characters). Do not reuse an account password or a secret already pasted into a chat.
-6. Save the project. The token is stored in Script Properties, not in the source code.
+**Keep using the current deployed Web App.** You do not need to create a new Apps Script project, edit `Code.gs`, create a new deployment, change its URL, or replace its existing token for this integration work.
 
-## 2. Deploy
+In ERP Settings → Cloud Backup, keep the current Web App URL and token as they are. The ERP's Test connection sends the authenticated `ping` action and accepts the existing response contract:
 
-For an existing deployment, open **Deploy → Manage deployments**, edit the Web App deployment, select **New version**, and deploy. This normally preserves the existing `/exec` URL. For a first deployment, choose **Deploy → New deployment**.
+```json
+{
+  "ok": true,
+  "hasBackup": true,
+  "latestRevision": 123456789
+}
+```
 
-1. Select type **Web app**.
-2. Set **Execute as: Me**.
-3. Set **Who has access: Anyone**. The script checks the shared secret before reading or writing backups.
-4. Deploy and authorize Google Drive access when prompted.
-5. Copy the Web App URL ending in `/exec` and use that URL in ERP Settings.
+When no backup exists yet, `hasBackup` is `false` and `latestRevision` is `0`. The ping does not restore, upload, or overwrite backup data.
 
-## 3. Configure Mar3y ERP
+## Normal operation
 
-In ERP Settings → Cloud Backup:
+- Use **Test connection** to confirm the current URL and token still work.
+- Use **Upload to Cloud Now** to upload a backup.
+- Automatic upload can remain enabled in ERP Settings.
+- On another device, enter the same existing Web App URL and token, then use **Restore Latest Backup**.
+- Keep one primary editing device in this phase. Concurrent independent editing is not merged.
 
-- Paste the Web App URL.
-- Paste the exact same secret from Script Properties into the Backup Token field.
-- Enable automatic backup after save.
-- Save the settings.
-- Use **Test connection** first. It validates the token and performs read-only Google Drive access checks, including the configured backup folder/latest file when present. It does not restore, create folders/files, or change backup data.
-- Use **Upload to Cloud Now** once to create the first backup.
+The script stores up to 30 timestamped backup files in the **Mar3y ERP Backups** Drive folder.
 
-The script creates a **Mar3y ERP Backups** folder in the Google account's Drive and retains up to 30 timestamped backup files.
+## Important security and restore notes
 
-## 4. Restore on another device
+- Backup payloads exclude local passwords, password hashes/salts, manager recovery PIN, Apps Script URL, and shared token.
+- Restore preserves the current device's local credentials and backup configuration.
+- On a clean device, built-in default accounts require a password change. Custom accounts without local credentials are restored disabled and must be recreated/reset by the administrator.
+- The shared token is stored in the device's local app settings. Anyone with full access to browser/device storage may be able to retrieve it. This bridge is a simple private backup transport, not enterprise-grade identity or concurrent multi-user authorization.
+- A backup is successful only when Apps Script returns a successful JSON response. If the browser blocks access to the Apps Script response, do not treat the upload as successful.
 
-1. Open the same deployed V7 app on the new device.
-2. Open Settings → Cloud Backup.
-3. Enter the same Web App URL and secret token.
-4. Save settings, then choose **Restore Latest Backup**.
-5. Review the local-newer-data warning if it appears.
+## Changes to the Apps Script
 
-## Important security and operating notes
-
-- The backup payload intentionally excludes local passwords, password hashes/salts, the manager recovery PIN, the Apps Script URL, and the shared token.
-- On a device that already has local user credentials, restore keeps those credentials while restoring the users' names, roles, permissions, and active status.
-- On a clean device, built-in default accounts can use that device's default credentials and must change them. Custom accounts without local credentials are restored disabled and must be recreated/reset by the administrator.
-- The shared token must be a newly generated random secret of at least 32 characters. It is stored in that device's local app settings. Anyone with full access to the device/browser storage can potentially retrieve it. This is a simple private backup bridge, not enterprise-grade identity or multi-user authorization.
-- Use one primary editing device in this phase. Other devices should restore the latest backup; concurrent independent editing is not merged.
-- A backup is considered successful only when Apps Script returns a successful JSON response. If the browser blocks cross-origin access to the Apps Script response, do not treat the upload as successful; test from the deployed app before relying on it.
+No Apps Script change is required or requested for the current integration. The deployed script and its existing URL/token remain the source of truth. Do not redeploy or rotate the token as part of this Release Candidate work.
