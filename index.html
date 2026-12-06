@@ -8220,7 +8220,6 @@ QAEngine.runAll = async function() {
     near(closed.profitAllocationSnapshot.netProfit,750,"لقطة الإغلاق بعد خصم مصروف OPEX");
   }));
 
-  return results;
   await test("V7.6 QA: الحركات اليدوية للخزنة والبنك تتحقق من التاريخ والحساب وتحفظ ذرياً", async()=>withAdmin(async db=>{
     db.treasuries=[{id:"QA-CASH-ACCOUNT",name:"QA Cash",openingBalance:1000}];
     db.banks=[{id:"QA-BANK-ACCOUNT",name:"QA Bank",openingBalance:2000}];
@@ -8243,6 +8242,9 @@ QAEngine.runAll = async function() {
     assert(futureRejected&&accountRejected&&typeRejected&&amountRejected,"لم تُرفض جميع الحركات اليدوية غير الصالحة");
     assert(before===JSON.stringify({cash:db.treasuryTx,bank:db.bankTx,audit:db.auditLogs}),"تغيرت الأرصدة أو السجلات بعد رفض حركة يدوية غير صالحة");
   }));
+
+  return results;
+
 
 };
 

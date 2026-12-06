@@ -30,3 +30,10 @@ test("atomic cash/bank transaction service validates dates, directions, positive
     'd.treasuryTx : d.bankTx'
   ]) assert.ok(service.includes(marker), "missing cash/bank safeguard: " + marker);
 });
+
+test("manual cash/bank QA scenario is executed before the in-app QA suite returns", () => {
+  const wrapper = html.indexOf("const _mar3yCompleteRunAll");
+  const scenario = html.indexOf("V7.6 QA: الحركات اليدوية للخزنة والبنك تتحقق من التاريخ والحساب وتحفظ ذرياً", wrapper);
+  const returned = html.indexOf("return results;", wrapper);
+  assert.ok(wrapper >= 0 && scenario > wrapper && returned > scenario, "cash/bank QA scenario must run before the QA suite returns");
+});
