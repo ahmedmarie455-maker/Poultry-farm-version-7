@@ -261,3 +261,14 @@ Validation on exact code/test head `574b73e7d8abdab1621db71e2d9692c24850d9fc`:
 - Chromium Staging smoke passed **2/2**; the authenticated, read-only Staging journey asserted all 18 selected finance QA scenarios passed and no REST write requests occurred.
 
 No Production, Pages, or Apps Script changes occurred. PR #5 remains Draft and unmerged. Inventory WIP/COGS valuation and accounting-policy sign-off remain separate release gates.
+
+## Customer and supplier ledger integrity follow-up — 6 December 2026
+
+A further review found that the customer/supplier directory's delete action removed the party master record without checking for an opening balance, linked sales/purchase invoices, or independent receipts/payments. That could orphan historical records and remove their balances from party-level aggregation.
+
+- Party deletion now runs through the atomic transaction service and is rejected when an opening balance or any linked invoice/payment exists. Empty party records with no financial history can still be deleted.
+- The party statement already uses a chronological row builder; its existing regression covers opening advances, chronological order and reconciliation to the customer/supplier balance calculation.
+- Added a regression covering protected supplier/customer history, non-zero opening balances, and deletion of a truly empty party.
+- The authenticated Staging browser smoke now requires **22** selected finance QA scenarios. This is a test expectation; validation must be recorded only after the new CI runs complete.
+
+This safeguard does not add payment allocation to individual invoices, edit/delete workflows for posted party payments, or a formal double-entry subledger. Customer receipts and supplier payments remain party-level ledger movements, and current reports remain management summaries rather than a complete accrual ledger.
