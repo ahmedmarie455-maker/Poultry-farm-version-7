@@ -24,3 +24,9 @@ The repository now contains all nine migration files corresponding to the nine a
 - Do not replay these already-applied migrations on the connected production project.
 - Before using Supabase CLI against this project, compare local and remote migration histories and reconcile with the appropriate history-repair workflow; do not blindly run `db push`.
 - Future schema changes must be authored as new timestamped migrations, reviewed, tested in a separate staging project, and only then considered for production.
+
+## Current candidate history boundary — 6 December 2026
+
+The current Release Candidate is `release/final-integration` at `a3d63c1a75930ff83d793c47734d27c57355f25d`. The repository tracks 26 Staging migration files, matching the reported 26 applied Staging migrations. Production remains at 9 applied records. The 17 additional Staging migration records must be reconciled against the live Production ledger, individually reviewed and rehearsed in order before cutover. Do not replay already-applied Staging migrations and do not run `supabase db push` blindly.
+
+The current CI runs #467 (push) and #468 (pull request) passed at this release head, including the 26-file migration check, 48/48 Node tests and 2/2 Chromium smoke tests. These checks verify repository artifacts and Staging code paths; they do not apply migrations to Production or certify Production readiness.

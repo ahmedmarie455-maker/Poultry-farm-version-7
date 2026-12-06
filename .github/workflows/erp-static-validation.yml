@@ -2,9 +2,9 @@ name: ERP static validation
 
 on:
   pull_request:
-    branches: [main, feature/supabase-auth-integration, feature/purchases-cloud-ui]
+    branches: [main, feature/supabase-auth-integration, feature/purchases-cloud-ui, test/staging-browser-smoke]
   push:
-    branches: [feature/supabase-auth-integration, feature/purchases-cloud-ui]
+    branches: [feature/supabase-auth-integration, feature/purchases-cloud-ui, release/final-integration]
   workflow_dispatch:
 
 jobs:
@@ -92,7 +92,8 @@ jobs:
           if (!serviceWorker.includes('./js/cloud-migration-planner.js')) throw new Error('Cloud migration planner is not precached for offline app-shell loading');
           if (!serviceWorker.includes('./js/partner-allocation-engine.js')) throw new Error('Partner allocation engine is not precached for offline app-shell loading');
           if (!migrationPlanner.includes('syncReady: false') || !migrationPlanner.includes('writesEnabled: false')) throw new Error('Migration preview must remain read-only');
-          if (!/mar3y-erp-v19/.test(serviceWorker)) throw new Error('Service worker cache version was not bumped for the new app-shell asset');
+          const cacheVersion = (serviceWorker.match(/const CACHE_VERSION = ['"]mar3y-erp-v(\d+)['"]/) || [])[1];
+          if (!cacheVersion || Number(cacheVersion) <= 20) throw new Error('Service worker cache version must be newer than v20 for updated app-shell assets');
           console.log('Validated ' + scripts.length + ' inline JavaScript blocks, the Supabase data layer, and ' + required.length + ' integration safeguards.');
           NODE
 
@@ -122,14 +123,17 @@ jobs:
           20261204181618_add_inventory_account_mapping_rpc.sql
           20261204182233_guard_purchase_partner_amount_precision.sql
           20261204184700_restrict_inventory_item_mapping_column.sql
+            20261206091855_revoke_unused_security_definer_rpcs.sql
+            20261206092522_revoke_unused_create_organization_rpc.sql
+            20261206113300_harden_public_function_default_privileges.sql
           )
           for file in "${expected[@]}"; do
             test -s "supabase/migrations/$file" || { echo "Missing migration: $file"; exit 1; }
           done
-          echo "All twenty-three applied Supabase migration files are tracked."
+          echo "All twenty-six tracked Staging Supabase migration files are present."
 
       - name: Run Supabase and migration-planner unit tests
-        run: node --test tests/supabase-data-layer.test.js tests/cloud-migration-planner.test.js tests/partner-allocation-engine.test.js tests/auth-recovery-regression.test.js tests/database-security-migrations.test.js tests/supabase-transaction-layer.test.js tests/cloud-purchase-ui-regression.test.js
+        run: node --test tests/supabase-data-layer.test.js tests/cloud-migration-planner.test.js tests/partner-allocation-engine.test.cjs tests/auth-recovery-regression.test.js tests/database-security-migrations.test.js tests/supabase-transaction-layer.test.js tests/cloud-purchase-ui-regression.test.js tests/google-apps-script-backup.test.cjs tests/manual-cash-account-regression.test.cjs
 
       - name: Install pinned Playwright Test
         run: npm install --no-save --no-package-lock @playwright/test@1.65.2
