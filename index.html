@@ -3536,6 +3536,7 @@ const TxService = {
   savePartyPayment(data, db = window.DB) {
     AuthService.assert("add", data.partyType === "supplier" ? "suppliers" : "customers");
     if (data.partyType !== "supplier" && data.partyType !== "customer") throw new Error("نوع الطرف غير صحيح؛ اختر مورداً أو عميلاً.");
+    if (data.partyType === "customer" && data.paymentMethod === "دفع مباشر من شريك") throw new Error("لا يمكن تسجيل تحصيل عميل كتمويل مباشر من شريك؛ سجّل التحصيل من خزنة أو حساب بنكي، وسجّل مساهمة الشريك بصورة مستقلة عند الحاجة.");
     return this.runAtomic(d => {
       const parties = data.partyType === "supplier" ? (d.suppliers || []) : (d.customers || []);
       if (!data.partyId || !parties.some(party => party.id === data.partyId)) throw new Error("العميل أو المورد المحدد غير موجود؛ لم يتم تسجيل الدفعة.");
@@ -9130,6 +9131,10 @@ QAEngine.runAll = async function() {
       } catch (_) { rejected=true; }
       assert(rejected,"تم قبول تحصيل عميل ممول مباشرة من شريك");
       assert(db.partyPayments.length===0 && db.partnerTx.length===0 && db.treasuryTx.length===0 && db.bankTx.length===0,"تم إنشاء أثر دفترية أو نقدي رغم رفض طريقة التحصيل");
+      db.suppliers=[{id:"QA-SUPPLIER",name:"مورد اختبار",openingBalance:0}];
+      const supplierPayment=TxService.savePartyPayment({partyType:"supplier",partyId:"QA-SUPPLIER",amount:100,paymentMethod:"دفع مباشر من شريك",partnerId:"QA-PARTNER"},db);
+      assert(db.partyPayments.length===1 && db.partnerTx.length===1 && db.partnerTx[0].refId===supplierPayment.id && db.partnerTx[0].capitalClass==="opex","لم تُسجل دفعة المورد الممولة من الشريك كمساهمة رأسمالية واحدة");
+      assert(db.treasuryTx.length===0 && db.bankTx.length===0,"تم إنشاء حركة خزنة أو بنك وهمية للدفع المباشر من الشريك");
     } finally { AuthService.currentUser=priorUser; }
   });
 
