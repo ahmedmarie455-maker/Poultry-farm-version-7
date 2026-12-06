@@ -117,6 +117,8 @@ test("Apps Script fails closed when the Script Property token is missing or inco
   const h = createHarness();
   const payload = { action: "backup", token: "wrong", backup: { settings: {}, _lastSavedAt: 1 } };
   assert.equal(h.post(payload).error, "Unauthorized");
+  h.setToken("too-short");
+  assert.equal(h.post({ ...payload, token: "too-short" }).error, "Unauthorized");
   h.setToken("test-secret-32-characters-minimum");
   assert.equal(h.post(payload).error, "Unauthorized");
 });
@@ -168,6 +170,26 @@ test("backup retention keeps the latest file plus no more than 29 older versions
   }
   assert.equal(h.activeFileCount(), 30);
   assert.equal(h.post({ action: "restore", token }).revision, 35);
+});
+
+
+test("authenticated ping reports backup presence without returning or changing backup data", () => {
+  const h = createHarness();
+  const token = "test-secret-32-characters-minimum";
+  h.setToken(token);
+  assert.deepEqual(h.post({ action: "ping", token }), {
+    ok: true,
+    hasBackup: false,
+    latestRevision: 0
+  });
+  const backup = { settings: { farmName: "QA" }, _lastSavedAt: 4321 };
+  assert.equal(h.post({ action: "backup", token, backup }).ok, true);
+  assert.deepEqual(h.post({ action: "ping", token }), {
+    ok: true,
+    hasBackup: true,
+    latestRevision: 4321
+  });
+  assert.equal(h.activeFileCount(), 1);
 });
 
 test("the deployed source does not contain a hard-coded backup secret", () => {
