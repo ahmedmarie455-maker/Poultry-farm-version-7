@@ -93,12 +93,13 @@ test("Staging owner can sign in and load the cloud purchases workspace without c
       x.name.includes("رفض سداد فاتورة شراء بأكثر من إجماليها دون أثر نقدي أو مخزني") ||
       x.name.includes("كشف حساب العميل والمورد مرتب زمنياً") ||
       x.name.includes("منع حذف عميل أو مورد مرتبط بحركات مالية") ||
+      x.name.includes("تكلفة MWAC تحترم ترتيب الوارد والصرف في نفس اليوم") ||
       x.name.includes("رفض تحصيل العميل كتمويل مباشر من شريك") ||
       x.name.includes("رفض دفعة لطرف غير موجود") ||
       x.name.includes("رفض مبلغ سداد شراء سالب")
     );
   });
-  expect(allocationQa).toHaveLength(23);
+  expect(allocationQa).toHaveLength(24);
   expect(allocationQa.filter(x => !x.pass)).toEqual([]);
 
   const settingsNav = page.locator("#sidebar-nav .nav-item").filter({ hasText: "الإعدادات وفحص QA" }).first();
