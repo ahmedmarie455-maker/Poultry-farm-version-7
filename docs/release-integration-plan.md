@@ -188,3 +188,25 @@ The regression scenario now verifies all three outcomes: future shared costs do 
 - The authenticated Staging browser journey remains read-only; no Production, Pages, or Apps Script changes occurred.
 
 PR #5 remains Draft. Live acceptance, accounting-policy sign-off, and Production cutover remain separate gates.
+
+
+## Daily feed-cost integrity correction — 6 December 2026
+
+A review found that daily logs could record feed quantity without linking a stock item and without recording any feed cost. In that path the cycle profit engine counted the feed quantity for FCR but used a zero feed cost, overstating the apparent cycle result. The feed-item selector also contained an unconditional filter clause, so unrelated inventory items could appear as feed choices.
+
+Corrections:
+- If a daily log deducts a selected feed item from stock, feed cost is calculated from the selected warehouse's current MWAC average and the linked stock movement remains the source of inventory reduction.
+- If feed is recorded without a stock deduction, the user must enter the total feed cost for that day; a positive feed quantity with no stock item and no positive manual cost is rejected atomically.
+- The daily-log modal exposes the manual cost field only when no stock item is selected.
+- Feed choices are limited to items whose category or name identifies feed, instead of showing every inventory item.
+- Editing a stock-linked daily log continues to replace the linked stock movement rather than duplicate it; regression checks now also verify that the feed cost in cycle metrics changes with the edited quantity.
+
+Added QA scenario: `V7.2 QA: اليومية دون خصم مخزن تتطلب تكلفة علف يدوية`. The Staging browser test now requires **14** selected finance QA scenarios to be present and passing.
+
+- Application change: `cb29d5ac6f1c10baaea0c2f745a0dea590e26a97`.
+- Finance regression tests: `d90a0f6b0efc42e6469452275cb264a404f90688`.
+- Browser assertion: `2b6a3ec3b58850ae7ebd3a67aea4ac8adeb416ae`.
+- GitHub Actions push **#507** and pull-request **#508** both passed on exact head `2b6a3ec3b58850ae7ebd3a67aea4ac8adeb416ae`.
+- CI reported **48/48** Node/Supabase/migration-planner tests passed, **0** failed; Chromium Staging smoke passed **2/2**. The authenticated browser test asserts all 14 selected finance QA scenarios pass and remained read-only.
+
+This does not settle accounting treatment for feed/chick/WIP valuation, shared overhead, COGS, mortality or depreciation. No Production, Pages or Apps Script changes occurred. PR #5 remains Draft and unmerged.
