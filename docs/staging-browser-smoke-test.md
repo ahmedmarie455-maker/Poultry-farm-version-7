@@ -302,3 +302,12 @@ The authenticated, read-only Staging browser journey now selects and requires **
 The latest PR validation is Actions run **#569** on application commit `38fe84f1ae3006933e36408ca5475222adfdc635` and browser assertion commit `2008caab30d7e9a8463f7564b789d763768d5287`: **48/48** Node/Supabase/migration-planner tests passed, Chromium smoke **2/2** passed, all 24 selected finance QA scenarios passed, and the authenticated journey asserted zero REST write requests.
 
 This remains read-only Staging browser validation. It does not substitute for live Google Drive upload/restore/conflict acceptance, password recovery, or a real company-data multi-line purchase.
+
+## Finance QA coverage extension — 6 December 2026
+
+The authenticated, read-only Staging smoke now requires **34** selected finance QA scenarios. The latest additions verify:
+- Unassigned cash/general sale and purchase balances remain visible as separate receivables/payables in the Balance Sheet and are included in total assets/liabilities.
+- Invalid non-empty customer/supplier references are rejected while intentionally blank cash/general party references remain supported.
+- Posted financial and stock movements reject invalid or future dates, preventing a future-dated stock receipt from increasing today's available MWAC stock.
+
+Application commit: `95e275df0b0f88c5e519362c7d1fbf91da2345c9`; browser assertion commit: `c30ac27b7d37f1240c04fb9e812e2633bd6ed89c`. PR Actions run **#599** was still in progress when this note was written. The additions are pending exact-head CI validation until that run completes successfully.
