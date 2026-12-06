@@ -162,3 +162,13 @@ A read-only PostgreSQL catalog comparison was run against both connected Supabas
 This does **not** show a current anonymous SELECT/INSERT/UPDATE/DELETE path through the table grants or an anon RLS policy. It does show least-privilege gaps and a default exposure risk for future public functions. Production must remain unchanged until a verified backup, migration-ledger reconciliation, ordered migration review/rehearsal, and explicit release approval are complete. Production has 17 migration records fewer than the 26-migration Staging candidate; do not run `supabase db push` blindly.
 
 The Release Candidate's application/security head `85c100d6bdb24d2d262e757986613082fedf408a` passed Actions **#465/#466**: 26 migration files tracked, 48/48 Node tests passed, and 2/2 Chromium Staging tests passed. The 11 internal finance QA scenarios also passed. No Production schema/data/Auth change was made.
+
+## Current cutover status — 6 December 2026
+
+The Release Candidate head `a3d63c1a75930ff83d793c47734d27c57355f25d` is the current release integration branch. Staging has 26 applied migrations and all 26 are tracked. Production remains unchanged at 9 applied migrations, leaving 17 migration records for reconciliation and ordered review. No Production migration, data, or Auth change was made.
+
+The current Production privilege findings remain: RLS is enabled on all 19 public application tables; there are no anon CRUD table grants or anon/PUBLIC RLS policies, but `anon` retains `TRUNCATE`, `TRIGGER`, and `REFERENCES` on 10 tables and `authenticated` retains those privileges on all 19. New functions created under Production's current defaults still inherit EXECUTE for `PUBLIC`, `anon`, and `authenticated`. Include both table-grant and function-default hardening in the reviewed migration sequence; do not apply these changes automatically.
+
+The current branch's Actions runs #467 (push) and #468 (pull request) passed on the verified head: 48/48 Node tests, 2/2 Chromium Staging tests and 26 migration-file checks. The authenticated browser journey is read-only and includes 11 internal finance QA assertions. It does not constitute real invoice entry, live Drive/restore, email recovery or Production acceptance.
+
+PR #5 remains Draft, open and targeted at `test/staging-browser-smoke`. `main`, GitHub Pages, Production schema/data/Auth and the existing Apps Script deployment remain outside this work. Obtain a verified Production backup, reconcile the actual migration ledger, review and rehearse all 17 migrations in order, and obtain explicit cutover approval before any Production change.
