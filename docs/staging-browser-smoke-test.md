@@ -203,3 +203,7 @@ This section supersedes the earlier historical workflow/head counts and the earl
 - No migration was applied to either database as part of these test runs. Production remains outside this Staging browser test.
 
 The automated results are not substitutes for the remaining external acceptance checks: live Drive upload and restore on a second device; one live Staging password-recovery flow; company-data purchase acceptance; manual leaked-password protection review; accounting-policy approval; and a separately reviewed Production/Pages cutover.
+
+## Documentation-only follow-up — 6 December 2026
+
+After application/test head `0a101af654afb5487537cab6f6041207dfa67267` passed runs #442 and #443, three documentation-only commits advanced the branch to `72413b8d78ede6f2f4d799f8ee45fdd0a1783240`. GitHub Actions **#448 (push)** and **#449 (pull request)** both passed on this latest branch head. The same workflow checks passed again: 25 migration files tracked, 47/47 Node tests passed with no failures/skips, and 2/2 Chromium Staging browser tests passed. No application code, migrations, or backend data/settings changed in the documentation-only follow-up.
