@@ -128,3 +128,40 @@ Never use Production credentials, and never put a password in source code, a wor
 Run **Actions → ERP static validation → Run workflow** to execute the test manually after setting the secrets. It also runs for pull requests targeting `test/staging-browser-smoke`.
 
 This browser check validates login and read-only cloud loading only. A real invoice-entry test still requires the company's true supplier, partner, warehouse, inventory-item and finance-approved account-mapping data to be entered into Staging first. No sample company data is seeded automatically.
+
+
+## Current release candidate status — 2026-12-06
+
+This section supersedes the historical migration counts, RPC exposure counts, and purchases-UI descriptions in the earlier notes above.
+
+### Migration and database state
+
+- Supabase Staging has **25 applied migration records**. The release branch now tracks all 25 migration files, including `20261206092522_revoke_unused_create_organization_rpc.sql`, which was already applied in Staging and has been added to GitHub to restore source/history parity. Do not reapply it to Staging.
+- Supabase Production remains at its original **9 migrations**. No Production schema, Auth setting, user, or business data was changed.
+- The latest Staging catalog check shows that `public.create_purchase_invoice(jsonb)` and `public.set_inventory_item_account_mapping(uuid, uuid, text)` remain callable by `authenticated` intentionally. Both are SECURITY DEFINER entry points whose bodies check `auth.uid()` and the caller's owner/admin/accountant organization role. Anonymous and PUBLIC execution are denied.
+- Direct browser execution of `public.create_organization(text, text)`, `public.post_journal_entry(uuid)`, and `public.reverse_journal_entry(uuid, date, text)` is revoked. Internal helper SECURITY DEFINER routines are in the private schema and are not exposed as public RPC endpoints.
+- The current Staging Security Advisor still reports the two intentionally callable purchase/mapping endpoints and **Leaked Password Protection Disabled**. The latter is a release gate that requires a manual review and enablement in Supabase Authentication → Password Security, after confirming the project's plan and impact.
+
+### Current application and browser coverage
+
+- The Release Candidate includes the Supabase-authenticated Cloud Purchases workspace. The current Playwright authenticated Staging test signs in, opens Purchases, loads the cloud workspace, and checks that it uses the Staging project without REST writes. This passed on the earlier Release Candidate head in Actions runs #378 and #379 (2/2 Chromium tests in each run).
+- This browser journey is read-only. It does **not** create a real purchase invoice. The Staging organization still needs the company's actual suppliers, partners, warehouses, inventory items, and finance-approved inventory mappings before invoice entry can be accepted end to end.
+- The live password-reset email and recovery-link journey has not yet been re-verified in a browser. Automated recovery regression tests exist; the earlier Staging attempt hit Supabase email rate limiting. Verify the Auth redirect allow-list and recovery template, then test once on the Staging URL while preserving `?backend=staging`.
+- The supplied Mar3y logo is integrated into the login/sidebar and the PWA icon assets (192×192, 512×512, Apple touch 180×180, favicon 32×32, and SVG). The manifest and app shell reference these assets. The Service Worker is now `mar3y-erp-v25`. Actual installed Android/iOS launcher-icon refresh still needs device-level acceptance after a release is deployed.
+
+### Google Drive backup acceptance
+
+- The Release Candidate Apps Script health check now makes read-only Drive calls to verify Drive access and, when configured, the backup folder/latest file. The ERP UI reports success only when the Apps Script confirms Drive access.
+- A backup with a missing, zero, non-finite, or older revision is rejected once a newer cloud revision exists. Existing local-first queue/retry, recovery snapshot, redaction, restore settings preservation, and 30-version retention behavior remain covered by unit tests.
+- The Apps Script change is source-code validated only until a **new Web App version** is deployed from the user's Google account and configured with a newly generated random token of at least 32 characters in Script Properties and ERP Settings. Do not reuse the earlier token shared in chat. Then run Test connection, upload a small test snapshot, restore it in a second browser/device, and verify stale-revision rejection. No live Drive end-to-end test is claimed yet.
+
+### Cycle profit allocation and accounting boundary
+
+- Cycle close uses a review screen and calculates management compensation separately (default 25%, owner/admin configurable) from the residual partner pool allocated by positive, unrepaid capital balances. Partner loans are excluded; company-refundable deposits funded by a partner are included once as capital.
+- Closing is blocked when general expenses during the cycle period remain unallocated. The current net-profit basis is still an operational cycle calculation using cycle revenue and assigned direct costs; it is not yet a complete statutory profit figure or final overhead/COGS policy.
+- The saved allocation is a pending calculation snapshot only. It does not create a payable, GL posting, or payment. A separate distribution approval/correction/reversal/payment workflow is not implemented. Loss allocation remains separate and must follow the signed partner agreement. Do not use the snapshot as authority to pay partners.
+
+### Release safety
+
+- PR #5 remains Draft. `main`, GitHub Pages, and Supabase Production have not been updated. All original feature branches remain intact.
+- The CI results #378 and #379 refer to the earlier head `f80ef75`; the latest security migration, Drive verification, and service-worker changes require their own fresh CI run before considering the updated candidate validated.
