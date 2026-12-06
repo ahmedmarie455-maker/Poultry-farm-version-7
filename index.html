@@ -2600,6 +2600,22 @@ const ProductionEngine = {
     const directExpenses = Utils.round(
       (db.expenses || []).filter(e => e.cycleId === cycle.id && !e.isCapex).reduce((s, e) => s + Utils.num(e.amount, 0), 0), 2
     );
+    // General expenses dated within this cycle must be reviewed and allocated before a profit close.
+    // Do not silently omit shared farm overhead from the distributable-profit basis.
+    const cycleStartDate = String(cycle.startDate || cycle.startedOn || "");
+    const cycleEndDate = String(cycle.endDate || Utils.today());
+    const unallocatedExpenses = (db.expenses || []).filter(e => {
+      if (e.isCapex || e.cycleId) return false;
+      const expenseDate = String(e.date || "");
+      return !expenseDate || !cycleStartDate || (expenseDate >= cycleStartDate && expenseDate <= cycleEndDate);
+    }).map(e => ({
+      id: e.id || "",
+      date: e.date || "",
+      category: e.category || "",
+      description: e.description || "",
+      amount: Utils.num(e.amount, 0)
+    }));
+    const unallocatedExpenseAmount = Utils.round(unallocatedExpenses.reduce((sum, e) => sum + e.amount, 0), 2);
     const cycleLabor = Utils.round(
       (db.dailyLabor || []).filter(l => l.cycleId === cycle.id).reduce((s, l) => s + Utils.num(l.amount, 0), 0), 2
     );
@@ -2624,6 +2640,7 @@ const ProductionEngine = {
       totalProducedWeightKg, estLiveBiomassKg: Utils.round(estLiveBiomassKg, 2),
       actualFcr, correctedFcr, epef,
       chicksCost, rentCost, directExpenses, cycleLabor, totalCost,
+      unallocatedExpenses, unallocatedExpenseAmount,
       salesRevenue, otherRevenue, totalRevenue, netProfit,
       costPerBird, breakEvenPriceKg
     };
@@ -2934,6 +2951,14 @@ const TxService = {
         let snapshot = current.profitAllocationSnapshot || null;
         if (closingNow && !snapshot) {
           const metrics = ProductionEngine.getCycleMetrics(current, d);
+          if (metrics.unallocatedExpenses && metrics.unallocatedExpenses.length) {
+            const amount = Utils.round(metrics.unallocatedExpenseAmount, 2);
+            throw new Error(
+              "لا يمكن إغلاق الدورة واعتماد لقطة توزيع الأرباح قبل مراجعة " +
+              metrics.unallocatedExpenses.length + " مصروف عام غير موزع خلال فترة الدورة (إجمالي " +
+              amount + "). اربط المصروف بالدورة أو وزّع قيمته على الدورات المعنية أولاً."
+            );
+          }
           const partnerSummary = PartnerEngine.getSummary(d);
           const managerRate = d.settings.managementRatePct == null ? 25 : Utils.num(d.settings.managementRatePct, 25);
           const allocation = PartnerAllocationEngine.calculateByCapital({
@@ -9265,5 +9290,38 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   });
 }
 </script>
+<script>
+/* V7.1 release guard: prevent profit snapshots from omitting unallocated general expenses. */
+if (typeof QAEngine !== "undefined") {
+  const _mar3yOverheadQARunAll = QAEngine.runAll.bind(QAEngine);
+  QAEngine.runAll = async function() {
+    const results = await _mar3yOverheadQARunAll();
+    try {
+      const db = createDefaultDB();
+      const priorUser = AuthService.currentUser;
+      AuthService.currentUser = db.users[0];
+      try {
+        db.partners = [{ id: "QA-OH-P", name: "Overhead QA Partner" }];
+        db.partnerTx = [{ id: "QA-OH-CAP", partnerId: "QA-OH-P", type: "إيداع رأس مال", capitalClass: "opex", amount: 10000 }];
+        db.cycles = [{ id: "QA-OH-C", name: "Overhead QA Cycle", startDate: Utils.today(), initialCount: 1, chickPrice: 0, allocatedRent: 0, status: "نشطة", locked: false, logs: [] }];
+        db.sales = [{ id: "QA-OH-S", cycleId: "QA-OH-C", date: Utils.today(), birdsCount: 1, totalWeightKg: 2, total: 1000 }];
+        db.expenses = [{ id: "QA-OH-E", date: Utils.today(), cycleId: "", category: "مصروفات أخرى", description: "Unallocated overhead", amount: 200, isCapex: false }];
+        let blocked = false;
+        try { TxService.saveCycle({ id: "QA-OH-C", status: "مغلقة" }, db); }
+        catch (e) { blocked = /مصروف عام غير موزع/.test(String(e && e.message || e)); }
+        if (!blocked) throw new Error("A cycle closed while a general expense in its date range remained unallocated.");
+        if (db.cycles[0].profitAllocationSnapshot || db.cycles[0].status !== "نشطة") {
+          throw new Error("A rejected close must not lock the cycle or save a profit allocation snapshot.");
+        }
+      } finally { AuthService.currentUser = priorUser; }
+      results.push({ name: "V7.1 QA: منع توزيع أرباح دورة قبل مراجعة المصروفات العامة غير الموزعة", pass: true, detail: "نجح الاختبار" });
+    } catch (e) {
+      results.push({ name: "V7.1 QA: منع توزيع أرباح دورة قبل مراجعة المصروفات العامة غير الموزعة", pass: false, detail: e.message });
+    }
+    return results;
+  };
+}
+</script>
+
 </body>
 </html>
