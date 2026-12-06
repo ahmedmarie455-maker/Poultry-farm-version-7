@@ -227,3 +227,18 @@ This is source-code and read-only Staging browser validation. It does not create
 A targeted regression was added for unlinked daily labor. Labor is stored separately from general expenses, so it previously escaped the unallocated operating-cost blocker at cycle close. It is now included in the same close-review list when dated within the cycle period; pre-opening labor remains company-level. The new internal QA scenario verifies that the cycle cannot close while shared labor remains unallocated and that the labor still appears in whole-farm P&L.
 
 The authenticated Staging browser assertion now checks **12** internal finance QA scenarios. Fix commit: `43b202259b2c6d64fc2a643e1f0b12cfa249e56b`; browser assertion commit: `1dfbb0fa310443dcac17535d635004ea01240724`.
+
+## Latest verified release-candidate validation — 6 December 2026
+
+Current release branch head: `e6704f540707912063d96906e20aaa07aa374566`.
+
+- GitHub Actions push run **#485** and pull-request run **#486** both completed successfully on this exact head.
+- All **26** tracked Staging Supabase migration files were present.
+- **48/48** Node/Supabase/migration-planner unit and regression tests passed; zero failed and zero skipped.
+- Chromium Staging browser smoke passed **2/2**: application shell loaded without JavaScript exceptions, and the authenticated Staging owner journey loaded the Cloud Purchases workspace.
+- The authenticated browser journey ran all **12** selected internal finance QA scenarios, including the unlinked daily-labor close blocker. The Playwright test passed only when all 12 were present and passed.
+- Browser traffic remained on the Staging Supabase project; the authenticated journey asserted zero REST write requests. No company records were created or changed.
+- The latest code correction aligns the legacy overhead-QA assertion with the current blocker message and preserves exception stack details in the diagnostic result. Commit: `e6704f540707912063d96906e20aaa07aa374566`.
+- PR #5 remains open and Draft, targeting `test/staging-browser-smoke`. No merge, Production migration/data/Auth change, Pages change, or Apps Script deployment change occurred.
+
+These results establish passing CI and a read-only authenticated Staging browser journey only. Live Drive upload/restore/conflict, live password recovery, real company-data invoice acceptance, device PWA acceptance, accounting sign-off and Production cutover remain open gates. Partner snapshots remain pending calculations, not approvals or payments.
