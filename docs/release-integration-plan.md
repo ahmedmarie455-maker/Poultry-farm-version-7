@@ -15,7 +15,7 @@ The work is not a simple linear chain of feature branches. Comparisons against t
 | `feature/purchases-cloud-ui` | 185 commits ahead, 9 behind | Supabase cloud purchase workflows and UI |
 | `test/staging-browser-smoke` | 190 commits ahead, 9 behind | Browser tests and staging integration |
 | `feature/local-first-drive-backup` | 5 commits ahead, 6 behind | Earlier standalone Drive backup implementation |
-| `release/final-integration` | 280 commits ahead, 9 behind | Current integrated Release Candidate |
+| `release/final-integration` | Diverged from `main` (9 main-only commits) | Current integrated Release Candidate |
 
 The common ancestor of `main` and the Release Candidate is `c5279fe283f52e27432204ccb128593db8488f49`. The nine commits that are on `main` after that ancestor add only `preview/` and `staging/` copies/assets; they do not change the root application files in that comparison. They still need an explicit Pages-path review before cutover, because those directories may expose extra public paths if the Pages site is published from the repository root.
 
