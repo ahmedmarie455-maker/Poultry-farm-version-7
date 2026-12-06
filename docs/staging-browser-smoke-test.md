@@ -321,3 +321,10 @@ Application commit: `b78eb796285af1ba07cfaa52280dfa09a6884ff7`; browser assertio
 ### Unknown-party identity isolation — 6 December 2026
 
 The suite now verifies that balances for different unresolved customer/supplier IDs are not netted against one another; blank references form their own bucket. It covers unknown receivables/payables and advance balances. Total finance QA coverage is **35** scenarios. Latest PR head `d03de932f9898acac0b88755e4c24f1415ba0e23`; Actions run **#635** passed.
+
+
+### Manual cash and bank movement controls — 6 December 2026
+
+Manual treasury and bank movements now use the same atomic transaction boundary as the other financial write paths. The service validates the transaction date (including rejecting future dates), movement direction, positive amount, and selected account before writing. It creates the movement and audit record together; the UI no longer mutates the cash/bank arrays or saves them through a separate non-atomic path.
+
+The in-app isolated finance QA suite adds coverage for valid treasury deposits/withdrawals and bank deposits, resulting balances, audit records, and rejection-with-no-side-effects for future dates, missing accounts, invalid directions, and zero amounts. A dedicated CI regression test checks that the UI delegates to the atomic service and that all validation gates remain present. These changes do not enable cloud purchases or write to Production.

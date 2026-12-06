@@ -3034,6 +3034,35 @@ const TxService = {
       throw new Error("تاريخ الحركة يجب أن يكون داخل فترة الدورة وألا يتجاوز اليوم.");
     }
   },
+  saveCashAccountTx(kind, data, db = window.DB) {
+    if (kind !== "treasury" && kind !== "bank") throw new Error("نوع الحساب النقدي غير صحيح.");
+    const isTreasury = kind === "treasury";
+    AuthService.assert("add", isTreasury ? "treasury" : "banks");
+    return this.runAtomic(d => {
+      const date = this.assertTransactionDate(data.date, "تاريخ الحركة");
+      const type = String(data.type || "");
+      if (type !== "وارد" && type !== "صادر") throw new Error("نوع الحركة يجب أن يكون وارداً أو صادراً.");
+      const amount = Utils.round(Utils.num(data.amount, 0), 2);
+      if (amount <= 0) throw new Error("أدخل مبلغاً أكبر من صفر.");
+      const accountId = String(data.accountId || "");
+      const accounts = isTreasury ? (d.treasuries || []) : (d.banks || []);
+      if (!accountId || !accounts.some(account => account.id === accountId)) {
+        throw new Error(isTreasury ? "اختر خزنة موجودة وصالحة." : "اختر حساباً بنكياً أو محفظة موجودة وصالحة.");
+      }
+      const entry = {
+        id: Utils.uid(isTreasury ? "TTX" : "BTX"),
+        date,
+        type,
+        amount,
+        notes: String(data.notes || "حركة يدوية").trim() || "حركة يدوية"
+      };
+      if (isTreasury) entry.treasuryId = accountId;
+      else entry.bankId = accountId;
+      (isTreasury ? d.treasuryTx : d.bankTx).unshift(entry);
+      return entry;
+    }, isTreasury ? "حركة خزنة" : "حركة بنكية", `${data.type} ${data.amount}`, db);
+  },
+
   _postCashEffect(db, { method, accountId, direction, amount, date, refType, refId, notes, partnerId, capitalClass }) {
     const amt = Utils.num(amount, 0);
     if (amt <= 0) return;
@@ -5955,22 +5984,19 @@ Views._openCashTxModal = function(kind) {
 
 Views._saveCashTx = function(kind) {
   const isTr = kind === "treasury";
-  AuthService.assert("add", isTr ? "treasury" : "banks");
-  const amount = Utils.num(document.getElementById("f-ctx-amt").value, 0);
-  if (amount <= 0) return UI.toast("أدخل مبلغاً صحيحاً", "warning");
-  const entry = {
-    id: Utils.uid(isTr ? "TTX" : "BTX"),
-    date: document.getElementById("f-ctx-date").value,
-    type: document.getElementById("f-ctx-type").value,
-    amount,
-    notes: document.getElementById("f-ctx-notes").value.trim() || "حركة يدوية"
-  };
-  if (isTr) { entry.treasuryId = document.getElementById("f-ctx-id").value; DB.treasuryTx.unshift(entry); }
-  else { entry.bankId = document.getElementById("f-ctx-id").value; DB.bankTx.unshift(entry); }
-  TxService.logAudit(isTr ? "حركة خزنة" : "حركة بنكية", `${entry.type} ${amount}`);
-  StorageEngine.save(DB);
-  UI.closeModal();
-  App.render();
+  try {
+    TxService.saveCashAccountTx(kind, {
+      date: document.getElementById("f-ctx-date").value,
+      type: document.getElementById("f-ctx-type").value,
+      amount: Utils.num(document.getElementById("f-ctx-amt").value, 0),
+      accountId: document.getElementById("f-ctx-id").value,
+      notes: document.getElementById("f-ctx-notes").value.trim() || "حركة يدوية"
+    });
+    UI.closeModal();
+    App.render();
+  } catch (e) {
+    UI.toast(e.message || "تعذر تسجيل الحركة النقدية", "danger");
+  }
 };
 
 /* === VIEW 14: CHEQUES === */
@@ -8195,6 +8221,29 @@ QAEngine.runAll = async function() {
   }));
 
   return results;
+  await test("V7.6 QA: الحركات اليدوية للخزنة والبنك تتحقق من التاريخ والحساب وتحفظ ذرياً", async()=>withAdmin(async db=>{
+    db.treasuries=[{id:"QA-CASH-ACCOUNT",name:"QA Cash",openingBalance:1000}];
+    db.banks=[{id:"QA-BANK-ACCOUNT",name:"QA Bank",openingBalance:2000}];
+    const cashIn=TxService.saveCashAccountTx("treasury",{date:Utils.today(),type:"وارد",amount:500,accountId:"QA-CASH-ACCOUNT",notes:"إيداع اختبار"},db);
+    const cashOut=TxService.saveCashAccountTx("treasury",{date:Utils.today(),type:"صادر",amount:125,accountId:"QA-CASH-ACCOUNT"},db);
+    const bankIn=TxService.saveCashAccountTx("bank",{date:Utils.today(),type:"وارد",amount:750,accountId:"QA-BANK-ACCOUNT"},db);
+    near(FinanceEngine.getTreasuryBalance("QA-CASH-ACCOUNT",db),1375,"رصيد الخزنة بعد الحركات اليدوية");
+    near(FinanceEngine.getBankBalance("QA-BANK-ACCOUNT",db),2750,"رصيد البنك بعد الحركة اليدوية");
+    assert(db.treasuryTx.length===2&&db.bankTx.length===1,"عدد الحركات النقدية أو البنكية غير صحيح");
+    assert(cashIn.id&&cashOut.id&&bankIn.id,"لم تُنشأ معرفات فريدة للحركات");
+    assert(db.auditLogs.filter(x=>x.action==="حركة خزنة"||x.action==="حركة بنكية").length===3,"لم تسجل كل حركة في سجل المراجعة");
+    const before=JSON.stringify({cash:db.treasuryTx,bank:db.bankTx,audit:db.auditLogs});
+    const tomorrow=new Date(Utils.today()+"T12:00:00");tomorrow.setDate(tomorrow.getDate()+1);
+    const future=[tomorrow.getFullYear(),String(tomorrow.getMonth()+1).padStart(2,"0"),String(tomorrow.getDate()).padStart(2,"0")].join("-");
+    let futureRejected=false,accountRejected=false,typeRejected=false,amountRejected=false;
+    try{TxService.saveCashAccountTx("treasury",{date:future,type:"وارد",amount:100,accountId:"QA-CASH-ACCOUNT"},db);}catch(e){futureRejected=true;}
+    try{TxService.saveCashAccountTx("bank",{date:Utils.today(),type:"وارد",amount:100,accountId:"MISSING"},db);}catch(e){accountRejected=true;}
+    try{TxService.saveCashAccountTx("bank",{date:Utils.today(),type:"تحويل",amount:100,accountId:"QA-BANK-ACCOUNT"},db);}catch(e){typeRejected=true;}
+    try{TxService.saveCashAccountTx("bank",{date:Utils.today(),type:"صادر",amount:0,accountId:"QA-BANK-ACCOUNT"},db);}catch(e){amountRejected=true;}
+    assert(futureRejected&&accountRejected&&typeRejected&&amountRejected,"لم تُرفض جميع الحركات اليدوية غير الصالحة");
+    assert(before===JSON.stringify({cash:db.treasuryTx,bank:db.bankTx,audit:db.auditLogs}),"تغيرت الأرصدة أو السجلات بعد رفض حركة يدوية غير صالحة");
+  }));
+
 };
 
 // Update app metadata and navigation state for this edition.
