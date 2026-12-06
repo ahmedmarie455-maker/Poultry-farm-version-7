@@ -2851,11 +2851,14 @@ const FinanceEngine = {
     const partnerLoansLiability = PartnerLoanEngine.getSummary(db).totalOutstanding;
     const partnerEquity = partnerSum.totalNetCapital;
     const pnl = this.getIncomeStatement("", db);
-    const totalLiabAndEquity = Utils.round(payables + customerAdvances + depositsLiability + partnerLoansLiability + partnerEquity + pnl.netProfit, 2);
+    const accumulatedDepreciation = Utils.round(assetSummary.accumulatedDepreciation, 2);
+    const profitWithdrawals = Utils.round(partnerSum.totalProfitWithdrawals, 2);
+    const retainedEarnings = Utils.round(pnl.netProfit - accumulatedDepreciation - profitWithdrawals, 2);
+    const totalLiabAndEquity = Utils.round(payables + customerAdvances + depositsLiability + partnerLoansLiability + partnerEquity + retainedEarnings, 2);
 
     return {
-      cash, bank, inventory, receivables, supplierAdvances, capexAssets, refundableDepositsAsset, totalAssets,
-      payables, customerAdvances, depositsLiability, partnerLoansLiability, partnerEquity, retainedEarnings: pnl.netProfit,
+      cash, bank, inventory, receivables, supplierAdvances, capexAssets, refundableDepositsAsset, accumulatedDepreciation, profitWithdrawals, totalAssets,
+      payables, customerAdvances, depositsLiability, partnerLoansLiability, partnerEquity, retainedEarnings,
       totalLiabAndEquity,
       variance: Utils.round(totalAssets - totalLiabAndEquity, 2)
     };
@@ -2879,6 +2882,18 @@ const TxService = {
     if (!cycleId) return;
     const cycle = (db.cycles || []).find(c => c.id === cycleId);
     if (cycle && (cycle.locked || cycle.status === "مغلقة")) throw new Error("الدورة مغلقة أو مقفلة؛ لا يمكن إضافة أو تعديل أو حذف حركات مرتبطة بها.");
+  },
+  assertCycleDate(cycleId, date, db) {
+    if (!cycleId) return;
+    const cycle = (db.cycles || []).find(c => c.id === cycleId);
+    const value = String(date || Utils.today());
+    if (!cycle) throw new Error("الدورة المرتبطة بالحركة غير موجودة.");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value) ||
+        (cycle.startDate && value < cycle.startDate) ||
+        (cycle.endDate && value > cycle.endDate) ||
+        value > Utils.today()) {
+      throw new Error("تاريخ الحركة يجب أن يكون داخل فترة الدورة وألا يتجاوز اليوم.");
+    }
   },
   _postCashEffect(db, { method, accountId, direction, amount, date, refType, refId, notes, partnerId, capitalClass }) {
     const amt = Utils.num(amount, 0);
@@ -2951,6 +2966,23 @@ const TxService = {
         let snapshot = current.profitAllocationSnapshot || null;
         if (closingNow && !snapshot) {
           const metrics = ProductionEngine.getCycleMetrics(current, d);
+          if (metrics.liveBirds > 0) {
+            throw new Error("لا يمكن إغلاق الدورة وبها " + metrics.liveBirds + " طائر حي غير مباع. سجّل البيع أو النافق أولاً حتى لا يُحتسب الربح دون تقييم الطيور المتبقية.");
+          }
+          const closingDate = String(data.endDate || current.endDate || Utils.today());
+          const scopeEndDate = closingDate < Utils.today() ? closingDate : Utils.today();
+          const scopedEntries = [
+            ...(d.sales || []), ...(d.revenues || []), ...(d.expenses || []), ...(d.dailyLabor || [])
+          ].filter(entry => entry.cycleId === current.id && entry.date &&
+            ((current.startDate && entry.date < current.startDate) || entry.date > scopeEndDate));
+          if (scopedEntries.length) {
+            throw new Error("لا يمكن إغلاق الدورة: توجد " + scopedEntries.length + " حركة مرتبطة بتاريخ خارج فترة الدورة. صحّح تاريخ الحركة أو ارتباطها بالدورة أولاً.");
+          }
+          const partnerSummary = PartnerEngine.getSummary(d);
+          const negativeCapitalRows = partnerSummary.rows.filter(row => row.netCapital < -0.01);
+          if (negativeCapitalRows.length) {
+            throw new Error("لا يمكن إغلاق الدورة قبل تسوية رأس المال السالب للشريك: " + negativeCapitalRows.map(row => row.partner.name).join("، "));
+          }
           if (metrics.unallocatedExpenses && metrics.unallocatedExpenses.length) {
             const amount = Utils.round(metrics.unallocatedExpenseAmount, 2);
             throw new Error(
@@ -2959,7 +2991,6 @@ const TxService = {
               amount + "). اربط المصروف بدورة واحدة أو قسّمه إلى قيود منفصلة مرتبطة بالدورات المعنية مع الحفاظ على إجمالي المبلغ."
             );
           }
-          const partnerSummary = PartnerEngine.getSummary(d);
           const managerRate = d.settings.managementRatePct == null ? 25 : Utils.num(d.settings.managementRatePct, 25);
           const allocation = PartnerAllocationEngine.calculateByCapital({
             netProfit: metrics.netProfit, managementRatePct: managerRate,
@@ -2968,7 +2999,7 @@ const TxService = {
           snapshot = { policyVersion: "capital-allocation-v1", approvalStatus: "pending", postingStatus: "not_posted", closedAt: new Date().toISOString(), cycleId: current.id, cycleName: current.name,
             netProfit: metrics.netProfit, totalRevenue: metrics.totalRevenue, totalCost: metrics.totalCost,
             profitBasis: { salesRevenue: metrics.salesRevenue, otherRevenue: metrics.otherRevenue, chicksCost: metrics.chicksCost, feedCost: metrics.feedCostFromLogs, allocatedRent: metrics.rentCost, directExpenses: metrics.directExpenses, cycleLabor: metrics.cycleLabor },
-            profitBasisNote: "صافي الربح محسوب من إيرادات الدورة وتكاليفها المباشرة والتكاليف المخصصة لها؛ يجب توزيع المصروفات العامة على الدورات قبل الإغلاق.",
+            profitBasisNote: "صافي الربح تشغيلي تقديري من الإيرادات والتكاليف المسجلة. يجب تسجيل الأدوية والتحصينات كمصروفات مرتبطة بالدورة، وتوزيع المصروفات العامة قبل الإغلاق. الإهلاك لا يُخصم من ربح الدورة الحالي.",
             managementRatePct: allocation.managementRatePct, managementAllocation: allocation.managementAllocation,
             residualProfit: allocation.residualProfit, totalClosingCapital: allocation.totalCapital, partnerAllocations: allocation.capitalPercentages };
         }
@@ -3008,7 +3039,7 @@ const TxService = {
       if (cyc.locked || cyc.status === "مغلقة") throw new Error("الدورة مغلقة أو مقفلة — لا يمكن تعديل اليوميات");
       const id = logData.id || Utils.uid("LOG");
       const date = logData.date || Utils.today();
-      if (date < cyc.startDate || date > Utils.today()) throw new Error("تاريخ اليومية يجب أن يكون بين تاريخ التسكين واليوم");
+      this.assertCycleDate(cycleId, date, d);
       if ((cyc.logs || []).some(l => l.date === date && l.id !== id)) throw new Error("توجد يومية مسجلة بالفعل لهذا التاريخ في هذه الدورة");
       const feedKg = Utils.num(logData.feedKg, 0);
       const mortality = Utils.num(logData.mortality, 0);
@@ -3165,7 +3196,7 @@ const TxService = {
         if (!cycle) throw new Error("دورة الإنتاج المحددة غير موجودة");
         if (cycle.locked || cycle.status === "مغلقة") throw new Error("الدورة مغلقة أو مقفلة ولا تقبل مبيعات جديدة");
         const saleDate = data.date || Utils.today();
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(saleDate) || saleDate < cycle.startDate || saleDate > Utils.today()) throw new Error("تاريخ البيع يجب أن يكون بين تاريخ التسكين واليوم");
+        this.assertCycleDate(data.cycleId, saleDate, d);
         const previousSales = (d.sales || []).filter(x => x.cycleId === data.cycleId && x.id !== id).reduce((sum,x) => sum + Utils.num(x.birdsCount,0), 0);
         const mortality = (cycle.logs || []).reduce((sum,l) => sum + Utils.num(l.mortality,0), 0);
         const available = Utils.num(cycle.initialCount,0) - previousSales - mortality;
@@ -3223,6 +3254,7 @@ const TxService = {
         partnerId: data.partnerId || "",
         receiptPhoto: data.receiptPhoto || ""
       };
+      this.assertCycleDate(rec.cycleId, rec.date, d);
 
       if (isEdit) {
         const idx = d.expenses.findIndex(x => x.id === id);
@@ -3281,6 +3313,7 @@ const TxService = {
         category: data.category || "إيرادات أخرى", description: data.description || "",
         amount, paymentMethod: data.paymentMethod || "نقدي (خزنة)", accountId: data.accountId || ""
       };
+      this.assertCycleDate(rec.cycleId, rec.date, d);
       if (isEdit) {
         const idx = d.revenues.findIndex(x => x.id === id);
         if (idx >= 0) d.revenues[idx] = rec; else d.revenues.unshift(rec);
@@ -3311,11 +3344,16 @@ const TxService = {
     AuthService.assert(isEdit ? "edit" : "add", "partners");
     return this.runAtomic(d => {
       const id = data.id || Utils.uid("PTX");
+      const priorTransaction = isEdit ? d.partnerTx.find(x => x.id === id) : null;
+      const affectedPartnerIds = new Set([priorTransaction && priorTransaction.partnerId, data.partnerId].filter(Boolean));
+      const previousCapitalByPartner = new Map(PartnerEngine.getSummary(d).rows.map(row => [row.partner.id, row.netCapital]));
+      const partnerId = data.partnerId || (priorTransaction && priorTransaction.partnerId);
+      if (!partnerId || !(d.partners || []).some(partner => partner.id === partnerId)) throw new Error("اختَر شريكاً مسجلاً للحركة.");
       const amount = Math.max(0, Utils.num(data.amount, 0));
       if (amount <= 0) throw new Error("أدخل مبلغاً أكبر من صفر");
       if (isEdit) this._removeLinkedEffects(d, id);
       const rec = {
-        id, date: data.date || Utils.today(), partnerId: data.partnerId,
+        id, date: data.date || Utils.today(), partnerId,
         type: data.type || "إيداع رأس مال",
         capitalClass: data.capitalClass || "opex",
         amount,
@@ -3328,6 +3366,18 @@ const TxService = {
         if (idx >= 0) d.partnerTx[idx] = rec; else d.partnerTx.unshift(rec);
       } else d.partnerTx.unshift(rec);
 
+      const isProfitWithdrawal = rec.type.includes("سحب أرباح") || rec.type.includes("توزيع أرباح");
+      if (!isProfitWithdrawal) {
+        const afterRows = PartnerEngine.getSummary(d).rows;
+        for (const affectedPartnerId of affectedPartnerIds) {
+          const beforeCapital = Utils.num(previousCapitalByPartner.get(affectedPartnerId), 0);
+          const afterRow = afterRows.find(row => row.partner.id === affectedPartnerId);
+          const afterCapital = afterRow ? afterRow.netCapital : 0;
+          if (afterCapital < -0.01 && afterCapital < beforeCapital - 0.01) {
+            throw new Error("لا يمكن رد رأس مال أو خفض مساهمة الشريك إلى أقل من صفر. راجع الرصيد المتبقي أولاً.");
+          }
+        }
+      }
       const isOut = rec.type.includes("سحب") || rec.type.includes("رد");
       if (rec.accountMethod !== "مباشر") {
         this._postCashEffect(d, {
@@ -3390,6 +3440,7 @@ const TxService = {
         paymentMethod: data.paymentMethod || "نقدي (خزنة)",
         accountId: data.accountId || "", partnerId: data.partnerId || "", notes: data.notes || ""
       };
+      this.assertCycleDate(rec.cycleId, rec.date, d);
       if (isEdit) {
         const idx = d.dailyLabor.findIndex(x => x.id === id);
         if (idx >= 0) d.dailyLabor[idx] = rec; else d.dailyLabor.unshift(rec);
@@ -5966,7 +6017,7 @@ Views.accounts = function() {
             <tr><td>دفعات مقدمة من العملاء (التزامات)</td><td class="num">${Utils.fmtMoney(bs.customerAdvances)}</td></tr>
             <tr><td>تأمينات مستردة للشركاء</td><td class="num">${Utils.fmtMoney(bs.depositsLiability)}</td></tr>
             <tr><td>صافي رأس مال الشركاء</td><td class="num">${Utils.fmtMoney(bs.partnerEquity)}</td></tr>
-            <tr><td>الأرباح المحتجزة (صافي الدخل)</td><td class="num">${Utils.fmtMoney(bs.retainedEarnings)}</td></tr>
+            <tr><td>الأرباح المحتجزة بعد الإهلاك ومسحوبات الأرباح</td><td class="num">${Utils.fmtMoney(bs.retainedEarnings)}</td></tr>
             <tr style="background:var(--primary-soft)"><td><strong>إجمالي الالتزامات وحقوق الملكية</strong></td><td class="num"><strong>${Utils.fmtMoney(bs.totalLiabAndEquity)}</strong></td></tr>
           </tbody>
         </table>
@@ -6004,7 +6055,7 @@ const REPORT_DEFS = [
   { id: "cycle_exec", title: "1. التقرير التنفيذي للدورات" },
   { id: "daily_logs", title: "2. سجل اليوميات والنافق والأوزان" },
   { id: "pnl", title: "3. قائمة الدخل والأرباح" },
-  { id: "partners", title: "4. كشف الشركاء والملكية والأرباح" },
+  { id: "partners", title: "4. كشف الشركاء والمساهمات والتخصيصات المعلقة" },
   { id: "inventory", title: "5. تقييم المخزون (MWAC)" },
   { id: "expenses", title: "6. تحليل المصروفات (CAPEX/OPEX)" },
   { id: "sales", title: "7. ملخص المبيعات والتحصيل" },
@@ -6046,10 +6097,15 @@ Views._buildReportData = function(repId) {
   }
   if (repId === "partners") {
     const s = PartnerEngine.getSummary();
-    const pnl = FinanceEngine.getIncomeStatement("");
+    const pendingAllocationFor = partnerId => (DB.cycles || []).reduce((sum, cycle) => {
+      const snapshot = cycle.profitAllocationSnapshot;
+      if (!snapshot || snapshot.approvalStatus !== "pending" || snapshot.postingStatus !== "not_posted") return sum;
+      const allocation = (snapshot.partnerAllocations || []).find(row => row.partnerId === partnerId);
+      return sum + Utils.num(allocation && allocation.allocation, 0);
+    }, 0);
     return {
-      headers: ["الشريك","تأسيس CAPEX","تشغيل OPEX","تأمين مسترد","مسحوبات","صافي المساهمة","نسبة الملكية%","نسبة الربح%","نصيب الربح"],
-      rows: s.rows.map(r => [r.partner.name, r.capexIn, r.opexIn, r.depositIn, r.drawings, r.netCapital, r.ownershipPct === null || r.ownershipPct === undefined ? "غير محدد" : r.ownershipPct+"%", r.computedPct+"%", Utils.round(pnl.netProfit * r.computedPct / 100, 2)])
+      headers: ["الشريك","تأسيس CAPEX","تشغيل OPEX","تأمين مسترد","مسحوبات","صافي المساهمة","نسبة الملكية%","نسبة المشاركة الحالية%","مخصص رأس المال من لقطات الإغلاق (معلق)"],
+      rows: s.rows.map(r => [r.partner.name, r.capexIn, r.opexIn, r.depositIn, r.drawings, r.netCapital, r.ownershipPct === null || r.ownershipPct === undefined ? "غير محدد" : r.ownershipPct+"%", r.computedPct+"%", Utils.round(pendingAllocationFor(r.partner.id), 2)])
     };
   }
   if (repId === "inventory") {
@@ -7405,6 +7461,7 @@ const IntegrityEngine = {
     }
     const partners=PartnerEngine.getSummary(db);
     if (partners.totalOwnershipPct>100.01) add("critical","OWNERSHIP_OVER_100","مجموع نسب الملكية يتجاوز 100%",`${partners.totalOwnershipPct}%`);
+    for (const row of partners.rows) if (row.netCapital < -0.01) add("critical","NEGATIVE_PARTNER_CAPITAL","رد رأس المال يتجاوز مساهمات " + row.partner.name,Utils.fmtMoney(row.netCapital));
     // Legacy fixed profit-share fields are ignored; capital participation is based on unrepaid contributions.
     for (const p of db.partners||[]) {
       const loan=PartnerLoanEngine.getSummary(db).rows.find(r=>r.partner.id===p.id);
@@ -8125,7 +8182,7 @@ Views.accounts=function(){
   if(tab==="payables") content=`<div class="v71-stat-grid compact">${V71.stat("الموردون / الذمم الدائنة",Utils.fmtMoney(bs.payables),"مستحقات للموردين","truck")}${V71.stat("قروض الشركاء",Utils.fmtMoney(bs.partnerLoansLiability),"التزامات منفصلة عن رأس المال","partners")}${V71.stat("تأمينات الشركاء",Utils.fmtMoney(bs.depositsLiability),"تأمينات مستردة حسب سجل الشركاء","shield")}</div><div class="v71-panel v71-top-gap"><div class="v71-panel-heading"><div><b>أرصدة الموردين المستحقة</b><small>رصيد افتتاحي + مشتريات آجلة − سداد</small></div><button class="btn btn-secondary btn-sm" onclick="App.go('suppliers')">إدارة الموردين</button></div>${V71.table(["المورد","الهاتف","الرصيد المستحق","إجراء"],suppliers.map(x=>`<tr><td><b>${Utils.esc(x.p.name)}</b></td><td>${Utils.esc(x.p.phone||"—")}</td><td><b>${Utils.fmtMoney(x.b)}</b></td><td><button class="btn btn-secondary btn-xs" onclick="App.go('suppliers');setTimeout(()=>Views._openPartyStatement('supplier','${Utils.esc(x.p.id)}'),50)">كشف حساب</button></td></tr>`).join(""),"لا توجد ذمم دائنة مسجلة.")}</div>`;
   if(tab==="assets") content=`<div class="v71-stat-grid compact">${V71.stat("إجمالي التكلفة",Utils.fmtMoney(assets.grossCost),"الأصول المسجلة + CAPEX قديم غير مربوط","building")}${V71.stat("مجمع الإهلاك",Utils.fmtMoney(assets.accumulatedDepreciation),"حساب خط مستقيم تقديري","trending-down")}${V71.stat("صافي القيمة الدفترية",Utils.fmtMoney(assets.netBookValue),"حتى تاريخ اليوم","wallet")}${V71.stat("CAPEX غير مربوط",Utils.fmtMoney(assets.legacyUnregisteredCapex),"لم يسجل كأصل تفصيلي","alert")}</div><div class="v71-panel v71-top-gap"><div class="v71-panel-heading"><div><b>سجل الأصول والإهلاك</b><small>العمر الإنتاجي والقيمة التخريدية وتاريخ الاقتناء</small></div>${AuthService.can("add","accounts")?`<button class="btn btn-primary btn-sm" onclick="Views._openAssetModal()">＋ إضافة أصل</button>`:""}</div>${V71.table(["الأصل","الاقتناء","التكلفة","الإهلاك المتراكم","صافي القيمة","العمر","ملاحظات"],assets.rows.map(r=>`<tr><td><b>${Utils.esc(r.asset.name)}</b></td><td>${Utils.esc(r.asset.acquisitionDate)}</td><td>${Utils.fmtMoney(r.cost)}</td><td>${Utils.fmtMoney(r.accumulatedDepreciation)}</td><td><b>${Utils.fmtMoney(r.netBookValue)}</b></td><td>${r.monthsDepreciated}/${r.usefulLifeMonths} شهر</td><td>${Utils.esc(r.asset.notes||"—")}</td></tr>`).join(""),"لا توجد أصول تفصيلية؛ يظهر CAPEX القديم كقيمة غير مرتبطة في الأعلى.")}</div>`;
   if(tab==="statements") {
-    const lines=[ ["الأصول","النقدية بالخزنة",bs.cash],["الأصول","الأرصدة البنكية",bs.bank],["الأصول","المخزون",bs.inventory],["الأصول","الذمم المدينة",bs.receivables],["الأصول","صافي الأصول الثابتة",bs.capexAssets],["الأصول","تأمينات مستردة ممولة من الشركاء",bs.refundableDepositsAsset],["الالتزامات","الموردون",bs.payables],["الالتزامات","قروض الشركاء",bs.partnerLoansLiability],["حقوق الشركاء","صافي رأس المال",bs.partnerEquity],["حقوق الشركاء","النتيجة المتراكمة التقديرية",bs.retainedEarnings] ];
+    const lines=[ ["الأصول","النقدية بالخزنة",bs.cash],["الأصول","الأرصدة البنكية",bs.bank],["الأصول","المخزون",bs.inventory],["الأصول","الذمم المدينة",bs.receivables],["الأصول","صافي الأصول الثابتة",bs.capexAssets],["الأصول","تأمينات مستردة ممولة من الشركاء",bs.refundableDepositsAsset],["الالتزامات","الموردون",bs.payables],["الالتزامات","قروض الشركاء",bs.partnerLoansLiability],["حقوق الشركاء","صافي رأس المال",bs.partnerEquity],["حقوق الشركاء","النتيجة المتراكمة بعد الإهلاك ومسحوبات الأرباح",bs.retainedEarnings] ];
     content=`<div class="v71-panel"><div class="v71-panel-heading"><div><b>قائمة الدخل الإدارية</b><small>جميع الدورات والسجلات المتاحة</small></div></div><div class="v71-stat-grid compact">${V71.stat("إجمالي الإيرادات",Utils.fmtMoney(pnl.totalRevenue),`مبيعات ${Utils.fmtMoney(pnl.sales)} + أخرى ${Utils.fmtMoney(pnl.otherRev)}`,"trending-up")}${V71.stat("إجمالي التشغيل",Utils.fmtMoney(pnl.totalOpex),"كتاكيت + علف + إيجار + OPEX + عمالة","wallet")}${V71.stat("CAPEX المسجل",Utils.fmtMoney(pnl.capexExpenses),"منفصل عن OPEX","building")}${V71.stat("صافي الربح",Utils.fmtMoney(pnl.netProfit),`هامش ${pnl.marginPct}%`,"chart")}</div><div class="v71-finance-lines v71-top-gap"><div><span>مبيعات الدواجن</span><b>${Utils.fmtMoney(pnl.sales)}</b></div><div><span>إيرادات أخرى</span><b>${Utils.fmtMoney(pnl.otherRev)}</b></div><div><span>تكلفة الكتاكيت</span><b>${Utils.fmtMoney(pnl.chicks)}</b></div><div><span>العلف المستهلك</span><b>${Utils.fmtMoney(pnl.feedConsumed)}</b></div><div><span>الإيجار المحمل</span><b>${Utils.fmtMoney(pnl.allocatedRent)}</b></div><div><span>مصروفات تشغيلية</span><b>${Utils.fmtMoney(pnl.opexExpenses)}</b></div><div><span>العمالة</span><b>${Utils.fmtMoney(pnl.labor)}</b></div><div class="total"><span>صافي الربح التشغيلي التقديري</span><b>${Utils.fmtMoney(pnl.netProfit)}</b></div></div></div><div class="v71-panel v71-top-gap"><div class="v71-panel-heading"><div><b>ملخص المركز المالي</b><small>أرصدة مشتقة من الوحدات الفرعية الحالية</small></div></div>${V71.table(["التصنيف","الحساب","القيمة"],lines.map(x=>`<tr><td>${x[0]}</td><td>${x[1]}</td><td>${Utils.fmtMoney(x[2])}</td></tr>`).join(""),"لا توجد بيانات مالية.")}<div class="v71-note">فرق الاتزان الحالي: ${Utils.fmtMoney(bs.variance)}. هذا ملخص إداري مشتق وليس ميزان مراجعة؛ قد يظهر فرق بسبب عدم وجود دفتر أستاذ مزدوج القيد والتسويات الافتتاحية.</div></div>`;
   }
   return `<div class="v71-workspace v71-finance">${V71.head("MAR3Y / FINANCIAL CONTROL CENTER","المركز المالي والتحكم النقدي","مساحة موحدة للسيولة والذمم والمعاملات والأصول والقوائم الإدارية.",`<span class="v71-live-chip">${Utils.fmtMoney(bs.cash+bs.bank)} سيولة مسجلة</span>`)}<div class="v71-finance-hero"><div><span class="v71-overline">AVAILABLE LIQUIDITY</span><strong>${Utils.fmtMoney(bs.cash+bs.bank)}</strong><small>الخزنة ${Utils.fmtMoney(bs.cash)} · البنوك ${Utils.fmtMoney(bs.bank)}</small></div><div class="v71-finance-hero-side"><span>صافي الربح التشغيلي التقديري</span><b>${Utils.fmtMoney(pnl.netProfit)}</b><small>وفق البيانات والسجلات المسجلة</small></div></div>${V71.tabs(tabs,tab,"V71.setFinanceTab")}<div class="v71-workspace-content">${content}</div></div>`;
