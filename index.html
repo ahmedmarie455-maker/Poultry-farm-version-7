@@ -3129,7 +3129,9 @@ const TxService = {
         return { itemId: line.itemId, warehouseId: line.warehouseId || data.warehouseId || item.warehouseId, qty, unitPrice, total: Utils.round(qty * unitPrice, 2) };
       });
       const total = Utils.round(cleanItems.reduce((s, l) => s + l.total, 0), 2);
-      const paid = Math.min(total, Math.max(0, Utils.num(data.paid, 0)));
+      const paidInput = Utils.round(Math.max(0, Utils.num(data.paid, 0)), 2);
+      if (paidInput > total) throw new Error("المبلغ المسدد أكبر من إجمالي فاتورة الشراء؛ راجع قيمة السداد وسجّل أي زيادة كرصيد مقدم للمورد بشكل مستقل.");
+      const paid = paidInput;
       const remaining = Utils.round(total - paid, 2);
 
       if (isEdit) this._removeLinkedEffects(d, id);
@@ -4868,7 +4870,7 @@ Views._openPurchaseModal = function(purId = null) {
     </div>
     <div class="form-row-3">
       <div class="form-group"><label class="form-label">الإجمالي</label><input id="f-pur-total" class="form-control" readonly value="${Utils.round(line.qty * line.unitPrice, 2)}" /></div>
-      <div class="form-group"><label class="form-label">المدفوع الآن</label><input id="f-pur-paid" type="number" step="0.01" class="form-control" value="${p ? p.paid : Utils.round(line.qty * line.unitPrice, 2)}" /></div>
+      <div class="form-group"><label class="form-label">المدفوع الآن</label><input id="f-pur-paid" type="number" step="0.01" class="form-control" data-auto="${p ? "0" : "1"}" oninput="this.dataset.auto=0" value="${p ? p.paid : Utils.round(line.qty * line.unitPrice, 2)}" /></div>
       <div class="form-group"><label class="form-label">طريقة السداد</label><select id="f-pur-method" class="form-control">${UI.paymentMethodOptions(p ? p.paymentMethod : "نقدي (خزنة)", true)}</select></div>
     </div>
     <div class="form-row">
@@ -4886,7 +4888,8 @@ Views._calcPurTotal = function() {
   const pr = Utils.num(document.getElementById("f-pur-price").value, 0);
   const tot = Utils.round(q * pr, 2);
   document.getElementById("f-pur-total").value = tot;
-  document.getElementById("f-pur-paid").value = tot;
+  const paidInput = document.getElementById("f-pur-paid");
+  if (paidInput && paidInput.dataset.auto === "1") paidInput.value = tot;
 };
 
 Views._savePurchase = function(purId) {
@@ -8502,6 +8505,44 @@ QAEngine.runAll = async function() {
     assert(Math.abs(first.feedCost - 1000) < 0.01, "تكلفة العلف الأولية لا تطابق متوسط تكلفة المخزون");
     assert(Math.abs(ProductionEngine.getCycleMetrics(db.cycles[0],db).feedCostFromLogs - 1500) < 0.01, "تكلفة العلف بعد تعديل اليومية لم تتحدث مع الكمية الجديدة");
     assert(Math.abs(InventoryEngine.getWarehouseBalance("QA-FEED","WH-1",db).qty - 850) < 0.001, "رصيد المخزن بعد تعديل اليومية غير صحيح");
+  }));
+
+  await add("V7.2 QA: رفض سداد فاتورة شراء بأكثر من إجماليها دون أثر نقدي أو مخزني", async () => withAdmin(db => {
+    const today = Utils.today();
+    db.items = [{id:"QA-PUR-ITEM",name:"QA Purchase Item",qty:0,unitCost:10,warehouseId:"QA-PUR-WH",unit:"كجم"}];
+    db.warehouses = [{id:"QA-PUR-WH",name:"QA Purchase Warehouse"}];
+    const cashBefore = FinanceEngine.getTotalCash(db);
+    const purchaseCount = db.purchases.length, stockCount = db.stockTx.length, treasuryCount = db.treasuryTx.length;
+    let rejected = false;
+    try {
+      TxService.savePurchase({date:today,items:[{itemId:"QA-PUR-ITEM",warehouseId:"QA-PUR-WH",qty:5,unitPrice:10}],paid:60,paymentMethod:"نقدي (خزنة)"},db);
+    } catch(e) { rejected = true; }
+    assert(rejected,"تم قبول سداد يتجاوز إجمالي فاتورة الشراء");
+    assert(db.purchases.length===purchaseCount && db.stockTx.length===stockCount,"تم حفظ فاتورة أو حركة مخزون رغم رفض السداد الزائد");
+    assert(db.treasuryTx.length===treasuryCount,"تم تسجيل حركة خزنة رغم رفض السداد الزائد");
+    near(FinanceEngine.getTotalCash(db),cashBefore,"رصيد الخزنة بعد رفض السداد الزائد");
+    const saved = TxService.savePurchase({date:today,items:[{itemId:"QA-PUR-ITEM",warehouseId:"QA-PUR-WH",qty:5,unitPrice:10}],paid:50,paymentMethod:"نقدي (خزنة)"},db);
+    near(saved.total,50,"إجمالي فاتورة الشراء");
+    near(saved.paid,50,"المسدد");
+    near(saved.remaining,0,"المتبقي للمورد");
+    assert(db.stockTx.length===stockCount+1 && db.treasuryTx.length===treasuryCount+1,"لم تُسجل حركة المخزون والخزنة الصحيحتان بعد السداد المطابق");
+    const fields = {};
+    for (const id of ["f-pur-qty","f-pur-price","f-pur-total","f-pur-paid"]) {
+      fields[id] = document.createElement("input");
+      fields[id].id = id;
+      document.body.appendChild(fields[id]);
+    }
+    fields["f-pur-qty"].value = "10";
+    fields["f-pur-price"].value = "10";
+    fields["f-pur-paid"].value = "25";
+    fields["f-pur-paid"].dataset.auto = "0";
+    Views._calcPurTotal();
+    near(fields["f-pur-total"].value,100,"إجمالي الشراء بعد تعديل الكمية/السعر");
+    near(fields["f-pur-paid"].value,25,"الحفاظ على السداد الجزئي عند تعديل الفاتورة");
+    fields["f-pur-paid"].dataset.auto = "1";
+    Views._calcPurTotal();
+    near(fields["f-pur-paid"].value,100,"تحديث السداد الافتراضي التلقائي للفواتير الجديدة");
+    Object.values(fields).forEach(field => field.remove());
   }));
 
   await add("V7.2 QA: رفض تحصيل فاتورة بيع بأكثر من إجماليها دون أثر نقدي", async () => withAdmin(db => {
