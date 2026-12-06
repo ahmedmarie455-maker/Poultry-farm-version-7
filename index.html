@@ -2543,7 +2543,7 @@ const ProductionEngine = {
       fcr: row[3]
     };
   },
-  getCycleMetrics(cycle, db = window.DB) {
+  getCycleMetrics(cycle, db = window.DB, options = {}) {
     const logs = [...(cycle.logs || [])].sort((a, b) => String(a.date).localeCompare(String(b.date)));
     const initialCount = Utils.num(cycle.initialCount, 0);
     const totalMortality = logs.reduce((s, l) => s + Utils.num(l.mortality, 0), 0);
@@ -2603,7 +2603,8 @@ const ProductionEngine = {
     // General expenses dated within this cycle must be reviewed and allocated before a profit close.
     // Do not silently omit shared farm overhead from the distributable-profit basis.
     const cycleStartDate = String(cycle.startDate || cycle.startedOn || "");
-    const cycleEndDate = String(cycle.endDate || Utils.today());
+    // Closing previews/snapshots must use the effective close date, not a planned future end date.
+    const cycleEndDate = String(options.scopeEndDate || cycle.endDate || Utils.today());
     const unallocatedExpenses = (db.expenses || []).filter(e => {
       if (e.isCapex || e.cycleId) return false;
       const expenseDate = String(e.date || "");
@@ -2979,12 +2980,12 @@ const TxService = {
         const closingNow = data.status === "مغلقة" && current.status !== "مغلقة";
         let snapshot = current.profitAllocationSnapshot || null;
         if (closingNow && !snapshot) {
-          const metrics = ProductionEngine.getCycleMetrics(current, d);
+          const closingDate = String(data.endDate || current.endDate || Utils.today());
+          const scopeEndDate = closingDate < Utils.today() ? closingDate : Utils.today();
+          const metrics = ProductionEngine.getCycleMetrics(current, d, { scopeEndDate });
           if (metrics.liveBirds > 0) {
             throw new Error("لا يمكن إغلاق الدورة وبها " + metrics.liveBirds + " طائر حي غير مباع. سجّل البيع أو النافق أولاً حتى لا يُحتسب الربح دون تقييم الطيور المتبقية.");
           }
-          const closingDate = String(data.endDate || current.endDate || Utils.today());
-          const scopeEndDate = closingDate < Utils.today() ? closingDate : Utils.today();
           const scopedEntries = [
             ...(d.sales || []), ...(d.revenues || []), ...(d.expenses || []), ...(d.dailyLabor || [])
           ].filter(entry => entry.cycleId === current.id && entry.date &&
@@ -4096,12 +4097,12 @@ Views._previewCycleClose = function(cycleId) {
       throw new Error("لا يمكن إغلاق هذه الدورة من حالتها الحالية.");
     }
 
-    const metrics = ProductionEngine.getCycleMetrics(cycle, DB);
+    const closingDate = String(cycle.endDate || Utils.today());
+    const scopeEndDate = closingDate < Utils.today() ? closingDate : Utils.today();
+    const metrics = ProductionEngine.getCycleMetrics(cycle, DB, { scopeEndDate });
     const unresolved = metrics.unallocatedExpenses || [];
     const partnerSummary = PartnerEngine.getSummary(DB);
     const negativeCapitalRows = partnerSummary.rows.filter(row => row.netCapital < -0.01);
-    const closingDate = String(cycle.endDate || Utils.today());
-    const scopeEndDate = closingDate < Utils.today() ? closingDate : Utils.today();
     const scopedEntries = [
       ...(DB.sales || []), ...(DB.revenues || []), ...(DB.expenses || []), ...(DB.dailyLabor || [])
     ].filter(entry => entry.cycleId === cycle.id && entry.date &&
@@ -7924,6 +7925,27 @@ QAEngine.runAll = async function() {
     const wholeFarm=FinanceEngine.getIncomeStatement("",db);
     near(wholeFarm.opexExpenses,250,"مصروفات OPEX العامة في نتيجة المزرعة");
     near(wholeFarm.capexExpenses,500,"معدات CAPEX العامة خارج مصروفات التشغيل");
+  }));
+
+  await test("V7.2 QA: التكاليف العامة المستقبلية لا تعطل إغلاق الدورة قبل تاريخها", async()=>withAdmin(async db=>{
+    const today=Utils.today();
+    const future=new Date(today+"T12:00:00");
+    future.setDate(future.getDate()+1);
+    const futureDate=[future.getFullYear(),String(future.getMonth()+1).padStart(2,"0"),String(future.getDate()).padStart(2,"0")].join("-");
+    const plannedEnd=new Date(today+"T12:00:00");
+    plannedEnd.setDate(plannedEnd.getDate()+7);
+    const plannedEndDate=[plannedEnd.getFullYear(),String(plannedEnd.getMonth()+1).padStart(2,"0"),String(plannedEnd.getDate()).padStart(2,"0")].join("-");
+    db.partners=[{id:"QA-FUTURE-OH-P",name:"Future Overhead Partner"}];
+    db.partnerTx=[{id:"QA-FUTURE-OH-CAP",partnerId:"QA-FUTURE-OH-P",type:"إيداع رأس مال",capitalClass:"opex",amount:10000}];
+    db.cycles=[{id:"QA-FUTURE-OH-C",name:"Future Overhead Cycle",startDate:today,endDate:plannedEndDate,initialCount:1,chickPrice:0,allocatedRent:0,status:"نشطة",locked:false,logs:[]}];
+    db.sales=[{id:"QA-FUTURE-OH-S",cycleId:"QA-FUTURE-OH-C",date:today,birdsCount:1,totalWeightKg:2,total:1000}];
+    db.expenses=[{id:"QA-FUTURE-OH-E",date:futureDate,cycleId:"",category:"مصروفات أخرى",description:"Future shared overhead",amount:200,isCapex:false}];
+    db.dailyLabor=[{id:"QA-FUTURE-OH-L",date:futureDate,cycleId:"",workerName:"Future Worker",amount:100}];
+    const closeMetrics=ProductionEngine.getCycleMetrics(db.cycles[0],db,{scopeEndDate:today});
+    near(closeMetrics.unallocatedExpenseAmount,0,"التكاليف العامة بعد تاريخ الإغلاق الفعلي");
+    const closed=TxService.saveCycle({id:"QA-FUTURE-OH-C",status:"مغلقة"},db);
+    near(closed.profitAllocationSnapshot.netProfit,1000,"ربح الدورة عند الإغلاق الفعلي");
+    assert(closed.profitAllocationSnapshot&&closed.status==="مغلقة","لم يتم إغلاق الدورة رغم عدم وجود تكاليف عامة مستحقة حتى تاريخ الإغلاق");
   }));
 
   await test("V7.2 QA: العمالة العامة غير المرتبطة بدورة تمنع إغلاقها حتى التخصيص", async()=>withAdmin(async db=>{
