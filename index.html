@@ -3067,7 +3067,7 @@ const TxService = {
       const availableBefore = Utils.num(cyc.initialCount,0) - priorMortality - soldBirds;
       if (mortality > availableBefore) throw new Error(`النافق (${mortality}) أكبر من عدد الطيور المتاح قبل اليومية (${Math.max(0,availableBefore)})`);
 
-      let feedCost = Utils.num(logData.feedCost, 0);
+      let feedCost = 0;
       const feedItemId = logData.feedItemId || "";
       if (feedKg > 0 && feedItemId) {
         const item = d.items.find(i => i.id === feedItemId);
@@ -3078,6 +3078,11 @@ const TxService = {
         const unitCost = Utils.num(balance.avgCost, item.unitCost);
         feedCost = Utils.round(feedKg * unitCost, 2);
         d.stockTx.unshift({ id: Utils.uid("STX"), date, itemId: item.id, warehouseId, direction: "out", type: "صرف علف دورة", qty: feedKg, unitCost, totalCost: feedCost, cycleId, refId: id, notes: cyc.name });
+      } else if (feedKg > 0) {
+        feedCost = Utils.num(logData.feedCost, 0);
+        if (!Number.isFinite(feedCost) || feedCost <= 0) {
+          throw new Error("أدخل تكلفة العلف المستهلكة في اليومية، أو اختر صنف علف من المخزون ليحسب النظام التكلفة تلقائياً.");
+        }
       }
       const rec = {
         id, date, mortality, feedKg, feedItemId, warehouseId: logData.warehouseId || "", feedCost,
@@ -4254,7 +4259,7 @@ Views._toggleChecklist = function(cycleId, idx) {
 Views._openDailyLogModal = function(cycleId, logId = null) {
   const c = DB.cycles.find(x => x.id === cycleId);
   const l = logId && c ? c.logs.find(x => x.id === logId) : null;
-  const feedItems = DB.items.filter(i => String(i.category).includes("علف") || String(i.category).includes("أعلاف") || true);
+  const feedItems = DB.items.filter(i => /(علف|أعلاف|feed)/i.test(`${i.category || ""} ${i.name || ""}`));
   UI.openModal(l ? "تعديل يومية عنبر" : "تسجيل يومية عنبر", `
     <div class="form-row">
       <div class="form-group"><label class="form-label">التاريخ</label><input id="f-log-date" type="date" class="form-control" value="${Utils.esc(l ? l.date : Utils.today())}" /></div>
@@ -4269,6 +4274,11 @@ Views._openDailyLogModal = function(cycleId, logId = null) {
       </div>
       <div class="form-group"><label class="form-label">كمية العلف (كجم)</label><input id="f-log-feed" type="number" step="0.1" class="form-control" value="${l ? l.feedKg : 0}" /></div>
     </div>
+    <div class="form-group" id="f-log-manual-cost-wrap" style="display:${l && !l.feedItemId ? "" : "none"}">
+      <label class="form-label">تكلفة العلف المستهلكة اليوم (إجمالي)</label>
+      <input id="f-log-manual-cost" type="number" min="0.01" step="0.01" class="form-control" value="${l && !l.feedItemId ? Utils.num(l.feedCost,0) || "" : ""}" placeholder="أدخل إجمالي تكلفة العلف لهذا اليوم" />
+      <small class="form-hint">مطلوبة عند عدم خصم العلف من المخزون؛ لن تُحسب تكلفة العلف بصفر.</small>
+    </div>
     <div class="form-row-3">
       <div class="form-group"><label class="form-label">متوسط الوزن (جرام)</label><input id="f-log-wt" type="number" class="form-control" value="${l ? l.avgWeightG : 0}" placeholder="مثلاً: 1120" /></div>
       <div class="form-group"><label class="form-label">الحرارة (°م)</label><input id="f-log-temp" type="number" step="0.1" class="form-control" value="${l && l.tempC !== "" ? l.tempC : ""}" placeholder="28" /></div>
@@ -4279,6 +4289,11 @@ Views._openDailyLogModal = function(cycleId, logId = null) {
     <button type="button" class="btn btn-secondary" onclick="UI.closeModal()">إلغاء</button>
     <button type="button" class="btn btn-primary" onclick="Views._saveDailyLog('${Utils.esc(cycleId)}','${Utils.esc(logId || "")}')">حفظ اليومية</button>
   `);
+  const feedSelect = document.getElementById("f-log-item");
+  const manualCostWrap = document.getElementById("f-log-manual-cost-wrap");
+  const syncManualCost = () => { if (manualCostWrap) manualCostWrap.style.display = feedSelect && feedSelect.value ? "none" : ""; };
+  if (feedSelect) feedSelect.addEventListener("change", syncManualCost);
+  syncManualCost();
 };
 
 Views._saveDailyLog = function(cycleId, logId) {
@@ -4289,6 +4304,7 @@ Views._saveDailyLog = function(cycleId, logId) {
       mortality: Utils.num(document.getElementById("f-log-mort").value, 0),
       feedItemId: document.getElementById("f-log-item").value,
       feedKg: Utils.num(document.getElementById("f-log-feed").value, 0),
+      feedCost: Utils.num(document.getElementById("f-log-manual-cost") ? document.getElementById("f-log-manual-cost").value : 0, 0),
       avgWeightG: Utils.num(document.getElementById("f-log-wt").value, 0),
       tempC: document.getElementById("f-log-temp").value,
       humidity: document.getElementById("f-log-hum").value,
