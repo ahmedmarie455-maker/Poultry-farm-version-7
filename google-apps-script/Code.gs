@@ -5,14 +5,14 @@
  * Execute as: Me
  * Who has access: Anyone
  *
- * IMPORTANT:
- * 1) Replace CHANGE_ME_WITH_A_LONG_RANDOM_SECRET below.
- * 2) Deploy a new Web App version and copy its /exec URL into Mar3y ERP.
+ * SECURITY:
+ * 1) Set Script Property MAR3Y_BACKUP_TOKEN to a long random secret (32+ characters).
+ * 2) Never store the token in this source file or commit it to Git.
  * 3) Enter the exact same secret in the app's Cloud Backup Token field.
  *
  * This is a backup transport only. It is not an ERP backend or transaction database.
  */
-const MAR3Y_BACKUP_TOKEN = "CHANGE_ME_WITH_A_LONG_RANDOM_SECRET";
+const MAR3Y_PROP_TOKEN = "MAR3Y_BACKUP_TOKEN";
 const MAR3Y_FOLDER_NAME = "Mar3y ERP Backups";
 const MAR3Y_KEEP_VERSIONS = 30;
 const MAR3Y_PROP_FOLDER = "MAR3Y_BACKUP_FOLDER_ID";
@@ -29,7 +29,9 @@ function doPost(e) {
     const raw = e && e.postData && e.postData.contents;
     if (!raw) return json_({ ok: false, error: "Empty request" });
     const req = JSON.parse(raw);
-    if (!req || req.token !== MAR3Y_BACKUP_TOKEN || MAR3Y_BACKUP_TOKEN.indexOf("CHANGE_ME_") === 0) {
+    const props = PropertiesService.getScriptProperties();
+    const configuredToken = String(props.getProperty(MAR3Y_PROP_TOKEN) || "");
+    if (!configuredToken || !req || typeof req.token !== "string" || req.token !== configuredToken) {
       return json_({ ok: false, error: "Unauthorized" });
     }
 
@@ -44,7 +46,6 @@ function doPost(e) {
     if (!lock.tryLock(20000)) return json_({ ok: false, error: "Backup is busy; retry shortly" });
 
     try {
-      const props = PropertiesService.getScriptProperties();
       const folder = getBackupFolder_(props);
       const incomingRevision = Number(req.backup._lastSavedAt || 0);
       const currentRevision = Number(props.getProperty(MAR3Y_PROP_REVISION) || 0);
