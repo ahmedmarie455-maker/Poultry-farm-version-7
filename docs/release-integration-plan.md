@@ -242,3 +242,22 @@ Validation on exact code/test head `eed02e249648d83a5224fb0ccaa812b2466b9b53`:
 - Chromium Staging smoke passed **2/2**; the authenticated, read-only journey required all 16 selected finance QA scenarios to pass and asserted no REST write requests.
 
 The first browser run exposed a missing helper in the newly added QA assertion code; that test-only defect was corrected before the successful #522/#523 runs. The failed intermediate runs are not treated as validation. No Production, Pages, or Apps Script changes occurred. PR #5 remains Draft and unmerged.
+
+
+## Inventory shortage protection and closed-cycle sales integrity — 6 December 2026
+
+Read-only review found two mutation paths that could invalidate prior operational records:
+- Deleting or reducing a purchase invoice after its stock had already been consumed could leave a warehouse balance negative. The inventory engine now compares the stock state before and after a purchase edit/deletion and rejects a mutation that creates a new negative-stock event or worsens an existing negative balance. The transaction rollback preserves the invoice and linked stock/cash records on rejection. A safe reduction that leaves sufficient stock remains allowed.
+- Editing a sale invoice could move it from a closed/locked production cycle to an open cycle (or remove its cycle link), because the service checked only the destination cycle. Sale edits now also check the original linked cycle and reject edits/reassignment when that original cycle is closed or locked.
+
+New QA scenarios cover purchase deletion and quantity reduction after feed consumption, safe purchase reduction, and attempted reassignment of a sale from a closed cycle. The authenticated Staging browser smoke now requires **18** selected internal finance QA scenarios to pass.
+
+Application changes: `72c91724d4196ca958533e3955cc1e72b6f682e9` and `d936b85f792fc96c386b018d37b0f5f870f55944`; browser assertion: `574b73e7d8abdab1621db71e2d9692c24850d9fc`.
+
+Validation on exact code/test head `574b73e7d8abdab1621db71e2d9692c24850d9fc`:
+- GitHub Actions push **#532** and pull-request **#533** both passed.
+- Inline JavaScript/auth safeguards and migration completeness passed.
+- All **48/48** Node/Supabase/migration-planner tests passed.
+- Chromium Staging smoke passed **2/2**; the authenticated, read-only Staging journey asserted all 18 selected finance QA scenarios passed and no REST write requests occurred.
+
+No Production, Pages, or Apps Script changes occurred. PR #5 remains Draft and unmerged. Inventory WIP/COGS valuation and accounting-policy sign-off remain separate release gates.
