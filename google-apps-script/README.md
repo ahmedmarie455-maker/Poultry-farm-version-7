@@ -7,8 +7,9 @@ This Apps Script is a small backup bridge only. It does not host the ERP or repl
 1. Open https://script.google.com/ while signed in to the Google account that owns the Drive backups.
 2. Create a new project named **Mar3y ERP Drive Backup**.
 3. Replace the contents of `Code.gs` with the code in this folder.
-4. Replace `CHANGE_ME_WITH_A_LONG_RANDOM_SECRET` with a long random secret (at least 32 characters). Do not reuse an account password.
-5. Save the project.
+4. Open **Project Settings → Script Properties → Add script property**.
+5. Set the property name to `MAR3Y_BACKUP_TOKEN` and the value to a long random secret (at least 32 characters). Do not reuse an account password.
+6. Save the project. The token is stored in Script Properties, not in the source code.
 
 ## 2. Deploy
 
@@ -24,7 +25,7 @@ This Apps Script is a small backup bridge only. It does not host the ERP or repl
 In ERP Settings → Cloud Backup:
 
 - Paste the Web App URL.
-- Paste the exact same secret into the Backup Token field.
+- Paste the exact same secret from Script Properties into the Backup Token field.
 - Enable automatic backup after save.
 - Save the settings.
 - Use **Upload to Cloud Now** once to create the first backup.
