@@ -274,3 +274,14 @@ A further review found that the customer/supplier directory's delete action remo
 - The authenticated Staging browser smoke now requires **23** selected finance QA scenarios. This is a test expectation; validation must be recorded only after the latest CI runs complete.
 
 These safeguards do not add payment allocation to individual invoices, edit/delete workflows for posted party payments, or a formal double-entry subledger. Customer receipts and supplier payments remain party-level ledger movements, and current reports remain management summaries rather than a complete accrual ledger.
+
+## Same-day inventory chronology and MWAC — 6 December 2026
+
+A further inventory review found that the MWAC event sorter already accepted timestamps, but purchase receipts, daily feed issues, manual stock adjustments and batch receipts were not consistently recording them. Same-day events could therefore fall back to the direction-based tie-break (inbound before outbound), which can distort weighted-average issue cost when the actual recorded order was the reverse.
+
+- New stock movements now store a timestamp for same-day ordering. Transfers already store one shared timestamp for their paired source/destination movements.
+- Editing a purchase or daily log preserves the prior movement timestamp when its transaction date is unchanged; changing the date assigns a new timestamp.
+- Added a regression that records feed consumption before a same-day purchase receipt and verifies MWAC values the issue at the earlier average cost.
+- The authenticated Staging browser smoke now requires **24** selected finance QA scenarios; CI must pass on the exact final test head before this change is marked validated.
+
+Legacy stock movements without timestamps remain date-only. Their true intra-day order cannot be reconstructed from existing data, so the engine retains its deterministic legacy tie-break rather than fabricating historical times. This is a known historical-data limitation, not a claim that every old movement has been chronologically repaired.
