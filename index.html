@@ -2615,7 +2615,21 @@ const ProductionEngine = {
       description: e.description || "",
       amount: Utils.num(e.amount, 0)
     }));
-    const unallocatedExpenseAmount = Utils.round(unallocatedExpenses.reduce((sum, e) => sum + e.amount, 0), 2);
+    // Unlinked daily labor is also operating overhead. It must not disappear
+    // from the cycle-close review simply because it is stored separately.
+    const unallocatedLabor = (db.dailyLabor || []).filter(l => {
+      if (l.cycleId) return false;
+      const laborDate = String(l.date || "");
+      return !laborDate || !cycleStartDate || (laborDate >= cycleStartDate && laborDate <= cycleEndDate);
+    }).map(l => ({
+      id: l.id || "",
+      date: l.date || "",
+      category: "عمالة عامة",
+      description: "عمالة يومية: " + String(l.workerName || "عامل"),
+      amount: Utils.num(l.amount, 0)
+    }));
+    const unallocatedOperatingCosts = [...unallocatedExpenses, ...unallocatedLabor];
+    const unallocatedExpenseAmount = Utils.round(unallocatedOperatingCosts.reduce((sum, e) => sum + e.amount, 0), 2);
     const cycleLabor = Utils.round(
       (db.dailyLabor || []).filter(l => l.cycleId === cycle.id).reduce((s, l) => s + Utils.num(l.amount, 0), 0), 2
     );
@@ -2640,7 +2654,7 @@ const ProductionEngine = {
       totalProducedWeightKg, estLiveBiomassKg: Utils.round(estLiveBiomassKg, 2),
       actualFcr, correctedFcr, epef,
       chicksCost, rentCost, directExpenses, cycleLabor, totalCost,
-      unallocatedExpenses, unallocatedExpenseAmount,
+      unallocatedExpenses: unallocatedOperatingCosts, unallocatedExpenseAmount,
       salesRevenue, otherRevenue, totalRevenue, netProfit,
       costPerBird, breakEvenPriceKg
     };
@@ -2986,8 +3000,8 @@ const TxService = {
           if (metrics.unallocatedExpenses && metrics.unallocatedExpenses.length) {
             const amount = Utils.round(metrics.unallocatedExpenseAmount, 2);
             throw new Error(
-              "لا يمكن إغلاق الدورة واعتماد لقطة توزيع الأرباح قبل مراجعة " +
-              metrics.unallocatedExpenses.length + " مصروف عام غير موزع خلال فترة الدورة (إجمالي " +
+              "لا يمكن إغلاق الدورة وحفظ لقطة توزيع الأرباح قبل مراجعة " +
+              metrics.unallocatedExpenses.length + " تكلفة تشغيلية عامة غير موزعة خلال فترة الدورة (إجمالي " +
               amount + "). اربط المصروف بدورة واحدة أو قسّمه إلى قيود منفصلة مرتبطة بالدورات المعنية مع الحفاظ على إجمالي المبلغ."
             );
           }
@@ -7910,6 +7924,25 @@ QAEngine.runAll = async function() {
     const wholeFarm=FinanceEngine.getIncomeStatement("",db);
     near(wholeFarm.opexExpenses,250,"مصروفات OPEX العامة في نتيجة المزرعة");
     near(wholeFarm.capexExpenses,500,"معدات CAPEX العامة خارج مصروفات التشغيل");
+  }));
+
+  await test("V7.2 QA: العمالة العامة غير المرتبطة بدورة تمنع إغلاقها حتى التخصيص", async()=>withAdmin(async db=>{
+    const today=Utils.today();
+    db.partners=[{id:"QA-UNALLOC-LAB-P",name:"Unallocated Labor Partner"}];
+    db.partnerTx=[{id:"QA-UNALLOC-LAB-CAP",partnerId:"QA-UNALLOC-LAB-P",type:"إيداع رأس مال",capitalClass:"opex",amount:10000}];
+    db.cycles=[{id:"QA-UNALLOC-LAB-C",name:"Unallocated Labor Cycle",startDate:today,endDate:today,initialCount:1,chickPrice:0,allocatedRent:0,status:"نشطة",locked:false,logs:[]}];
+    db.sales=[{id:"QA-UNALLOC-LAB-S",cycleId:"QA-UNALLOC-LAB-C",date:today,birdsCount:1,totalWeightKg:2,total:1000}];
+    const labor=TxService.saveDailyLabor({date:today,cycleId:"",days:1,dailyRate:500,workerName:"Shared Worker"},db);
+    assert(!labor.cycleId,"العمالة العامة تم ربطها بدورة تلقائياً");
+    const metrics=ProductionEngine.getCycleMetrics(db.cycles[0],db);
+    near(metrics.unallocatedExpenseAmount,500,"قيمة العمالة العامة غير الموزعة");
+    assert(metrics.unallocatedExpenses.some(x=>x.id===labor.id),"العمالة العامة غير ظاهرة ضمن تكاليف الإغلاق غير الموزعة");
+    let rejected=false;
+    try { TxService.saveCycle({id:"QA-UNALLOC-LAB-C",status:"مغلقة"},db); } catch(e) { rejected=true; }
+    assert(rejected,"تم إغلاق الدورة رغم وجود عمالة عامة غير موزعة");
+    assert(db.cycles[0].status==="نشطة"&&!db.cycles[0].profitAllocationSnapshot,"تغيرت حالة الدورة رغم رفض الإغلاق");
+    const wholeFarm=FinanceEngine.getIncomeStatement("",db);
+    near(wholeFarm.labor,500,"العمالة العامة تظهر في قائمة دخل المزرعة");
   }));
 
   await test("V7.2 QA: مصروف OPEX المرتبط بالدورة يُخصم من ربحها ويُسمح بالإغلاق", async()=>withAdmin(async db=>{
