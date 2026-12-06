@@ -317,3 +317,7 @@ Application commit: `95e275df0b0f88c5e519362c7d1fbf91da2345c9`; browser assertio
 The unassigned-balance regression also nets historical party payments whose party master record is missing. It verifies that unresolved customer receipts reduce unassigned receivables or become customer advances, and unresolved supplier payments reduce unassigned payables or become supplier advances. Both advance balances are included on the appropriate Balance Sheet side.
 
 Application commit: `b78eb796285af1ba07cfaa52280dfa09a6884ff7`; browser assertion commit: `9f6cae8750c895c1a39fbafeb71fe69652cf189d`. Exact-head PR Actions run **#621** is pending.
+
+### Unknown-party identity isolation — 6 December 2026
+
+The suite now verifies that balances for different unresolved customer/supplier IDs are not netted against one another; blank references form their own bucket. It covers unknown receivables/payables and advance balances. Total finance QA coverage is **35** scenarios. PR head `4c5407e8d5b1c1af1a6fb42b9c72aa0e0afdc1af`; Actions run **#629** is pending.
