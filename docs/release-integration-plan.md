@@ -337,7 +337,7 @@ The existing QA suite deliberately creates cash/general purchases without a supp
 - Posted financial and stock movements now reject invalid or future dates. This covers purchases, sales, expenses, other revenues, partner transactions/loans, party payments, daily labor, stock adjustments and transfers. Cycle-bound records use the same real-calendar-date validation in addition to the cycle window. Historical dates remain allowed.
 - The authenticated Staging browser suite now requires **34** selected finance QA scenarios, including the unassigned-balance and future-date regressions.
 
-Application head for this follow-up: `95e275df0b0f88c5e519362c7d1fbf91da2345c9`. Browser assertion head: `c30ac27b7d37f1240c04fb9e812e2633bd6ed89c`. The latest PR validation run **#599** was still running at the time of this documentation update; do not mark these latest changes CI-validated until it completes successfully.
+The latest integrated Release Candidate head, including these changes and the unassigned-party identity regression, is `d03de932f9898acac0b88755e4c24f1415ba0e23`. Exact-head PR Actions run **#635** passed with **48/48** Node tests, **2/2** Chromium smoke tests, and all **35** selected finance QA scenarios.
 
 ## Orphan party-payment reconciliation refinement — 6 December 2026
 
