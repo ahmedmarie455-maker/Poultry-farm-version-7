@@ -7886,6 +7886,32 @@ QAEngine.runAll = async function() {
     } finally { window.DB=previousDB; }
   });
 
+
+  await test("V7.2 QA: مصروفات التأسيس والمعدات السابقة لأول دورة تبقى عامة ولا تُحمّل على ربح الدورة", async()=>withAdmin(async db=>{
+    const today=Utils.today();
+    const prior=new Date(today+"T12:00:00");
+    prior.setDate(prior.getDate()-1);
+    const preOpeningDate=[prior.getFullYear(),String(prior.getMonth()+1).padStart(2,"0"),String(prior.getDate()).padStart(2,"0")].join("-");
+    db.partners=[{id:"QA-PREOPEN-P",name:"Pre-opening Partner"}];
+    db.partnerTx=[{id:"QA-PREOPEN-CAP",partnerId:"QA-PREOPEN-P",type:"إيداع رأس مال",capitalClass:"opex",amount:10000}];
+    db.cycles=[{id:"QA-PREOPEN-C",name:"First Cycle",startDate:today,endDate:today,initialCount:1,chickPrice:0,allocatedRent:0,status:"نشطة",locked:false,logs:[]}];
+    db.sales=[{id:"QA-PREOPEN-S",cycleId:"QA-PREOPEN-C",date:today,birdsCount:1,totalWeightKg:2,total:1000}];
+
+    const openingExpense=TxService.saveExpense({date:preOpeningDate,cycleId:"",amount:250,isCapex:false,description:"Pre-opening operating setup"},db);
+    const equipmentExpense=TxService.saveExpense({date:preOpeningDate,cycleId:"",amount:500,isCapex:true,description:"Equipment purchase"},db);
+    assert(!openingExpense.cycleId&&!equipmentExpense.cycleId,"تم ربط مصروف عام بدورة تلقائياً");
+
+    const cycleMetrics=ProductionEngine.getCycleMetrics(db.cycles[0],db);
+    near(cycleMetrics.unallocatedExpenseAmount,0,"مصروفات عامة سابقة لأول دورة");
+    near(cycleMetrics.netProfit,1000,"ربح الدورة الأولى دون مصروفات ما قبل التشغيل");
+
+    const closed=TxService.saveCycle({id:"QA-PREOPEN-C",status:"مغلقة"},db);
+    near(closed.profitAllocationSnapshot.netProfit,1000,"لقطة ربح الدورة");
+    const wholeFarm=FinanceEngine.getIncomeStatement("",db);
+    near(wholeFarm.opexExpenses,250,"مصروفات OPEX العامة في نتيجة المزرعة");
+    near(wholeFarm.capexExpenses,500,"معدات CAPEX العامة خارج مصروفات التشغيل");
+  }));
+
   return results;
 };
 
