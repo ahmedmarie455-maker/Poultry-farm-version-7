@@ -95,7 +95,7 @@ test("Staging owner can sign in and load the cloud purchases workspace without c
       x.name.includes("منع حذف عميل أو مورد مرتبط بحركات مالية") ||
       x.name.includes("تكلفة MWAC تحترم ترتيب الوارد والصرف في نفس اليوم") ||
       x.name.includes("الأصل المستبعد لا يعاد احتساب CAPEX المرتبط به") ||
-      x.name.includes("رفض الرصيد الآجل دون عميل أو مورد مسجل") ||
+      x.name.includes("الذمم غير المسندة لطرف تظهر في المركز المالي") ||
       x.name.includes("رفض تحصيل العميل كتمويل مباشر من شريك") ||
       x.name.includes("رفض دفعة لطرف غير موجود") ||
       x.name.includes("رفض مبلغ سداد شراء سالب") ||
