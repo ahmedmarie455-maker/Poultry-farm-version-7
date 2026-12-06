@@ -8,7 +8,7 @@ Status: approved business rules for implementation; not yet deployed to producti
 - The final candidate must retain Supabase email/password authentication, password recovery/callback flow, authorization/RLS migrations, cloud purchase workflows, browser regression tests, and Google Apps Script / Google Drive backup functionality.
 - Do not merge the older Local-First backup branch wholesale over the newer application. Port and reconcile its backup functionality against the selected current application architecture.
 - Do not change GitHub Pages production source or merge to `main` until the release candidate passes review and validation.
-- Keep production data and Supabase migrations untouched unless a reviewed migration is explicitly required and approved.
+- Keep production data and Supabase migrations untouched unless a reviewed migration is explicitly required and approved. Security-grant hardening has been applied to Staging only and tracked as a migration.
 
 ## Partner capital and profit allocation policy
 
