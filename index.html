@@ -8520,11 +8520,11 @@ QAEngine.runAll = async function() {
     assert(rejected,"تم قبول سداد يتجاوز إجمالي فاتورة الشراء");
     assert(db.purchases.length===purchaseCount && db.stockTx.length===stockCount,"تم حفظ فاتورة أو حركة مخزون رغم رفض السداد الزائد");
     assert(db.treasuryTx.length===treasuryCount,"تم تسجيل حركة خزنة رغم رفض السداد الزائد");
-    near(FinanceEngine.getTotalCash(db),cashBefore,"رصيد الخزنة بعد رفض السداد الزائد");
+    assert(Math.abs(FinanceEngine.getTotalCash(db)-cashBefore)<0.01,"رصيد الخزنة تغير بعد رفض السداد الزائد");
     const saved = TxService.savePurchase({date:today,items:[{itemId:"QA-PUR-ITEM",warehouseId:"QA-PUR-WH",qty:5,unitPrice:10}],paid:50,paymentMethod:"نقدي (خزنة)"},db);
-    near(saved.total,50,"إجمالي فاتورة الشراء");
-    near(saved.paid,50,"المسدد");
-    near(saved.remaining,0,"المتبقي للمورد");
+    assert(Math.abs(saved.total-50)<0.01,"إجمالي فاتورة الشراء غير صحيح");
+    assert(Math.abs(saved.paid-50)<0.01,"المبلغ المسدد غير صحيح");
+    assert(Math.abs(saved.remaining)<0.01,"المتبقي للمورد غير صحيح");
     assert(db.stockTx.length===stockCount+1 && db.treasuryTx.length===treasuryCount+1,"لم تُسجل حركة المخزون والخزنة الصحيحتان بعد السداد المطابق");
     const fields = {};
     for (const id of ["f-pur-qty","f-pur-price","f-pur-total","f-pur-paid"]) {
@@ -8537,11 +8537,11 @@ QAEngine.runAll = async function() {
     fields["f-pur-paid"].value = "25";
     fields["f-pur-paid"].dataset.auto = "0";
     Views._calcPurTotal();
-    near(fields["f-pur-total"].value,100,"إجمالي الشراء بعد تعديل الكمية/السعر");
-    near(fields["f-pur-paid"].value,25,"الحفاظ على السداد الجزئي عند تعديل الفاتورة");
+    assert(Math.abs(Number(fields["f-pur-total"].value)-100)<0.01,"إجمالي الشراء بعد تعديل الكمية/السعر غير صحيح");
+    assert(Math.abs(Number(fields["f-pur-paid"].value)-25)<0.01,"لم يتم الحفاظ على السداد الجزئي عند تعديل الفاتورة");
     fields["f-pur-paid"].dataset.auto = "1";
     Views._calcPurTotal();
-    near(fields["f-pur-paid"].value,100,"تحديث السداد الافتراضي التلقائي للفواتير الجديدة");
+    assert(Math.abs(Number(fields["f-pur-paid"].value)-100)<0.01,"السداد الافتراضي التلقائي للفواتير الجديدة لم يتحدث");
     Object.values(fields).forEach(field => field.remove());
   }));
 
@@ -8558,11 +8558,11 @@ QAEngine.runAll = async function() {
     assert(rejected,"تم قبول تحصيل يتجاوز إجمالي فاتورة البيع");
     assert(db.sales.length===saleCount,"تم حفظ فاتورة بيع رغم رفض التحصيل الزائد");
     assert(db.treasuryTx.length===treasuryCount,"تم تسجيل حركة خزنة رغم رفض التحصيل الزائد");
-    near(FinanceEngine.getTotalCash(db),cashBefore,"رصيد الخزنة بعد رفض التحصيل الزائد");
+    assert(Math.abs(FinanceEngine.getTotalCash(db)-cashBefore)<0.01,"رصيد الخزنة تغير بعد رفض التحصيل الزائد");
     const saved = TxService.saveSale({date:today,cycleId:"QA-SALE-C",birdsCount:2,totalWeightKg:5,pricePerKg:10,paid:50,paymentMethod:"نقدي (خزنة)"},db);
-    near(saved.total,50,"إجمالي الفاتورة");
-    near(saved.paid,50,"المبلغ المحصل");
-    near(saved.remaining,0,"المتبقي");
+    assert(Math.abs(saved.total-50)<0.01,"إجمالي فاتورة البيع غير صحيح");
+    assert(Math.abs(saved.paid-50)<0.01,"المبلغ المحصل غير صحيح");
+    assert(Math.abs(saved.remaining)<0.01,"المتبقي غير صحيح");
     assert(db.treasuryTx.length===treasuryCount+1,"لم تُسجل حركة الخزنة الصحيحة بعد التحصيل المطابق");
     const fields = {};
     for (const id of ["f-sal-kg","f-sal-price","f-sal-total","f-sal-paid"]) {
@@ -8575,11 +8575,11 @@ QAEngine.runAll = async function() {
     fields["f-sal-paid"].value = "35";
     fields["f-sal-paid"].dataset.auto = "0";
     Views._calcSalTotal();
-    near(fields["f-sal-total"].value,100,"إجمالي البيع بعد تعديل الوزن/السعر");
-    near(fields["f-sal-paid"].value,35,"الحفاظ على التحصيل الجزئي عند تعديل الفاتورة");
+    assert(Math.abs(Number(fields["f-sal-total"].value)-100)<0.01,"إجمالي البيع بعد تعديل الوزن/السعر غير صحيح");
+    assert(Math.abs(Number(fields["f-sal-paid"].value)-35)<0.01,"لم يتم الحفاظ على التحصيل الجزئي عند تعديل الفاتورة");
     fields["f-sal-paid"].dataset.auto = "1";
     Views._calcSalTotal();
-    near(fields["f-sal-paid"].value,100,"تحديث التحصيل الافتراضي التلقائي للفواتير الجديدة");
+    assert(Math.abs(Number(fields["f-sal-paid"].value)-100)<0.01,"التحصيل الافتراضي التلقائي للفواتير الجديدة لم يتحدث");
     Object.values(fields).forEach(field => field.remove());
   }));
 
