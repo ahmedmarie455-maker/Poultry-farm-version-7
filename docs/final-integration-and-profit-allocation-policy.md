@@ -10,6 +10,14 @@ Status: approved business rules for implementation; not yet deployed to producti
 - Do not change GitHub Pages production source or merge to `main` until the release candidate passes review and validation.
 - Keep production data and Supabase migrations untouched unless a reviewed migration is explicitly required and approved. Security-grant hardening has been applied to Staging only and tracked as a migration.
 
+## Company-wide transactions vs cycle-linked transactions
+
+- A cycle link is optional for general company transactions. Leave the cycle field blank for pre-opening expenses, company setup costs, equipment purchases, and other transactions that are not attributable to one production cycle.
+- Capital equipment and setup assets should be recorded as CAPEX. CAPEX is excluded from the current operational cycle-profit calculation. Register a fixed asset when depreciation tracking is required; otherwise, legacy CAPEX remains visible as unregistered capital expenditure.
+- A pre-opening OPEX expense dated before the first cycle start remains a company-level expense. It appears in the whole-farm cumulative income statement, but it is not silently charged to the first cycle's profit-close snapshot.
+- A transaction with a cycle selected is validated against that cycle's date range. Bird sales and daily production logs remain cycle-specific because their quantities must reconcile to a flock.
+- An unlinked non-CAPEX operating expense dated within a cycle's operating period is treated as unallocated overhead. Cycle close remains blocked until that cost is assigned to the relevant cycle or split across the affected cycles without changing its total. This prevents a cycle's profit from being overstated by omitting shared overhead.
+
 ## Partner capital and profit allocation policy
 
 The application must distinguish three concepts:
