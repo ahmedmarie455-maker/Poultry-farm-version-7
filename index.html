@@ -2926,24 +2926,33 @@ const FinanceEngine = {
     const collectUnassignedPartyBalances = (kind, masters, invoices, idField) => {
       const knownIds = new Set((masters || []).map(party => party.id));
       const netByParty = new Map();
+      let unidentifiedReceivables = 0;
+      let unidentifiedAdvances = 0;
       for (const invoice of (invoices || [])) {
-        const partyId = String(invoice[idField] || "");
+        const partyId = String(invoice[idField] || "").trim();
         if (knownIds.has(partyId)) continue;
-        const key = partyId || "__unassigned__";
         const remaining = Math.max(0, Utils.num(invoice.remaining, Utils.num(invoice.total) - Utils.num(invoice.paid)));
-        netByParty.set(key, Utils.round((netByParty.get(key) || 0) + remaining, 2));
+        if (!partyId) {
+          unidentifiedReceivables = Utils.round(unidentifiedReceivables + remaining, 2);
+          continue;
+        }
+        netByParty.set(partyId, Utils.round((netByParty.get(partyId) || 0) + remaining, 2));
       }
       for (const payment of (db.partyPayments || [])) {
         if (payment.partyType !== kind) continue;
-        const partyId = String(payment.partyId || "");
+        const partyId = String(payment.partyId || "").trim();
         if (knownIds.has(partyId)) continue;
-        const key = partyId || "__unassigned__";
-        netByParty.set(key, Utils.round((netByParty.get(key) || 0) - Math.max(0, Utils.num(payment.amount, 0)), 2));
+        const amount = Math.max(0, Utils.num(payment.amount, 0));
+        if (!partyId) {
+          unidentifiedAdvances = Utils.round(unidentifiedAdvances + amount, 2);
+          continue;
+        }
+        netByParty.set(partyId, Utils.round((netByParty.get(partyId) || 0) - amount, 2));
       }
       const balances = [...netByParty.values()];
       return {
-        receivable: Utils.round(balances.reduce((sum, value) => sum + Math.max(0, value), 0), 2),
-        advance: Utils.round(balances.reduce((sum, value) => sum + Math.max(0, -value), 0), 2)
+        receivable: Utils.round(unidentifiedReceivables + balances.reduce((sum, value) => sum + Math.max(0, value), 0), 2),
+        advance: Utils.round(unidentifiedAdvances + balances.reduce((sum, value) => sum + Math.max(0, -value), 0), 2)
       };
     };
     const unassignedCustomer = collectUnassignedPartyBalances("customer", db.customers, db.sales, "customerId");
@@ -9178,6 +9187,29 @@ QAEngine.runAll = async function() {
     near(bs.unassignedSupplierAdvances,20,"دفعات مقدمة لمورد غير مسجل");
     near(bs.totalAssets,1080,"إجمالي الأصول بعد إضافة الذمم والدفعات غير المسندة");
     near(bs.totalLiabAndEquity,1080,"الالتزامات وحقوق الملكية بعد إضافة الذمم والدفعات غير المسندة");
+  });
+
+  await add("V7.5: الدفعات غير المسندة لا تُخصم من ذمم مجهولة الهوية", async()=>{
+    const db=blankFinanceDB();
+    db.sales=[
+      {id:"QA-ORPHAN-CUS-ID",customerId:"MISSING-CUSTOMER",total:800,paid:0,remaining:800},
+      {id:"QA-ORPHAN-CUS-BLANK",customerId:"",total:500,paid:0,remaining:500}
+    ];
+    db.purchases=[
+      {id:"QA-ORPHAN-SUP-ID",supplierId:"MISSING-SUPPLIER",total:400,paid:0,remaining:400},
+      {id:"QA-ORPHAN-SUP-BLANK",supplierId:"",total:300,paid:0,remaining:300}
+    ];
+    db.partyPayments=[
+      {id:"QA-ORPHAN-CUS-PAY-ID",partyType:"customer",partyId:"MISSING-CUSTOMER",amount:300},
+      {id:"QA-ORPHAN-CUS-PAY-BLANK",partyType:"customer",partyId:"",amount:200},
+      {id:"QA-ORPHAN-SUP-PAY-ID",partyType:"supplier",partyId:"MISSING-SUPPLIER",amount:150},
+      {id:"QA-ORPHAN-SUP-PAY-BLANK",partyType:"supplier",partyId:"",amount:100}
+    ];
+    const bs=FinanceEngine.getBalanceSheet(db);
+    near(bs.unassignedReceivables,1000,"الذمم المدينة المجهولة وغير المسندة");
+    near(bs.unassignedCustomerAdvances,200,"دفعات العملاء غير المسندة");
+    near(bs.unassignedPayables,550,"الذمم الدائنة المجهولة وغير المسندة");
+    near(bs.unassignedSupplierAdvances,100,"دفعات الموردين غير المسندة");
   });
 
   await add("V7.5: الأصل المستبعد لا يعاد احتساب CAPEX المرتبط به كأصل قديم", async()=>{
