@@ -32,6 +32,8 @@ PR #5 currently targets `test/staging-browser-smoke` and remains Draft. Do not c
 ## 3. Database and Auth cutover
 
 - Staging currently has 25 migrations; Production currently has 9. The Release Candidate contains the 25-file Staging history. Production therefore needs a reviewed migration plan for the additional schema/security changes before the candidate can use those cloud features there.
+
+- **Production feature activation gate:** the application currently hard-stops the Cloud Purchases transaction/master-data write paths unless `?backend=staging` is selected. The production-default Purchases route therefore remains local. After the approved Production migrations are applied and verified, deliberately change the application guard/configuration to enable the cloud workspace on Production, then rerun role, tenant-isolation, invoice, retry and browser tests. Applying migrations alone will not enable Production cloud purchases.
 - Before Production migrations, take and verify a database backup, reconcile the remote migration ledger with the checked-in files, inspect every migration in order, and rehearse the exact plan against Staging. Do not blindly run `supabase db push`.
 - Confirm the Production Auth email/password configuration, redirect allow-list, recovery template and password-reset callback with a real reset email. Verify both the base URL and backend selector are preserved through the callback.
 - Enable Leaked Password Protection after confirming project plan availability and reviewing the operational impact. Staging's Security Advisor still reports this setting disabled.
