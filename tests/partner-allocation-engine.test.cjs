@@ -67,4 +67,21 @@ assert.throws(() => calculateByCapital({
   equal(result.capitalPercentages[0].allocation, 0, "no partner allocation when residual is zero");
 }
 
+
+{
+  const result = calculateByCapital({
+    netProfit: 100000,
+    managementRatePct: 25,
+    partners: [
+      { partnerId: "MANAGER", name: "Manager", closingCapitalBalance: 50000 },
+      { partnerId: "INVESTOR", name: "Investor", closingCapitalBalance: 50000 }
+    ]
+  });
+  equal(result.managementAllocation, 25000, "manager compensation remains separate from capital");
+  equal(result.residualProfit, 75000, "residual pool after management compensation");
+  equal(result.capitalPercentages[0].allocation, 37500, "manager's residual share based on 50% capital");
+  equal(result.capitalPercentages[1].allocation, 37500, "other partner's residual share based on 50% capital");
+  equal(result.managementAllocation + result.capitalPercentages[0].allocation, 62500, "manager total combines distinct management and capital entitlements");
+}
+
 console.log("Partner allocation engine tests passed.");
