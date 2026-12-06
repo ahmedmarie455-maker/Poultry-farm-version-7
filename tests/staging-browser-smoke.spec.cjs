@@ -84,10 +84,11 @@ test("Staging owner can sign in and load the cloud purchases workspace without c
       x.name.includes("تقرير الشركاء يستخدم لقطات الإغلاق المعلقة") ||
       x.name.includes("مصروف OPEX المرتبط بالدورة") ||
       x.name.includes("العمالة العامة غير المرتبطة بدورة") ||
-      x.name.includes("مصروفات التأسيس والمعدات السابقة لأول دورة")
+      x.name.includes("مصروفات التأسيس والمعدات السابقة لأول دورة") ||
+      x.name.includes("التكاليف العامة المستقبلية لا تعطل إغلاق الدورة")
     );
   });
-  expect(allocationQa).toHaveLength(12);
+  expect(allocationQa).toHaveLength(13);
   expect(allocationQa.filter(x => !x.pass)).toEqual([]);
 
   const settingsNav = page.locator("#sidebar-nav .nav-item").filter({ hasText: "الإعدادات وفحص QA" }).first();
