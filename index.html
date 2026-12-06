@@ -3870,6 +3870,7 @@ Views.cycles = function() {
           ${DB.cycles.length ? DB.cycles.map(c => `<option value="${Utils.esc(c.id)}" ${c.id === Views._selectedCycleId ? "selected" : ""}>${Utils.esc(c.name)} — ${Utils.esc(c.breed)} (${Utils.esc(c.status)})</option>`).join("") : `<option value="">لا توجد دورات</option>`}
         </select>
         ${cyc && canEdit ? `<button class="btn btn-secondary btn-sm" onclick="Views._openCycleModal('${Utils.esc(cyc.id)}')">✏️ تعديل الدورة</button>` : ""}
+        ${cyc && canEdit && cyc.status === "نشطة" && !cyc.locked ? `<button class="btn btn-primary btn-sm" onclick="Views._previewCycleClose('${Utils.esc(cyc.id)}')">مراجعة وإغلاق الدورة</button>` : ""}
         ${cyc && canEdit ? `<button class="btn btn-warning btn-sm" onclick="Views._toggleCycleLock('${Utils.esc(cyc.id)}')">${cyc.locked ? "🔓 فتح القفل" : "🔒 قفل الدورة"}</button>` : ""}
       </div>
       ${canAdd ? `<button class="btn btn-primary" onclick="Views._openCycleModal()">+ دورة جديدة</button>` : ""}
@@ -3987,10 +3988,9 @@ Views._openCycleModal = function(cycleId = null) {
     <div class="form-row">
       <div class="form-group"><label class="form-label">الإيجار المحمّل على الدورة</label><input id="f-cyc-rent" type="number" step="0.01" class="form-control" value="${c ? c.allocatedRent : 0}" /></div>
       <div class="form-group"><label class="form-label">حالة الدورة</label>
-        <select id="f-cyc-status" class="form-control">
-          <option value="نشطة" ${(!c || c.status === "نشطة") ? "selected" : ""}>نشطة</option>
-          <option value="مغلقة" ${(c && c.status === "مغلقة") ? "selected" : ""}>مغلقة</option>
-        </select>
+        <div class="form-control" aria-readonly="true">${c ? Utils.esc(c.status || "نشطة") : "نشطة"}</div>
+        <input id="f-cyc-status" type="hidden" value="${c ? Utils.esc(c.status || "نشطة") : "نشطة"}" />
+        <div class="form-hint">إغلاق الدورة لا يتم من نموذج التعديل. استخدم «مراجعة وإغلاق الدورة» لمراجعة الحساب قبل تثبيت الإغلاق.</div>
       </div>
     </div>
     <div class="form-group"><label class="form-label">ملاحظات</label><textarea id="f-cyc-notes" class="form-control" rows="2">${Utils.esc(c ? c.notes : "")}</textarea></div>
@@ -4020,6 +4020,107 @@ Views._saveCycle = function(cycleId) {
     UI.toast("تم حفظ الدورة بنجاح", "success");
     App.render();
   } catch (e) { UI.toast(e.message, "danger"); }
+};
+
+Views._previewCycleClose = function(cycleId) {
+  try {
+    AuthService.assert("edit", "cycles");
+    const cycle = DB.cycles.find(item => item.id === cycleId);
+    if (!cycle) throw new Error("الدورة غير موجودة");
+    if (cycle.status !== "نشطة" || cycle.locked || cycle.profitAllocationSnapshot) {
+      throw new Error("لا يمكن إغلاق هذه الدورة من حالتها الحالية.");
+    }
+
+    const metrics = ProductionEngine.getCycleMetrics(cycle, DB);
+    const unresolved = metrics.unallocatedExpenses || [];
+    const rate = DB.settings.managementRatePct == null ? 25 : Utils.num(DB.settings.managementRatePct, 25);
+    let allocation = null;
+    let allocationError = "";
+    if (!unresolved.length) {
+      try {
+        const partnerSummary = PartnerEngine.getSummary(DB);
+        allocation = PartnerAllocationEngine.calculateByCapital({
+          netProfit: metrics.netProfit,
+          managementRatePct: rate,
+          partners: partnerSummary.rows.map(row => ({
+            partnerId: row.partner.id,
+            name: row.partner.name,
+            closingCapitalBalance: row.shareBasis
+          }))
+        });
+      } catch (error) {
+        allocationError = error && error.message ? error.message : String(error);
+      }
+    }
+
+    const basisRows = [
+      ["إيرادات المبيعات", metrics.salesRevenue],
+      ["إيرادات أخرى", metrics.otherRevenue],
+      ["تكلفة الكتاكيت", -metrics.chicksCost],
+      ["تكلفة العلف", -metrics.feedCostFromLogs],
+      ["الإيجار المحمّل", -metrics.rentCost],
+      ["مصروفات الدورة المباشرة", -metrics.directExpenses],
+      ["عمالة الدورة", -metrics.cycleLabor]
+    ];
+    const rows = allocation ? allocation.capitalPercentages.map(row =>
+      `<tr><td>${Utils.esc(row.name || UI.getNameById(DB.partners, row.partnerId, "شريك"))}</td><td class="num">${Utils.fmtMoney(row.closingCapitalBalance)}</td><td class="num">${Utils.fmtNum(row.capitalPct,2)}%</td><td class="num"><strong>${Utils.fmtMoney(row.allocation)}</strong></td></tr>`
+    ).join("") : "";
+    const blockers = [];
+    if (unresolved.length) blockers.push(`يوجد ${unresolved.length} مصروف عام غير موزع بقيمة ${Utils.fmtMoney(metrics.unallocatedExpenseAmount)} داخل فترة الدورة. اربط المصروف بدورة أو وزّعه محاسبيًا قبل الإغلاق.`);
+    if (allocationError) blockers.push(allocationError);
+    const blockHtml = blockers.length
+      ? `<div class="alert alert-danger"><strong>الإغلاق متوقف</strong><br>${blockers.map(Utils.esc).join("<br>")}</div>`
+      : `<div class="alert alert-info">هذه مراجعة حسابية قبل الإغلاق فقط. لا تنشئ مستحقًا محاسبيًا أو دفعة، ولا تعتمد صرف الأرباح.</div>`;
+    const partnerTable = allocation && allocation.capitalPercentages.length
+      ? `<div class="table-wrap"><table><thead><tr><th>الشريك</th><th>رأس المال عند الإغلاق</th><th>نسبة المشاركة</th><th>نصيب المتبقي</th></tr></thead><tbody>${rows}</tbody></table></div>`
+      : `<div class="v5-inline-note">${allocation && allocation.residualProfit === 0 ? "لا يوجد متبقٍ للتوزيع على رأس المال." : "لا توجد بيانات رأس مال مؤهلة للتوزيع."}</div>`;
+    const overheadTable = unresolved.length
+      ? `<div class="table-wrap"><table><thead><tr><th>التاريخ</th><th>التصنيف / الوصف</th><th>المبلغ</th></tr></thead><tbody>${unresolved.map(item => `<tr><td>${Utils.esc(item.date || "بدون تاريخ")}</td><td>${Utils.esc(item.category)} — ${Utils.esc(item.description)}</td><td class="num">${Utils.fmtMoney(item.amount)}</td></tr>`).join("")}</tbody></table></div>`
+      : "";
+    const basis = basisRows.map(([label, value]) => `<tr><td>${label}</td><td class="num">${Utils.fmtMoney(value)}</td></tr>`).join("");
+
+    UI.openModal("مراجعة إغلاق الدورة وتوزيع الربح", `
+      <div class="card">
+        <div class="card-title">${Utils.esc(cycle.name)}</div>
+        <div class="form-hint">مراجعة على بيانات الدورة الحالية قبل تثبيت الإغلاق</div>
+        <div class="v7-statline">
+          <div class="v7-stat"><label>صافي نتيجة الدورة</label><strong>${Utils.fmtMoney(metrics.netProfit)}</strong></div>
+          <div class="v7-stat"><label>نسبة الإدارة</label><strong>${rate}%</strong></div>
+          <div class="v7-stat"><label>مقابل الإدارة</label><strong>${Utils.fmtMoney(allocation ? allocation.managementAllocation : 0)}</strong></div>
+          <div class="v7-stat"><label>المتبقي للشركاء</label><strong>${Utils.fmtMoney(allocation ? allocation.residualProfit : 0)}</strong></div>
+        </div>
+      </div>
+      ${blockHtml}
+      <div class="card"><div class="card-header"><div class="card-title">أساس احتساب النتيجة</div></div>
+        <div class="table-wrap"><table><tbody>${basis}<tr><th>صافي النتيجة</th><th class="num">${Utils.fmtMoney(metrics.netProfit)}</th></tr></tbody></table></div>
+      </div>
+      ${unresolved.length ? `<div class="card"><div class="card-header"><div class="card-title">مصروفات تحتاج تخصيصًا</div></div>${overheadTable}</div>` : ""}
+      ${partnerTable}
+      <div class="form-hint">لقطة الإغلاق ستحفظ النسبة ورأس المال والتوزيع كما هي في هذه اللحظة. أي تعديل لاحق على رأس المال أو الإعدادات لن يعيد حسابها. الخسائر لا تُوزع بهذه المعادلة.</div>
+    `, `
+      <button type="button" class="btn btn-secondary" onclick="UI.closeModal()">رجوع</button>
+      <button type="button" class="btn btn-primary" ${blockers.length ? "disabled" : ""} onclick="Views._confirmCycleClose('${Utils.esc(cycleId)}')">تأكيد إغلاق الدورة</button>
+    `, true);
+  } catch (error) {
+    UI.toast(error && error.message ? error.message : String(error), "danger");
+  }
+};
+
+Views._confirmCycleClose = function(cycleId) {
+  try {
+    AuthService.assert("edit", "cycles");
+    const cycle = DB.cycles.find(item => item.id === cycleId);
+    if (!cycle || cycle.status !== "نشطة" || cycle.locked || cycle.profitAllocationSnapshot) {
+      throw new Error("حالة الدورة تغيرت. أعد فتح المراجعة قبل الإغلاق.");
+    }
+    const saved = TxService.saveCycle({ id: cycleId, status: "مغلقة" });
+    UI.closeModal();
+    UI.toast("تم إغلاق الدورة وحفظ لقطة التوزيع للمراجعة — لا يوجد صرف أو قيد مستحقات.", "success");
+    Views._selectedCycleId = saved.id;
+    App.render();
+  } catch (error) {
+    UI.toast(error && error.message ? error.message : String(error), "danger");
+  }
 };
 
 Views._toggleCycleLock = function(cycleId) {
