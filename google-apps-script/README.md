@@ -29,7 +29,7 @@ In ERP Settings → Cloud Backup:
 - Paste the exact same secret from Script Properties into the Backup Token field.
 - Enable automatic backup after save.
 - Save the settings.
-- Use **Test connection** first. It checks authentication and reports whether a backup exists without restoring or changing data.
+- Use **Test connection** first. It validates the token and performs read-only Google Drive access checks, including the configured backup folder/latest file when present. It does not restore, create folders/files, or change backup data.
 - Use **Upload to Cloud Now** once to create the first backup.
 
 The script creates a **Mar3y ERP Backups** folder in the Google account's Drive and retains up to 30 timestamped backup files.
