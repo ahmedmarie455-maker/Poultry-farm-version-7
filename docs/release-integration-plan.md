@@ -349,3 +349,11 @@ A further edge case was identified for historical records whose customer/supplie
 - Expanded the unassigned-balance regression to cover orphan invoices, partial party payments, and advance-only balances while keeping the Balance Sheet in balance.
 
 Application commit: `b78eb796285af1ba07cfaa52280dfa09a6884ff7`. Browser assertion commit: `9f6cae8750c895c1a39fbafeb71fe69652cf189d`. The exact-head PR validation is Actions run **#621**, currently pending; do not mark this refinement validated until it succeeds.
+
+## Unassigned party identity isolation — 6 December 2026
+
+The unassigned-balance calculation now keeps each unresolved party reference in its own bucket instead of netting unrelated unknown customers or suppliers together. A blank party reference is its own bucket; a legacy orphan with a missing master record remains grouped only with invoices/payments carrying that same unresolved ID. This prevents one unknown customer's receipt from reducing another unknown customer's receivable, and likewise for suppliers.
+
+A new QA scenario covers multiple missing IDs and blank IDs, including receivables, payables, customer advances and supplier advances. The authenticated Staging smoke now requires **35** selected finance QA scenarios.
+
+Latest PR head: `4c5407e8d5b1c1af1a6fb42b9c72aa0e0afdc1af`. Exact-head Actions run **#629** is pending; do not mark the new scenario validated until it passes.
