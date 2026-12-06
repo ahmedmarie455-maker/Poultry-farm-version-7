@@ -3194,7 +3194,9 @@ const TxService = {
         return { itemId: line.itemId, warehouseId: line.warehouseId || data.warehouseId || item.warehouseId, qty, unitPrice, total: Utils.round(qty * unitPrice, 2) };
       });
       const total = Utils.round(cleanItems.reduce((s, l) => s + l.total, 0), 2);
-      const paidInput = Utils.round(Math.max(0, Utils.num(data.paid, 0)), 2);
+      const rawPaid = Utils.num(data.paid, 0);
+      if (!Number.isFinite(rawPaid) || rawPaid < 0) throw new Error("مبلغ سداد فاتورة الشراء غير صحيح؛ لا تقبل قيمة سالبة.");
+      const paidInput = Utils.round(rawPaid, 2);
       if (paidInput > total) throw new Error("المبلغ المسدد أكبر من إجمالي فاتورة الشراء؛ راجع قيمة السداد وسجّل أي زيادة كرصيد مقدم للمورد بشكل مستقل.");
       const paid = paidInput;
       const remaining = Utils.round(total - paid, 2);
@@ -9030,6 +9032,19 @@ QAEngine.runAll = async function() {
       rejected=false;
       try { TxService.savePartyPayment({partyType:"unknown",partyId:"MISSING",amount:100},db); } catch (_) { rejected=true; }
       assert(rejected && db.partyPayments.length===0 && db.treasuryTx.length===0,"تم قبول نوع طرف غير مدعوم أو إنشاء أثر مالي");
+    } finally { AuthService.currentUser=priorUser; }
+  });
+
+  await add("V7.5: رفض مبلغ سداد شراء سالب دون أثر مخزني أو نقدي", async()=>{
+    const priorUser=AuthService.currentUser;
+    const db=createDefaultDB();
+    db.items=[{id:"QA-NEG-PUR-ITEM",name:"QA Item",qty:0,unitCost:0,warehouseId:"WH-1",unit:"كيلو"}];
+    AuthService.currentUser=db.users[0];
+    try {
+      let rejected=false;
+      try { TxService.savePurchase({date:"2026-03-01",items:[{itemId:"QA-NEG-PUR-ITEM",warehouseId:"WH-1",qty:10,unitPrice:20}],paid:-50,paymentMethod:"نقدي (خزنة)",accountId:"TR-1"},db); } catch (_) { rejected=true; }
+      assert(rejected,"تم قبول مبلغ سداد سالب وتحويله بصمت إلى صفر");
+      assert(db.purchases.length===0 && db.stockTx.length===0 && db.treasuryTx.length===0,"تم إنشاء فاتورة أو حركة مخزون أو خزنة رغم رفض السداد السالب");
     } finally { AuthService.currentUser=priorUser; }
   });
   return results;
