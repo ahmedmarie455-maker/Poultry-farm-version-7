@@ -96,10 +96,14 @@ test("Staging owner can sign in and load the cloud purchases workspace without c
       x.name.includes("تكلفة MWAC تحترم ترتيب الوارد والصرف في نفس اليوم") ||
       x.name.includes("رفض تحصيل العميل كتمويل مباشر من شريك") ||
       x.name.includes("رفض دفعة لطرف غير موجود") ||
-      x.name.includes("رفض مبلغ سداد شراء سالب")
+      x.name.includes("رفض مبلغ سداد شراء سالب") ||
+      x.name.includes("تعديل فاتورة شراء يستبدل حركة المخزون والسداد") ||
+      x.name.includes("حذف فاتورة شراء يعكس المخزون والخزنة") ||
+      x.name.includes("تعديل فاتورة بيع يستبدل التحصيل ولا يكرره") ||
+      x.name.includes("حذف فاتورة بيع يعكس التحصيل")
     );
   });
-  expect(allocationQa).toHaveLength(24);
+  expect(allocationQa).toHaveLength(28);
   expect(allocationQa.filter(x => !x.pass)).toEqual([]);
 
   const settingsNav = page.locator("#sidebar-nav .nav-item").filter({ hasText: "الإعدادات وفحص QA" }).first();
