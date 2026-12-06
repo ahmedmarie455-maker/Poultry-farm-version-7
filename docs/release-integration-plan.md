@@ -15,7 +15,7 @@ The work is not a simple linear chain of feature branches. Comparisons against t
 | `feature/purchases-cloud-ui` | 185 commits ahead, 9 behind | Supabase cloud purchase workflows and UI |
 | `test/staging-browser-smoke` | 190 commits ahead, 9 behind | Browser tests and staging integration |
 | `feature/local-first-drive-backup` | 5 commits ahead, 6 behind | Earlier standalone Drive backup implementation |
-| `release/final-integration` | 260 commits ahead, 9 behind | Current integrated Release Candidate |
+| `release/final-integration` | 280 commits ahead, 9 behind | Current integrated Release Candidate |
 
 The common ancestor of `main` and the Release Candidate is `c5279fe283f52e27432204ccb128593db8488f49`. The nine commits that are on `main` after that ancestor add only `preview/` and `staging/` copies/assets; they do not change the root application files in that comparison. They still need an explicit Pages-path review before cutover, because those directories may expose extra public paths if the Pages site is published from the repository root.
 
@@ -70,3 +70,15 @@ PR #5 currently targets `test/staging-browser-smoke` and remains Draft. Do not c
 6. Confirm GitHub Pages serves the single official root application, verify login, password reset, and the supported workflows, then announce the one official URL.
 
 Until these steps are complete, keep PR #5 Draft and keep the existing Production app/database intact.
+
+
+## Verification snapshot — 2026-12-06
+
+- Release Candidate head: `c26068a0c1702034ce673bc023372418949e827a`.
+- GitHub Actions PR run **#411** passed on that exact head: all **25** Staging migration files are tracked, **47/47** Node tests passed (0 failed, 0 skipped), and both Chromium Staging browser tests passed (**2/2**).
+- The authenticated browser test signs into Staging, opens the Purchases screen, and loads the cloud workspace read-only. It does not post an invoice.
+- The Staging Purchases route is connected to the Cloud Purchases workspace and its invoice form calls the authenticated Supabase purchase transaction. A browser-created invoice acceptance test remains pending until company-approved suppliers, partners, warehouses, inventory items and inventory-account mappings are available in Staging.
+- The existing Google Apps Script deployment remains unchanged. The ERP's Test connection uses its existing authenticated `ping` contract; live upload, second-device restore and stale-revision conflict acceptance remain pending.
+- Supabase Staging has 25 applied migration records; Production remains at 9. No Production migration, Auth setting, Pages change, merge to `main`, or branch deletion was performed.
+- The Release Candidate is **280 commits ahead and 9 commits behind** `main` from their common ancestor. The nine main-only commits still need Pages publishing-path review before the final merge. PR #5 remains Draft and targets `test/staging-browser-smoke`; it is not the final merge into `main`.
+- Cycle close currently saves a locked, pending allocation snapshot. It is not a partner-distribution approval, GL posting, payable or payment workflow. The calculation basis and overhead/COGS/mortality/loss policies still require accounting sign-off.
