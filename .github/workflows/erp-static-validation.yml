@@ -123,11 +123,12 @@ jobs:
           20261204181618_add_inventory_account_mapping_rpc.sql
           20261204182233_guard_purchase_partner_amount_precision.sql
           20261204184700_restrict_inventory_item_mapping_column.sql
+            20261206091855_revoke_unused_security_definer_rpcs.sql
           )
           for file in "${expected[@]}"; do
             test -s "supabase/migrations/$file" || { echo "Missing migration: $file"; exit 1; }
           done
-          echo "All twenty-three applied Supabase migration files are tracked."
+          echo "All twenty-four applied Supabase migration files are tracked."
 
       - name: Run Supabase and migration-planner unit tests
         run: node --test tests/supabase-data-layer.test.js tests/cloud-migration-planner.test.js tests/partner-allocation-engine.test.cjs tests/auth-recovery-regression.test.js tests/database-security-migrations.test.js tests/supabase-transaction-layer.test.js tests/cloud-purchase-ui-regression.test.js tests/google-apps-script-backup.test.cjs
