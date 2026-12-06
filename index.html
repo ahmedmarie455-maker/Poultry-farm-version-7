@@ -3626,9 +3626,9 @@ const TxService = {
     const isSupplier = kind === "supplier";
     const collection = isSupplier ? "suppliers" : "customers";
     AuthService.assert("add", collection);
+    const name = String(data.name || "").trim();
+    if (!name) throw new Error("أدخل اسم العميل أو المورد.");
     return this.runAtomic(d => {
-      const name = String(data.name || "").trim();
-      if (!name) throw new Error("أدخل اسم العميل أو المورد.");
       const rawOpening = data.openingBalance;
       const openingBalance = rawOpening === undefined || rawOpening === null || String(rawOpening).trim() === "" ? 0 : Number(rawOpening);
       if (!Number.isFinite(openingBalance)) throw new Error("الرصيد الافتتاحي غير صالح.");
