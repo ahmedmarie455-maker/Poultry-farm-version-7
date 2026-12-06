@@ -9104,6 +9104,7 @@ QAEngine.runAll = async function() {
     try {
     const tomorrow=new Date(); tomorrow.setDate(tomorrow.getDate()+1);
     const futureDate=[tomorrow.getFullYear(),String(tomorrow.getMonth()+1).padStart(2,"0"),String(tomorrow.getDate()).padStart(2,"0")].join("-");
+    db.warehouses=[{id:"QA-FUTURE-WH",name:"مخزن اختبار"}];
     db.suppliers=[{id:"QA-FUTURE-SUP",name:"مورد اختبار"}];
     db.partners=[{id:"QA-FUTURE-PARTNER",name:"شريك اختبار"}];
     db.items=[{id:"QA-FUTURE-ITEM",name:"صنف اختبار",qty:0,unitCost:0,openingQty:0,openingUnitCost:0,warehouseId:db.warehouses[0].id,unit:"كيلو"}];
