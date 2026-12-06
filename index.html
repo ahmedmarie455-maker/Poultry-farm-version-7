@@ -3215,13 +3215,16 @@ const TxService = {
       if (paidInput > total) throw new Error("المبلغ المسدد أكبر من إجمالي فاتورة الشراء؛ راجع قيمة السداد وسجّل أي زيادة كرصيد مقدم للمورد بشكل مستقل.");
       const paid = paidInput;
       const remaining = Utils.round(total - paid, 2);
+      const supplierId = data.supplierId || "";
+      if (supplierId && !(d.suppliers || []).some(supplier => supplier.id === supplierId)) throw new Error("المورد المحدد غير موجود؛ راجع سجل الموردين.");
+      if (remaining > 0.005 && !supplierId) throw new Error("لا يمكن حفظ فاتورة شراء آجلة أو جزئية دون ربطها بمورد مسجل؛ اربط المورد حتى يظهر الرصيد المستحق في كشف الحساب.");
 
       if (isEdit) this._removeLinkedEffects(d, id);
 
       const rec = {
         id, invNo,
         date: purchaseDate,
-        supplierId: data.supplierId || "",
+        supplierId,
         cycleId: data.cycleId || "",
         warehouseId: data.warehouseId || "",
         items: cleanItems,
@@ -3322,9 +3325,12 @@ const TxService = {
       if (normalizedPaid > total) throw new Error("المبلغ المحصل أكبر من إجمالي الفاتورة؛ راجع قيمة التحصيل وسجّل أي زيادة كدفعة مقدمة مستقلة للعميل.");
       const paid = normalizedPaid;
       const remaining = Utils.round(total - paid, 2);
+      const customerId = data.customerId || "";
+      if (customerId && !(d.customers || []).some(customer => customer.id === customerId)) throw new Error("العميل المحدد غير موجود؛ راجع سجل العملاء.");
+      if (remaining > 0.005 && !customerId) throw new Error("لا يمكن حفظ فاتورة بيع آجلة أو جزئية دون ربطها بعميل مسجل؛ اربط العميل حتى يظهر الرصيد المستحق في كشف الحساب.");
       const avgWeightKg = birdsCount > 0 ? Utils.round(totalWeightKg / birdsCount, 3) : 0;
       if (isEdit) this._removeLinkedEffects(d, id);
-      const rec = { id, invNo, date: data.date || Utils.today(), customerId: data.customerId || "", cycleId: data.cycleId || "", birdsCount, totalWeightKg, avgWeightKg, pricePerKg, total, paid, remaining, paymentMethod: data.paymentMethod || "نقدي (خزنة)", accountId: data.accountId || "", notes: data.notes || "" };
+      const rec = { id, invNo, date: data.date || Utils.today(), customerId, cycleId: data.cycleId || "", birdsCount, totalWeightKg, avgWeightKg, pricePerKg, total, paid, remaining, paymentMethod: data.paymentMethod || "نقدي (خزنة)", accountId: data.accountId || "", notes: data.notes || "" };
       if (isEdit) {
         const idx = d.sales.findIndex(x => x.id === id);
         if (idx >= 0) d.sales[idx] = rec; else d.sales.unshift(rec);
@@ -9062,6 +9068,31 @@ QAEngine.runAll = async function() {
     assert(supplierRows.map(x=>x.date||"opening").join(",")==="opening,2026-03-04,2026-03-06","كشف حساب المورد غير مرتب زمنياً");
     const supplierFinal=supplierRows.reduce((balance,row)=>balance+row.debit-row.credit,0);
     near(supplierFinal,FinanceEngine.getSupplierBalance("SUP-LEDGER",db),"مطابقة رصيد كشف المورد مع الرصيد المحسوب");
+  });
+
+  await add("V7.5: رفض الرصيد الآجل دون عميل أو مورد مسجل", async()=>{
+    const priorUser=AuthService.currentUser;
+    const db=createDefaultDB();
+    AuthService.currentUser=db.users[0];
+    try {
+      const today=Utils.today();
+      const item={id:"QA-PARTY-LINK-ITEM",name:"QA Stock",qty:0,unitCost:0,openingQty:0,openingUnitCost:0,warehouseId:db.warehouses[0].id,unit:"كيلو"};
+      db.items=[item];
+      let rejected=false;
+      try { TxService.savePurchase({date:today,items:[{itemId:item.id,warehouseId:item.warehouseId,qty:10,unitPrice:20}],paid:0,paymentMethod:"آجل"},db); } catch (_) { rejected=true; }
+      assert(rejected && db.purchases.length===0 && db.stockTx.length===0,"تم حفظ فاتورة شراء آجلة دون مورد وربطها بمخزون");
+      rejected=false;
+      try { TxService.savePurchase({date:today,supplierId:"MISSING-SUP",items:[{itemId:item.id,warehouseId:item.warehouseId,qty:10,unitPrice:20}],paid:0,paymentMethod:"آجل"},db); } catch (_) { rejected=true; }
+      assert(rejected && db.purchases.length===0 && db.stockTx.length===0,"تم قبول مورد غير موجود في فاتورة شراء آجلة");
+
+      db.cycles=[{id:"QA-PARTY-LINK-CYCLE",name:"QA Cycle",startDate:today,endDate:today,initialCount:10,chickPrice:0,allocatedRent:0,status:"نشطة",locked:false,logs:[]}];
+      rejected=false;
+      try { TxService.saveSale({date:today,cycleId:"QA-PARTY-LINK-CYCLE",birdsCount:1,totalWeightKg:2,pricePerKg:100,paid:0},db); } catch (_) { rejected=true; }
+      assert(rejected && db.sales.length===0 && db.treasuryTx.length===0,"تم حفظ فاتورة بيع آجلة دون عميل وربطها بالذمم");
+      rejected=false;
+      try { TxService.saveSale({date:today,cycleId:"QA-PARTY-LINK-CYCLE",customerId:"MISSING-CUS",birdsCount:1,totalWeightKg:2,pricePerKg:100,paid:0},db); } catch (_) { rejected=true; }
+      assert(rejected && db.sales.length===0 && db.treasuryTx.length===0,"تم قبول عميل غير موجود في فاتورة بيع آجلة");
+    } finally { AuthService.currentUser=priorUser; }
   });
 
   await add("V7.5: الأصل المستبعد لا يعاد احتساب CAPEX المرتبط به كأصل قديم", async()=>{
