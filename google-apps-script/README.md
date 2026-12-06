@@ -13,12 +13,13 @@ This Apps Script is a small backup bridge only. It does not host the ERP or repl
 
 ## 2. Deploy
 
-1. Choose **Deploy → New deployment**.
-2. Select type **Web app**.
-3. Set **Execute as: Me**.
-4. Set **Who has access: Anyone**. The script checks the shared secret before reading or writing backups.
-5. Deploy and authorize Google Drive access when prompted.
-6. Copy the Web App URL ending in `/exec`.
+For an existing deployment, open **Deploy → Manage deployments**, edit the Web App deployment, select **New version**, and deploy. This normally preserves the existing `/exec` URL. For a first deployment, choose **Deploy → New deployment**.
+
+1. Select type **Web app**.
+2. Set **Execute as: Me**.
+3. Set **Who has access: Anyone**. The script checks the shared secret before reading or writing backups.
+4. Deploy and authorize Google Drive access when prompted.
+5. Copy the Web App URL ending in `/exec` and use that URL in ERP Settings.
 
 ## 3. Configure Mar3y ERP
 
@@ -46,6 +47,6 @@ The script creates a **Mar3y ERP Backups** folder in the Google account's Drive 
 - The backup payload intentionally excludes local passwords, password hashes/salts, the manager recovery PIN, the Apps Script URL, and the shared token.
 - On a device that already has local user credentials, restore keeps those credentials while restoring the users' names, roles, permissions, and active status.
 - On a clean device, built-in default accounts can use that device's default credentials and must change them. Custom accounts without local credentials are restored disabled and must be recreated/reset by the administrator.
-- The shared token is stored in that device's local app settings. Anyone with full access to the device/browser storage can potentially retrieve it. This is a simple private backup bridge, not enterprise-grade identity or multi-user authorization.
+- The shared token must be a newly generated random secret of at least 32 characters. It is stored in that device's local app settings. Anyone with full access to the device/browser storage can potentially retrieve it. This is a simple private backup bridge, not enterprise-grade identity or multi-user authorization.
 - Use one primary editing device in this phase. Other devices should restore the latest backup; concurrent independent editing is not merged.
 - A backup is considered successful only when Apps Script returns a successful JSON response. If the browser blocks cross-origin access to the Apps Script response, do not treat the upload as successful; test from the deployed app before relying on it.
