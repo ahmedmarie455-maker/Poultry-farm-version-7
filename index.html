@@ -3499,6 +3499,27 @@ const TxService = {
     }, "حذف حركة شريك", id, db);
   },
 
+  deleteParty(kind, id, db = window.DB) {
+    if (kind !== "supplier" && kind !== "customer") throw new Error("نوع الطرف غير صحيح");
+    const isSupplier = kind === "supplier";
+    const collection = isSupplier ? "suppliers" : "customers";
+    AuthService.assert("delete", collection);
+    return this.runAtomic(d => {
+      const party = (d[collection] || []).find(x => x.id === id);
+      if (!party) throw new Error("سجل الطرف غير موجود");
+      const hasInvoices = isSupplier
+        ? (d.purchases || []).some(x => x.supplierId === id)
+        : (d.sales || []).some(x => x.customerId === id);
+      const hasPayments = (d.partyPayments || []).some(x => x.partyType === kind && x.partyId === id);
+      const hasOpeningBalance = Math.abs(Utils.num(party.openingBalance, 0)) > 0.005;
+      if (hasInvoices || hasPayments || hasOpeningBalance) {
+        throw new Error("لا يمكن حذف العميل أو المورد لوجود رصيد افتتاحي أو فواتير أو دفعات مرتبطة. احتفظ بالسجل حتى لا تختفي الحركات من التقارير.");
+      }
+      d[collection] = d[collection].filter(x => x.id !== id);
+      return true;
+    }, isSupplier ? "حذف مورد" : "حذف عميل", id, db);
+  },
+
   /* -- PARTY PAYMENTS (SUPPLIER / CUSTOMER) -- */
   savePartyPayment(data, db = window.DB) {
     AuthService.assert("add", data.partyType === "supplier" ? "suppliers" : "customers");
@@ -5216,12 +5237,13 @@ Views._saveParty = function(kind) {
 
 Views._deleteParty = function(kind, id) {
   UI.confirm("حذف السجل؟", () => {
-    const isSup = kind === "supplier";
-    AuthService.assert("delete", isSup ? "suppliers" : "customers");
-    if (isSup) DB.suppliers = DB.suppliers.filter(x => x.id !== id);
-    else DB.customers = DB.customers.filter(x => x.id !== id);
-    StorageEngine.save(DB);
-    App.render();
+    try {
+      TxService.deleteParty(kind, id);
+      UI.toast("تم حذف السجل", "success");
+      App.render();
+    } catch (e) {
+      UI.toast(e.message || "تعذر حذف السجل", "danger");
+    }
   });
 };
 
@@ -9018,6 +9040,39 @@ QAEngine.runAll = async function() {
     assert(supplierRows.map(x=>x.date||"opening").join(",")==="opening,2026-03-04,2026-03-06","كشف حساب المورد غير مرتب زمنياً");
     const supplierFinal=supplierRows.reduce((balance,row)=>balance+row.debit-row.credit,0);
     near(supplierFinal,FinanceEngine.getSupplierBalance("SUP-LEDGER",db),"مطابقة رصيد كشف المورد مع الرصيد المحسوب");
+  });
+
+  await add("V7.5: منع حذف عميل أو مورد مرتبط بحركات مالية", async()=>{
+    const priorUser=AuthService.currentUser;
+    const db=blankFinanceDB();
+    db.users=createDefaultDB().users;
+    AuthService.currentUser=db.users[0];
+    try {
+      db.suppliers=[
+        {id:"SUP-HISTORY",name:"مورد له تاريخ",openingBalance:0},
+        {id:"SUP-OPENING",name:"مورد برصيد افتتاحي",openingBalance:250},
+        {id:"SUP-EMPTY",name:"مورد فارغ",openingBalance:0}
+      ];
+      db.purchases=[{id:"PUR-HISTORY",supplierId:"SUP-HISTORY",total:100,paid:0,remaining:100}];
+      db.customers=[
+        {id:"CUS-HISTORY",name:"عميل له تاريخ",openingBalance:0},
+        {id:"CUS-EMPTY",name:"عميل فارغ",openingBalance:0}
+      ];
+      db.sales=[{id:"SALE-HISTORY",customerId:"CUS-HISTORY",total:200,paid:0,remaining:200}];
+      db.partyPayments=[{id:"PAY-HISTORY",partyType:"customer",partyId:"CUS-HISTORY",amount:25}];
+      let rejected=false;
+      try { TxService.deleteParty("supplier","SUP-HISTORY",db); } catch (_) { rejected=true; }
+      assert(rejected && db.suppliers.some(x=>x.id==="SUP-HISTORY"),"تم حذف مورد مرتبط بفاتورة");
+      rejected=false;
+      try { TxService.deleteParty("supplier","SUP-OPENING",db); } catch (_) { rejected=true; }
+      assert(rejected && db.suppliers.some(x=>x.id==="SUP-OPENING"),"تم حذف مورد له رصيد افتتاحي");
+      rejected=false;
+      try { TxService.deleteParty("customer","CUS-HISTORY",db); } catch (_) { rejected=true; }
+      assert(rejected && db.customers.some(x=>x.id==="CUS-HISTORY"),"تم حذف عميل مرتبط بفواتير أو دفعات");
+      TxService.deleteParty("supplier","SUP-EMPTY",db);
+      TxService.deleteParty("customer","CUS-EMPTY",db);
+      assert(!db.suppliers.some(x=>x.id==="SUP-EMPTY") && !db.customers.some(x=>x.id==="CUS-EMPTY"),"تعذر حذف سجل فارغ دون حركات");
+    } finally { AuthService.currentUser=priorUser; }
   });
 
   await add("V7.5: رفض دفعة لطرف غير موجود دون إنشاء حركة نقدية أو دفترية", async()=>{
