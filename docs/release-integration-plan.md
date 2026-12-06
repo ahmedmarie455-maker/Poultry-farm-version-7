@@ -338,3 +338,14 @@ The existing QA suite deliberately creates cash/general purchases without a supp
 - The authenticated Staging browser suite now requires **34** selected finance QA scenarios, including the unassigned-balance and future-date regressions.
 
 Application head for this follow-up: `95e275df0b0f88c5e519362c7d1fbf91da2345c9`. Browser assertion head: `c30ac27b7d37f1240c04fb9e812e2633bd6ed89c`. The latest PR validation run **#599** was still running at the time of this documentation update; do not mark these latest changes CI-validated until it completes successfully.
+
+## Orphan party-payment reconciliation refinement — 6 December 2026
+
+A further edge case was identified for historical records whose customer/supplier master row had already been removed before the new deletion guard. Unassigned invoice balances alone were insufficient: old party-level receipts/payments could also remain orphaned.
+
+- The Balance Sheet now groups invoices and party payments by their unresolved party reference, nets them, and separates positive receivables/payables from customer advances and supplier advances.
+- Orphan customer receipts reduce unassigned receivables or appear as unassigned customer advances; orphan supplier payments reduce unassigned payables or appear as unassigned supplier advances.
+- Unassigned advances are included in total assets/liabilities and shown separately in the Balance Sheet and reconciliation views.
+- Expanded the unassigned-balance regression to cover orphan invoices, partial party payments, and advance-only balances while keeping the Balance Sheet in balance.
+
+Application commit: `b78eb796285af1ba07cfaa52280dfa09a6884ff7`. Browser assertion commit: `9f6cae8750c895c1a39fbafeb71fe69652cf189d`. The exact-head PR validation is Actions run **#621**, currently pending; do not mark this refinement validated until it succeeds.
