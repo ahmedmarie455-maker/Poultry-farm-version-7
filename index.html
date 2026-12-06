@@ -9421,6 +9421,47 @@ if (typeof QAEngine !== "undefined") {
     } catch (e) {
       results.push({ name: "V7.1 QA: منع توزيع أرباح دورة قبل مراجعة المصروفات العامة غير الموزعة", pass: false, detail: e.message });
     }
+
+    try {
+      const priorDB = window.DB;
+      const priorUser = AuthService.currentUser;
+      const db = createDefaultDB();
+      window.DB = db;
+      AuthService.currentUser = db.users[0];
+      try {
+        db.partners = [{ id: "QA-PREVIEW-P", name: "Preview Partner" }];
+        db.partnerTx = [{ id: "QA-PREVIEW-TX", partnerId: "QA-PREVIEW-P", type: "إيداع رأس مال", capitalClass: "opex", amount: 10000 }];
+        db.cycles = [{ id: "QA-PREVIEW-C", name: "Preview Cycle", startDate: Utils.today(), initialCount: 1, chickPrice: 0, allocatedRent: 0, status: "نشطة", locked: false, logs: [] }];
+        db.sales = [{ id: "QA-PREVIEW-S", cycleId: "QA-PREVIEW-C", date: Utils.today(), birdsCount: 1, totalWeightKg: 2, total: 1000 }];
+        Views._previewCycleClose("QA-PREVIEW-C");
+        const closeButton = document.querySelector('#modal-foot button[onclick*="_confirmCycleClose"]');
+        if (!document.getElementById("modal-overlay").classList.contains("open") || !closeButton || closeButton.disabled) {
+          throw new Error("The review modal should show a ready-to-confirm close when no blockers exist.");
+        }
+        if (!document.getElementById("modal-body").textContent.includes("Preview Cycle")) {
+          throw new Error("The review modal does not identify the cycle being reviewed.");
+        }
+        UI.closeModal();
+
+        db.expenses = [{ id: "QA-PREVIEW-OH", date: Utils.today(), cycleId: "", category: "مصروفات أخرى", description: "Overhead review blocker", amount: 200, isCapex: false }];
+        Views._previewCycleClose("QA-PREVIEW-C");
+        const blockedButton = document.querySelector('#modal-foot button[onclick*="_confirmCycleClose"]');
+        if (!blockedButton || !blockedButton.disabled) {
+          throw new Error("The review modal must disable cycle close while unallocated overhead exists.");
+        }
+        if (!document.getElementById("modal-body").textContent.includes("Overhead review blocker")) {
+          throw new Error("The review modal must list the unallocated expense causing the blocker.");
+        }
+        UI.closeModal();
+      } finally {
+        AuthService.currentUser = priorUser;
+        window.DB = priorDB;
+        UI.closeModal();
+      }
+      results.push({ name: "V7.1 QA: معاينة الإغلاق تعرض التوزيع وتوقف التأكيد عند وجود مصروفات عامة", pass: true, detail: "نجح الاختبار" });
+    } catch (e) {
+      results.push({ name: "V7.1 QA: معاينة الإغلاق تعرض التوزيع وتوقف التأكيد عند وجود مصروفات عامة", pass: false, detail: e.message });
+    }
     return results;
   };
 }
