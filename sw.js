@@ -1,5 +1,5 @@
-/* Mar3y ERP PWA service worker. Cache v4 adds install assets and static manifest. */
-const CACHE_VERSION = 'mar3y-erp-v23';
+/* Mar3y ERP PWA service worker. Cache v5 refreshes the cloud-backup connection UI. */
+const CACHE_VERSION = 'mar3y-erp-v24';
 const APP_SHELL = ['./', './index.html', './manifest.webmanifest', './js/supabase-data-layer.js', './js/supabase-transaction-layer.js', './js/cloud-migration-planner.js', './js/partner-allocation-engine.js', './icons/icon-192.png', './icons/icon-512.png', './icons/mar3y-logo.svg', './icons/apple-touch-icon.png', './icons/favicon-32.png'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_VERSION).then(cache => cache.addAll(APP_SHELL)).then(() => self.skipWaiting()));
