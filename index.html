@@ -8241,6 +8241,18 @@ QAEngine.runAll = async function() {
     try{TxService.saveCashAccountTx("bank",{date:Utils.today(),type:"صادر",amount:0,accountId:"QA-BANK-ACCOUNT"},db);}catch(e){amountRejected=true;}
     assert(futureRejected&&accountRejected&&typeRejected&&amountRejected,"لم تُرفض جميع الحركات اليدوية غير الصالحة");
     assert(before===JSON.stringify({cash:db.treasuryTx,bank:db.bankTx,audit:db.auditLogs}),"تغيرت الأرصدة أو السجلات بعد رفض حركة يدوية غير صالحة");
+    const previousDB=window.DB, originalSave=StorageEngine.save;
+    try {
+      window.DB=db;
+      StorageEngine.save=()=>false;
+      let persistenceRejected=false;
+      try{TxService.saveCashAccountTx("treasury",{date:Utils.today(),type:"وارد",amount:90,accountId:"QA-CASH-ACCOUNT"},db);}catch(e){persistenceRejected=true;}
+      assert(persistenceRejected,"تم قبول حركة يدوية رغم فشل الحفظ المحلي");
+      assert(before===JSON.stringify({cash:db.treasuryTx,bank:db.bankTx,audit:db.auditLogs}),"لم يتم التراجع عن حركة الخزنة وسجل المراجعة بعد فشل الحفظ المحلي");
+    } finally {
+      StorageEngine.save=originalSave;
+      window.DB=previousDB;
+    }
   }));
 
   return results;
