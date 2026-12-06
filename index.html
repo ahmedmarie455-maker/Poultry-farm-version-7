@@ -2471,6 +2471,24 @@ const InventoryEngine = {
     }
     return state;
   },
+  assertNoNewNegativeStock(db, previousState) {
+    const nextState = this.recalculateMWAC(db, false);
+    for (const [itemId, itemState] of Object.entries(nextState)) {
+      for (const [warehouseId, balance] of Object.entries(itemState.byWarehouse || {})) {
+        const previous = previousState && previousState[itemId] && previousState[itemId].byWarehouse
+          ? previousState[itemId].byWarehouse[warehouseId]
+          : null;
+        const previousQty = previous ? Utils.num(previous.qty, 0) : 0;
+        const previousWarnings = previous ? Utils.num(previous.negWarnings, 0) : 0;
+        if (balance.negWarnings > previousWarnings || balance.qty < Math.min(0, previousQty) - 0.001) {
+          const item = (db.items || []).find(x => x.id === itemId);
+          const warehouse = (db.warehouses || []).find(x => x.id === warehouseId);
+          throw new Error(`لا يمكن حذف أو تعديل فاتورة الشراء لأنها ستسبب عجزاً جديداً في المخزون: ${item ? item.name : itemId} — ${warehouse ? warehouse.name : warehouseId}. سجّل توريداً أو راجع حركات الصرف أولاً.`);
+        }
+      }
+    }
+    return nextState;
+  },
   getWarehouseBalance(itemId, warehouseId, db = window.DB) {
     const st = this.recalculateMWAC(db, false)[itemId];
     return st && st.byWarehouse[warehouseId] ? st.byWarehouse[warehouseId] : { warehouseId, qty: 0, avgCost: 0, totalValue: 0, inQty: 0, outQty: 0, negWarnings: 0 };
@@ -3120,6 +3138,7 @@ const TxService = {
       if (!Array.isArray(data.items) || !data.items.length) throw new Error("أضف صنفاً واحداً على الأقل للفاتورة");
       const id = data.id || Utils.uid("PUR");
       const invNo = data.invNo || ("PUR-" + (d.settings.nextPurchaseNum++));
+      const stockBefore = InventoryEngine.recalculateMWAC(d, false);
       const cleanItems = data.items.map(line => {
         const item = d.items.find(i => i.id === line.itemId);
         if (!item) throw new Error("يوجد صنف غير معروف داخل فاتورة الشراء");
@@ -3174,6 +3193,7 @@ const TxService = {
           notes: `فاتورة ${invNo}`
         });
       }
+      InventoryEngine.assertNoNewNegativeStock(d, stockBefore);
       InventoryEngine.recalculateMWAC(d, true);
 
       // Post payment ledger
@@ -3193,8 +3213,10 @@ const TxService = {
     return this.runAtomic(d => {
       const p = d.purchases.find(x => x.id === id);
       if (!p) throw new Error("الفاتورة غير موجودة");
+      const stockBefore = InventoryEngine.recalculateMWAC(d, false);
       d.purchases = d.purchases.filter(x => x.id !== id);
       this._removeLinkedEffects(d, id);
+      InventoryEngine.assertNoNewNegativeStock(d, stockBefore);
       InventoryEngine.recalculateMWAC(d, true);
     }, "حذف فاتورة شراء", id, db);
   },
@@ -8543,6 +8565,32 @@ QAEngine.runAll = async function() {
     Views._calcPurTotal();
     assert(Math.abs(Number(fields["f-pur-paid"].value)-100)<0.01,"السداد الافتراضي التلقائي للفواتير الجديدة لم يتحدث");
     Object.values(fields).forEach(field => field.remove());
+  }));
+
+  await add("V7.2 QA: منع حذف أو تقليل فاتورة شراء تسببت في استهلاك مخزونها", async () => withAdmin(db => {
+    const today = Utils.today();
+    db.items = [{id:"QA-STOCK-GUARD",name:"QA Stock Guard Feed",qty:0,unitCost:10,warehouseId:"QA-STOCK-WH",unit:"كجم"}];
+    db.warehouses = [{id:"QA-STOCK-WH",name:"QA Stock Guard Warehouse"}];
+    db.cycles = [{id:"QA-STOCK-C",name:"Stock Guard Cycle",startDate:today,initialCount:100,chickPrice:0,allocatedRent:0,locked:false,status:"نشطة",logs:[]}];
+    const purchase = TxService.savePurchase({date:today,items:[{itemId:"QA-STOCK-GUARD",warehouseId:"QA-STOCK-WH",qty:10,unitPrice:10}],paid:0},db);
+    const log = TxService.saveDailyLog("QA-STOCK-C",{date:today,mortality:0,feedItemId:"QA-STOCK-GUARD",warehouseId:"QA-STOCK-WH",feedKg:8},db);
+    assert(Math.abs(InventoryEngine.getWarehouseBalance("QA-STOCK-GUARD","QA-STOCK-WH",db).qty-2)<0.001,"رصيد المخزون بعد استهلاك العلف غير صحيح");
+    const purchaseCount = db.purchases.length, stockCount = db.stockTx.length;
+    let deleteRejected = false;
+    try { TxService.deletePurchase(purchase.id,db); } catch(e) { deleteRejected = true; }
+    assert(deleteRejected,"تم حذف فاتورة شراء رغم أن مخزونها استُهلك بالفعل");
+    assert(db.purchases.length===purchaseCount && db.stockTx.length===stockCount,"تغيرت الفاتورة أو حركات المخزون رغم رفض الحذف");
+    let editRejected = false;
+    try {
+      TxService.savePurchase({id:purchase.id,invNo:purchase.invNo,date:today,items:[{itemId:"QA-STOCK-GUARD",warehouseId:"QA-STOCK-WH",qty:5,unitPrice:10}],paid:0},db);
+    } catch(e) { editRejected = true; }
+    assert(editRejected,"تم تقليل كمية فاتورة الشراء إلى أقل من الكمية المستهلكة");
+    assert(db.purchases[0].id===purchase.id && db.purchases[0].items[0].qty===10,"لم يتم التراجع عن تعديل فاتورة الشراء غير الصالح");
+    assert(db.stockTx.filter(x=>x.refId===purchase.id).reduce((sum,x)=>sum+Utils.num(x.qty),0)===10,"تغيرت حركة التوريد بعد رفض التعديل");
+    const updated = TxService.savePurchase({id:purchase.id,invNo:purchase.invNo,date:today,items:[{itemId:"QA-STOCK-GUARD",warehouseId:"QA-STOCK-WH",qty:9,unitPrice:10}],paid:0},db);
+    assert(updated.items[0].qty===9,"لم يُسمح بتعديل كمية آمنة لا تسبب عجزاً");
+    assert(Math.abs(InventoryEngine.getWarehouseBalance("QA-STOCK-GUARD","QA-STOCK-WH",db).qty-1)<0.001,"رصيد المخزون بعد التعديل الآمن غير صحيح");
+    assert(db.cycles[0].logs.some(x=>x.id===log.id),"تغيرت اليومية المرتبطة باستهلاك المخزون");
   }));
 
   await add("V7.2 QA: رفض تحصيل فاتورة بيع بأكثر من إجماليها دون أثر نقدي", async () => withAdmin(db => {
