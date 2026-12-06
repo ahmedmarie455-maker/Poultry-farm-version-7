@@ -2831,7 +2831,7 @@ const FinanceEngine = {
   getPartyStatementRows(kind, partyId, db = window.DB) {
     if (kind !== "supplier" && kind !== "customer") return [];
     const isSupplier = kind === "supplier";
-    const party = (isSupplier ? db.suppliers : db.customers || []).find(x => x.id === partyId);
+    const party = (isSupplier ? (db.suppliers || []) : (db.customers || [])).find(x => x.id === partyId);
     if (!party) return [];
     const rows = [];
     const opening = Utils.num(party.openingBalance, 0);
