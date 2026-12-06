@@ -2828,6 +2828,52 @@ const FinanceEngine = {
     }
     return Utils.round(bal, 2);
   },
+  getPartyStatementRows(kind, partyId, db = window.DB) {
+    if (kind !== "supplier" && kind !== "customer") return [];
+    const isSupplier = kind === "supplier";
+    const party = (isSupplier ? db.suppliers : db.customers || []).find(x => x.id === partyId);
+    if (!party) return [];
+    const rows = [];
+    const opening = Utils.num(party.openingBalance, 0);
+    rows.push({
+      date: "",
+      desc: "رصيد افتتاحي",
+      debit: Utils.round(Math.max(0, opening), 2),
+      credit: Utils.round(Math.max(0, -opening), 2),
+      _priority: 0,
+      _sequence: ""
+    });
+    const invoices = isSupplier
+      ? (db.purchases || []).filter(x => x.supplierId === partyId)
+      : (db.sales || []).filter(x => x.customerId === partyId);
+    for (const invoice of invoices) {
+      rows.push({
+        date: String(invoice.date || ""),
+        desc: `فاتورة ${invoice.invNo || invoice.id || ""}`,
+        debit: Utils.num(invoice.total, 0),
+        credit: Utils.num(invoice.paid, 0),
+        _priority: 1,
+        _sequence: String(invoice.invNo || invoice.id || "")
+      });
+    }
+    for (const payment of (db.partyPayments || []).filter(x => x.partyType === kind && x.partyId === partyId)) {
+      rows.push({
+        date: String(payment.date || ""),
+        desc: `دفعة (${payment.notes || payment.paymentMethod || ""})`,
+        debit: 0,
+        credit: Utils.num(payment.amount, 0),
+        _priority: 2,
+        _sequence: String(payment.id || "")
+      });
+    }
+    return rows.sort((a, b) => {
+      if (a._priority === 0) return b._priority === 0 ? 0 : -1;
+      if (b._priority === 0) return 1;
+      const dateA = a.date || "9999-99-99";
+      const dateB = b.date || "9999-99-99";
+      return dateA.localeCompare(dateB) || a._priority - b._priority || a._sequence.localeCompare(b._sequence);
+    }).map(({ _priority, _sequence, ...row }) => row);
+  },
   getIncomeStatement(cycleId = "", db = window.DB) {
     const filterByCycle = arr => cycleId ? arr.filter(x => x.cycleId === cycleId) : arr;
     const sales = filterByCycle(db.sales || []).reduce((s, x) => s + Utils.num(x.total), 0);
@@ -3452,12 +3498,19 @@ const TxService = {
   /* -- PARTY PAYMENTS (SUPPLIER / CUSTOMER) -- */
   savePartyPayment(data, db = window.DB) {
     AuthService.assert("add", data.partyType === "supplier" ? "suppliers" : "customers");
+    if (data.partyType !== "supplier" && data.partyType !== "customer") throw new Error("نوع الطرف غير صحيح؛ اختر مورداً أو عميلاً.");
     return this.runAtomic(d => {
+      const parties = data.partyType === "supplier" ? (d.suppliers || []) : (d.customers || []);
+      if (!data.partyId || !parties.some(party => party.id === data.partyId)) throw new Error("العميل أو المورد المحدد غير موجود؛ لم يتم تسجيل الدفعة.");
       const id = Utils.uid("PPY");
       const amount = Math.max(0, Utils.num(data.amount, 0));
       if (amount <= 0) throw new Error("أدخل مبلغاً أكبر من صفر");
+      const paymentDate = String(data.date || Utils.today());
+      const dateMatch = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(paymentDate);
+      const parsedDate = dateMatch ? new Date(Number(dateMatch[1]), Number(dateMatch[2]) - 1, Number(dateMatch[3])) : null;
+      if (!parsedDate || parsedDate.getFullYear() !== Number(dateMatch[1]) || parsedDate.getMonth() !== Number(dateMatch[2]) - 1 || parsedDate.getDate() !== Number(dateMatch[3])) throw new Error("تاريخ الدفعة غير صحيح.");
       const rec = {
-        id, date: data.date || Utils.today(), partyType: data.partyType, partyId: data.partyId,
+        id, date: paymentDate, partyType: data.partyType, partyId: data.partyId,
         amount, paymentMethod: data.paymentMethod || "نقدي (خزنة)",
         accountId: data.accountId || "", partnerId: data.partnerId || "", notes: data.notes || ""
       };
@@ -5205,17 +5258,7 @@ Views._openPartyStatement = function(kind, partyId) {
   const isSup = kind === "supplier";
   const party = (isSup ? DB.suppliers : DB.customers).find(x => x.id === partyId);
   if (!party) return;
-  const rows = [];
-  if (Utils.num(party.openingBalance) !== 0) {
-    rows.push({ date: "-", desc: "رصيد افتتاحي", debit: Utils.num(party.openingBalance), credit: 0 });
-  }
-  const invs = isSup ? DB.purchases.filter(x => x.supplierId === partyId) : DB.sales.filter(x => x.customerId === partyId);
-  for (const inv of invs) {
-    rows.push({ date: inv.date, desc: `فاتورة ${inv.invNo}`, debit: Utils.num(inv.total), credit: Utils.num(inv.paid) });
-  }
-  for (const pp of DB.partyPayments.filter(x => x.partyType === kind && x.partyId === partyId)) {
-    rows.push({ date: pp.date, desc: `دفعة (${pp.notes || pp.paymentMethod})`, debit: 0, credit: Utils.num(pp.amount) });
-  }
+  const rows = FinanceEngine.getPartyStatementRows(kind, partyId, DB);
   let run = 0;
   const html = `
     <div class="table-wrap">
@@ -5226,6 +5269,7 @@ Views._openPartyStatement = function(kind, partyId) {
             run = Utils.round(run + r.debit - r.credit, 2);
             return `<tr><td class="num">${Utils.esc(r.date)}</td><td>${Utils.esc(r.desc)}</td><td class="num">${Utils.fmtNum(r.debit,2)}</td><td class="num">${Utils.fmtNum(r.credit,2)}</td><td class="num"><strong>${Utils.fmtMoney(run)}</strong></td></tr>`;
           }).join("")}
+          <tr><td colspan="4"><strong>الرصيد الحالي</strong></td><td class="num"><strong>${Utils.fmtMoney(run)}</strong></td></tr>
         </tbody>
       </table>
     </div>`;
@@ -8941,6 +8985,50 @@ QAEngine.runAll = async function() {
     db.partyPayments=[{id:"PP1",partyType:"customer",partyId:"C1",amount:7000}];
     const after=FinanceEngine.getIncomeStatement("",db).totalRevenue;
     near(before,20000,"الإيراد قبل التحصيل"); near(after,20000,"الإيراد بعد التحصيل");
+  });
+
+  await add("V7.5: كشف حساب العميل والمورد مرتب زمنياً ويعرض الرصيد الافتتاحي المقدم كدائن", async()=>{
+    const db=blankFinanceDB();
+    db.customers=[{id:"C-LEDGER",name:"عميل كشف",openingBalance:-1000}];
+    db.sales=[
+      {id:"S-LATE",invNo:"S-LATE",date:"2026-03-10",customerId:"C-LEDGER",total:5000,paid:1000},
+      {id:"S-EARLY",invNo:"S-EARLY",date:"2026-03-02",customerId:"C-LEDGER",total:3000,paid:0}
+    ];
+    db.partyPayments=[
+      {id:"PP-LATE",date:"2026-03-12",partyType:"customer",partyId:"C-LEDGER",amount:500},
+      {id:"PP-EARLY",date:"2026-03-05",partyType:"customer",partyId:"C-LEDGER",amount:700}
+    ];
+    const customerRows=FinanceEngine.getPartyStatementRows("customer","C-LEDGER",db);
+    assert(customerRows[0].desc==="رصيد افتتاحي" && customerRows[0].debit===0 && customerRows[0].credit===1000,"الرصيد الافتتاحي السالب لم يظهر كرصيد مقدم دائن");
+    assert(customerRows.map(x=>x.date||"opening").join(",")==="opening,2026-03-02,2026-03-05,2026-03-10,2026-03-12","كشف حساب العميل غير مرتب زمنياً");
+    const customerFinal=customerRows.reduce((balance,row)=>balance+row.debit-row.credit,0);
+    near(customerFinal,FinanceEngine.getCustomerBalance("C-LEDGER",db),"مطابقة رصيد كشف العميل مع الرصيد المحسوب");
+
+    db.suppliers=[{id:"SUP-LEDGER",name:"مورد كشف",openingBalance:1500}];
+    db.purchases=[{id:"P-LEDGER",invNo:"P-LEDGER",date:"2026-03-04",supplierId:"SUP-LEDGER",total:4000,paid:500}];
+    db.partyPayments=[{id:"PP-SUP",date:"2026-03-06",partyType:"supplier",partyId:"SUP-LEDGER",amount:1000}];
+    const supplierRows=FinanceEngine.getPartyStatementRows("supplier","SUP-LEDGER",db);
+    assert(supplierRows[0].debit===1500 && supplierRows[0].credit===0,"الرصيد الافتتاحي الموجب للمورد غير صحيح");
+    assert(supplierRows.map(x=>x.date||"opening").join(",")==="opening,2026-03-04,2026-03-06","كشف حساب المورد غير مرتب زمنياً");
+    const supplierFinal=supplierRows.reduce((balance,row)=>balance+row.debit-row.credit,0);
+    near(supplierFinal,FinanceEngine.getSupplierBalance("SUP-LEDGER",db),"مطابقة رصيد كشف المورد مع الرصيد المحسوب");
+  });
+
+  await add("V7.5: رفض دفعة لطرف غير موجود دون إنشاء حركة نقدية أو دفترية", async()=>{
+    const priorUser=AuthService.currentUser;
+    const db=blankFinanceDB();
+    db.users=createDefaultDB().users;
+    db.treasuries=[{id:"QA-PAY-CASH",name:"خزنة اختبار",openingBalance:0}];
+    AuthService.currentUser=db.users[0];
+    try {
+      let rejected=false;
+      try { TxService.savePartyPayment({partyType:"customer",partyId:"MISSING",amount:100,paymentMethod:"نقدي (خزنة)",accountId:"QA-PAY-CASH"},db); } catch (_) { rejected=true; }
+      assert(rejected,"تم قبول دفعة لطرف غير موجود");
+      assert(db.partyPayments.length===0 && db.treasuryTx.length===0,"تم إنشاء حركة يتيمة رغم رفض الطرف غير الموجود");
+      rejected=false;
+      try { TxService.savePartyPayment({partyType:"unknown",partyId:"MISSING",amount:100},db); } catch (_) { rejected=true; }
+      assert(rejected && db.partyPayments.length===0 && db.treasuryTx.length===0,"تم قبول نوع طرف غير مدعوم أو إنشاء أثر مالي");
+    } finally { AuthService.currentUser=priorUser; }
   });
   return results;
 };
