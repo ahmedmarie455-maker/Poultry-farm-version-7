@@ -121,3 +121,20 @@ A direct read-only catalog check of the two connected Supabase projects identifi
 - Production now has **17** migration records to reconcile/review against the 26-migration Staging candidate. Take and verify a backup, reconcile the remote ledger, review and rehearse the migrations in order, and obtain explicit cutover approval. No Production SQL, Auth, or business data was changed.
 
 GitHub Actions **#465 (push)** and **#466 (pull request)** passed on application/security head `85c100d6bdb24d2d262e757986613082fedf408a`: all **26** migration files tracked, **48/48** Node tests passed (0 failures, 0 skipped), and Chromium Staging smoke passed **2/2**. The authenticated browser test also checked all **11** internal finance QA scenarios. This was code validation and read-only browser testing; it did not create a purchase invoice or run live Drive/password-recovery flows.
+
+## Verified release baseline — 6 December 2026
+
+- Verified branch: `release/final-integration`; branch head: `a3d63c1a75930ff83d793c47734d27c57355f25d`.
+- PR #5 remains open and Draft, targeting `test/staging-browser-smoke`; it is not the final merge to `main`.
+- Latest workflow runs on this exact head: push **#467** and pull request **#468**; both completed successfully.
+- Current workflow assertions: all **26** tracked Staging migration files; **48/48** Node unit/regression tests (0 failures, 0 skipped); **2/2** Chromium Staging browser tests; **11** internal finance QA scenarios in the authenticated browser journey.
+- The authenticated browser journey signs into Staging and loads Cloud Purchases without REST write requests. It is not a real invoice-entry test.
+- Staging is reported at **26 applied migrations**. Production is unchanged at **9 applied migrations**; **17** migration records remain to reconcile and review before any Production cutover.
+- Staging security verification: all 21 public tables have RLS; zero table privileges to `anon`; zero `TRUNCATE`, `TRIGGER`, or `REFERENCES` table privileges to `authenticated`; future function EXECUTE defaults are restricted for `PUBLIC`, `anon`, and `authenticated` under the tested Staging migration role.
+- Production remains unchanged. Its non-CRUD table grants and function default EXECUTE exposure remain in the reviewed cutover hardening scope.
+- Existing Apps Script deployment, URL, and token are unchanged. Live Drive upload, second-device restore and stale-version conflict still require owner-side acceptance.
+- Live Staging password recovery, Auth redirect/template review, manual Leaked Password Protection review, real company-data multi-line invoice acceptance, accounting policy sign-off, and the separate distribution approval/correction/reversal/payment workflow remain open.
+- Partner allocation snapshots remain pending calculations only; they are not approvals, payables, postings or payments. Loss allocation has not been defined.
+- The nine `main`-only commits and GitHub Pages publishing source still require review. `main` remains unchanged at `1106dc7a351c476481964ef116d660615eb5e302`.
+
+This baseline supersedes older verification snapshots in this document. Earlier entries are retained as history, not as current status. Passing CI does not establish live Drive/email acceptance, real purchase acceptance, device acceptance or Production readiness.
