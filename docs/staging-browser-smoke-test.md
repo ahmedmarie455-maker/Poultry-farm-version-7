@@ -242,3 +242,14 @@ Current release branch head: `e6704f540707912063d96906e20aaa07aa374566`.
 - PR #5 remains open and Draft, targeting `test/staging-browser-smoke`. No merge, Production migration/data/Auth change, Pages change, or Apps Script deployment change occurred.
 
 These results establish passing CI and a read-only authenticated Staging browser journey only. Live Drive upload/restore/conflict, live password recovery, real company-data invoice acceptance, device PWA acceptance, accounting sign-off and Production cutover remain open gates. Partner snapshots remain pending calculations, not approvals or payments.
+
+
+## Cycle-close date-scope regression — 6 December 2026
+
+An active cycle may have a planned end date later than the date it is actually closed. Close preview and close snapshot now scope unallocated general OPEX and daily labor through the effective close date, rather than the planned future end date. This prevents future-dated company costs from blocking a close prematurely. Linked cycle transactions dated after the effective close date continue to be rejected by the existing scope guard.
+
+New QA scenario: `V7.2 QA: التكاليف العامة المستقبلية لا تعطل إغلاق الدورة قبل تاريخها`. The authenticated browser smoke now requires **13** selected finance QA scenarios, all passing.
+
+Application fix `aac8f3a48eaac526dfed29f4f411e2f500f5f2ae`; browser assertion `1aefa2c5ff48983fcef764437360788d7bb2ed08`. GitHub Actions push **#492** and pull-request **#493** both passed on the exact code/test head `1aefa2c5ff48983fcef764437360788d7bb2ed08`. The authenticated Staging browser journey remains read-only and made zero REST table-write requests. No Production, Pages or Apps Script changes occurred.
+
+PR #5 remains Draft; live acceptance and Production cutover gates remain open.
