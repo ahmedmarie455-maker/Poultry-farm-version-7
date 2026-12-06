@@ -138,3 +138,9 @@ test("purchase partner-funded amount precision is enforced by a database trigger
   assert.match(sql, /BEFORE INSERT OR UPDATE OF request_payload, partner_capital_amount/);
   assert.match(sql, /REVOKE ALL ON FUNCTION private\.guard_purchase_partner_amount_precision\(\) FROM PUBLIC, anon, authenticated/);
 });
+
+test("unused SECURITY DEFINER journal RPCs cannot be called directly by authenticated users", () => {
+  const sql = migration("20261206091855_revoke_unused_security_definer_rpcs.sql");
+  assert.match(sql, /REVOKE EXECUTE ON FUNCTION public\\.post_journal_entry\\(uuid\\) FROM authenticated/i);
+  assert.match(sql, /REVOKE EXECUTE ON FUNCTION public\\.reverse_journal_entry\\(uuid, date, text\\) FROM authenticated/i);
+});
