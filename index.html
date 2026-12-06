@@ -8288,12 +8288,32 @@ QAEngine.runAll = async function() {
     near(supplierRows[0].debit,2400,"الرصيد الافتتاحي للمورد");
     assert(db.auditLogs.some(x=>x.action==="إضافة عميل"&&x.details==="QA Opening Customer"),"لم يسجل إنشاء العميل في سجل المراجعة");
     assert(db.auditLogs.some(x=>x.action==="إضافة مورد"&&x.details==="QA Opening Supplier"),"لم يسجل إنشاء المورد في سجل المراجعة");
-    const before=JSON.stringify({customers:db.customers,suppliers:db.suppliers,audit:db.auditLogs});
+    db.treasuries=[{id:"QA-PARTY-CASH",name:"QA Party Cash",openingBalance:1000}];
+    const customerAdvance=TxService.saveParty("customer",{name:"QA Receipt Advance",openingBalance:0},db);
+    const supplierAdvance=TxService.saveParty("supplier",{name:"QA Supplier Advance",openingBalance:0},db);
+    const pnlBeforePayments=FinanceEngine.getIncomeStatement("",db);
+    TxService.savePartyPayment({partyType:"customer",partyId:customerAdvance.id,date:Utils.today(),amount:500,paymentMethod:"نقدي (خزنة)",accountId:"QA-PARTY-CASH"},db);
+    TxService.savePartyPayment({partyType:"supplier",partyId:supplierAdvance.id,date:Utils.today(),amount:700,paymentMethod:"نقدي (خزنة)",accountId:"QA-PARTY-CASH"},db);
+    near(FinanceEngine.getCustomerBalance(customerAdvance.id,db),-500,"تحصيل زائد للعميل يجب أن يصبح رصيداً مقدماً");
+    near(FinanceEngine.getSupplierBalance(supplierAdvance.id,db),-700,"سداد زائد للمورد يجب أن يصبح دفعة مقدمة");
+    const partyBS=FinanceEngine.getBalanceSheet(db);
+    near(partyBS.customerAdvances,1700,"التزامات أرصدة العملاء المقدمة");
+    near(partyBS.supplierAdvances,700,"أصول أرصدة الموردين المقدمة");
+    near(partyBS.payables,2400,"الذمم الدائنة للمورد بعد فصل الدفعة المقدمة");
+    near(FinanceEngine.getTreasuryBalance("QA-PARTY-CASH",db),800,"أثر التحصيل والسداد على الخزنة");
+    const pnlAfterPayments=FinanceEngine.getIncomeStatement("",db);
+    near(pnlAfterPayments.totalRevenue,pnlBeforePayments.totalRevenue,"التحصيل لا يكرر إيراد المبيعات");
+    near(pnlAfterPayments.totalOpex,pnlBeforePayments.totalOpex,"سداد المورد لا ينشئ مصروفاً مكرراً");
+    const customerAdvanceRows=FinanceEngine.getPartyStatementRows("customer",customerAdvance.id,db);
+    const supplierAdvanceRows=FinanceEngine.getPartyStatementRows("supplier",supplierAdvance.id,db);
+    near(customerAdvanceRows[0].credit,500,"كشف العميل يعرض التحصيل المقدم");
+    near(supplierAdvanceRows[0].credit,700,"كشف المورد يعرض السداد المقدم");
+    const before=JSON.stringify({customers:db.customers,suppliers:db.suppliers,partyPayments:db.partyPayments,treasuryTx:db.treasuryTx,audit:db.auditLogs});
     let nameRejected=false,amountRejected=false;
     try{TxService.saveParty("customer",{name:"  ",openingBalance:0},db);}catch(e){nameRejected=true;}
     try{TxService.saveParty("supplier",{name:"Invalid Opening",openingBalance:"not-money"},db);}catch(e){amountRejected=true;}
     assert(nameRejected&&amountRejected,"تم قبول اسم فارغ أو رصيد افتتاحي غير رقمي");
-    assert(before===JSON.stringify({customers:db.customers,suppliers:db.suppliers,audit:db.auditLogs}),"تغيرت سجلات الأطراف بعد رفض بيانات افتتاحية غير صالحة");
+    assert(before===JSON.stringify({customers:db.customers,suppliers:db.suppliers,partyPayments:db.partyPayments,treasuryTx:db.treasuryTx,audit:db.auditLogs}),"تغيرت سجلات الأطراف أو المدفوعات أو الخزنة بعد رفض بيانات افتتاحية غير صالحة");
     const previousDB=window.DB, originalSave=StorageEngine.save;
     try {
       window.DB=db;
@@ -8301,7 +8321,7 @@ QAEngine.runAll = async function() {
       let persistenceRejected=false;
       try{TxService.saveParty("customer",{name:"Persistence Failure",openingBalance:300},db);}catch(e){persistenceRejected=true;}
       assert(persistenceRejected,"تم قبول إنشاء طرف رغم فشل الحفظ المحلي");
-      assert(before===JSON.stringify({customers:db.customers,suppliers:db.suppliers,audit:db.auditLogs}),"لم يتم التراجع عن الطرف وسجل المراجعة بعد فشل الحفظ المحلي");
+      assert(before===JSON.stringify({customers:db.customers,suppliers:db.suppliers,partyPayments:db.partyPayments,treasuryTx:db.treasuryTx,audit:db.auditLogs}),"لم يتم التراجع عن الطرف وسجل المراجعة بعد فشل الحفظ المحلي");
     } finally {
       StorageEngine.save=originalSave;
       window.DB=previousDB;
