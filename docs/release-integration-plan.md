@@ -221,3 +221,24 @@ Read-only review of the current cost path confirms:
 - The feed selector no longer offers unrelated inventory items.
 
 Important limitation retained intentionally: the current management income statement and cycle result expense chick cost and consumed feed as operational costs; they do **not** yet calculate a full closing WIP/biological inventory valuation or formal sales COGS reconciliation. Therefore the figures remain management estimates, not final accrual accounts. Do not silently treat inventory purchases as OPEX or claim COGS is fully implemented. The outstanding feed/chick/WIP valuation, mortality, shared-overhead and depreciation policies still require accounting sign-off before Production use.
+
+
+## Sales and purchase settlement integrity — 6 December 2026
+
+A review of local invoice settlement found two related integrity defects: both purchase and sales invoice services silently capped an entered payment at the invoice total, discarding any excess from the cash/bank movement; and changing invoice quantity/weight or price reset the partial payment field to the new full invoice total.
+
+Corrections on the Release Candidate:
+- Sales and purchase invoice services now reject a payment greater than the rounded invoice total before persisting the invoice, inventory movement, or cash/bank movement. Any genuine customer advance or supplier advance must be recorded as a separate party payment so it remains visible in the party balance.
+- Editing the invoice total no longer overwrites an existing or manually entered partial settlement. For a new invoice, the default payment follows the total only until the user edits the payment field.
+- Added internal QA coverage for rejected overpayments (no invoice, inventory or cash mutation), valid exact settlement, and preserving partial settlement while recalculating both invoice forms.
+- The authenticated Staging browser smoke now requires **16** selected internal finance QA scenarios to pass.
+
+Application changes: `3cc707dc061dc14544be1d46145fac27427787a1`, `fb348a84f96ae75e8214362fd56e6a1e5b139085`, `b002859459c989ea50fc935f203bcd7294f9061a`, `335937a5851788746b35784a5ed52af19f045c57`, and `eed02e249648d83a5224fb0ccaa812b2466b9b53`.
+
+Validation on exact code/test head `eed02e249648d83a5224fb0ccaa812b2466b9b53`:
+- GitHub Actions push **#522** and pull-request **#523** both passed.
+- Inline JavaScript/auth safeguards and migration completeness passed.
+- All **48/48** Node/Supabase/migration-planner tests passed.
+- Chromium Staging smoke passed **2/2**; the authenticated, read-only journey required all 16 selected finance QA scenarios to pass and asserted no REST write requests.
+
+The first browser run exposed a missing helper in the newly added QA assertion code; that test-only defect was corrected before the successful #522/#523 runs. The failed intermediate runs are not treated as validation. No Production, Pages, or Apps Script changes occurred. PR #5 remains Draft and unmerged.
