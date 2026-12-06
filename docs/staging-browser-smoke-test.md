@@ -207,3 +207,11 @@ The automated results are not substitutes for the remaining external acceptance 
 ## Documentation-only follow-up — 6 December 2026
 
 After application/test head `0a101af654afb5487537cab6f6041207dfa67267` passed runs #442 and #443, three documentation-only commits advanced the branch to `72413b8d78ede6f2f4d799f8ee45fdd0a1783240`. GitHub Actions **#448 (push)** and **#449 (pull request)** both passed on this latest branch head. The same workflow checks passed again: 25 migration files tracked, 47/47 Node tests passed with no failures/skips, and 2/2 Chromium Staging browser tests passed. No application code, migrations, or backend data/settings changed in the documentation-only follow-up.
+
+## Staging security-default verification — 6 December 2026
+
+Staging now has **26 applied migrations**, including `20261206113300_harden_public_function_default_privileges.sql`. The new migration closes the default function EXECUTE gap without changing existing function grants. A temporary probe function was created inside a transaction and rolled back; it was not executable by `anon`, `authenticated`, or `PUBLIC`, while `service_role` retained execution. The existing two intended finance RPCs remain authenticated-only; organization creation and internal journal post/reversal remain non-callable from browser roles.
+
+Direct catalog checks confirm 21/21 public tables have RLS; `anon` has no table grants; and `authenticated` has no `TRUNCATE`, `TRIGGER`, or `REFERENCES` table grants. Production remains unchanged at nine migrations.
+
+On application/security head `85c100d6bdb24d2d262e757986613082fedf408a`, Actions runs **#465 and #466** passed: 26 migration files tracked, 48/48 Node tests passed (0 failed, 0 skipped), and Chromium smoke passed 2/2. The authenticated browser test verified the Staging workspace without REST writes and asserted 11 internal finance QA cases. This does not replace live Drive, password-reset, or company-data purchase acceptance.

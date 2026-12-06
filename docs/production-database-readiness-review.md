@@ -141,3 +141,24 @@ This verification does not change the Production preflight decision in this docu
 ## Documentation-only CI follow-up — 6 December 2026
 
 The tested application/test commit remains `0a101af654afb5487537cab6f6041207dfa67267`. Three documentation-only commits advanced the current branch head to `72413b8d78ede6f2f4d799f8ee45fdd0a1783240`; Actions runs **#448** and **#449** both passed on that head, rechecking the 25 migration files, 47/47 Node tests and 2/2 Chromium Staging smoke tests. The changes were confined to release documentation. They made no Production or Staging database/Auth setting changes and did not change Pages or Apps Script.
+
+## Direct Production/Staging privilege comparison — 6 December 2026
+
+A read-only PostgreSQL catalog comparison was run against both connected Supabase projects. No Production statement was executed other than SELECTs and a temporary function probe inside a transaction that was rolled back.
+
+**Staging (26 applied migrations):**
+- 21 of 21 public application tables have RLS enabled.
+- `anon` has zero table grants.
+- `authenticated` has zero `TRUNCATE`, `TRIGGER`, and `REFERENCES` table grants.
+- Migration `20261206113300_harden_public_function_default_privileges.sql` was applied. A temporary `public` function created inside a transaction was not executable by `PUBLIC`, `anon`, or `authenticated`; `service_role` retained execution.
+- The intended finance RPCs `create_purchase_invoice(jsonb)` and `set_inventory_item_account_mapping(uuid,uuid,text)` remain executable only by `authenticated`; browser execution of organization creation and journal post/reversal remains revoked.
+
+**Production (9 applied migrations; unchanged):**
+- 19 of 19 public application tables have RLS enabled.
+- `anon` has no `SELECT`, `INSERT`, `UPDATE`, or `DELETE` table privileges and no anon/PUBLIC RLS policies were found.
+- Production nevertheless retains `TRUNCATE`, `TRIGGER`, and `REFERENCES` grants for `anon` on 10 tables and for `authenticated` on all 19 tables. These non-CRUD grants are unnecessary for the application and should be revoked in the reviewed Production hardening sequence.
+- A temporary function created in a rolled-back transaction was executable by `PUBLIC`, `anon`, and `authenticated` under Production's current default privileges. The Staging migration that removes global default EXECUTE and schema-specific anon/authenticated grants has not been applied to Production.
+
+This does **not** show a current anonymous SELECT/INSERT/UPDATE/DELETE path through the table grants or an anon RLS policy. It does show least-privilege gaps and a default exposure risk for future public functions. Production must remain unchanged until a verified backup, migration-ledger reconciliation, ordered migration review/rehearsal, and explicit release approval are complete. Production has 17 migration records fewer than the 26-migration Staging candidate; do not run `supabase db push` blindly.
+
+The Release Candidate's application/security head `85c100d6bdb24d2d262e757986613082fedf408a` passed Actions **#465/#466**: 26 migration files tracked, 48/48 Node tests passed, and 2/2 Chromium Staging tests passed. The 11 internal finance QA scenarios also passed. No Production schema/data/Auth change was made.
