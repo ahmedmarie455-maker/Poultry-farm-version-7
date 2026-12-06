@@ -2771,8 +2771,10 @@ const AssetEngine = {
     return { cost, salvageValue:salvage, usefulLifeMonths:life, monthsDepreciated:months, monthlyDepreciation:Utils.round(monthly,2), accumulatedDepreciation:Utils.round(accumulated,2), netBookValue:Utils.round(Math.max(salvage,cost-accumulated),2) };
   },
   getSummary(db = window.DB, asOf = Utils.today()) {
-    const rows = (db.fixedAssets || []).filter(a => a.status !== "disposed").map(a => ({ asset:a, ...this.getDepreciation(a,asOf) }));
-    const linked = new Set(rows.map(r => r.asset.linkedExpenseId).filter(Boolean));
+    const allAssets = db.fixedAssets || [];
+    const rows = allAssets.filter(a => a.status !== "disposed").map(a => ({ asset:a, ...this.getDepreciation(a,asOf) }));
+    // A disposed asset remains linked to its original CAPEX expense; do not resurrect that expense as an unregistered asset.
+    const linked = new Set(allAssets.map(a => a.linkedExpenseId).filter(Boolean));
     const legacyCapex = (db.expenses || []).filter(e => e.isCapex && !linked.has(e.id)).reduce((s,e)=>s+Utils.num(e.amount,0),0);
     return { rows, grossCost:Utils.round(rows.reduce((s,r)=>s+r.cost,0)+legacyCapex,2), accumulatedDepreciation:Utils.round(rows.reduce((s,r)=>s+r.accumulatedDepreciation,0),2), netBookValue:Utils.round(rows.reduce((s,r)=>s+r.netBookValue,0)+legacyCapex,2), legacyUnregisteredCapex:Utils.round(legacyCapex,2) };
   }
@@ -9060,6 +9062,15 @@ QAEngine.runAll = async function() {
     assert(supplierRows.map(x=>x.date||"opening").join(",")==="opening,2026-03-04,2026-03-06","كشف حساب المورد غير مرتب زمنياً");
     const supplierFinal=supplierRows.reduce((balance,row)=>balance+row.debit-row.credit,0);
     near(supplierFinal,FinanceEngine.getSupplierBalance("SUP-LEDGER",db),"مطابقة رصيد كشف المورد مع الرصيد المحسوب");
+  });
+
+  await add("V7.5: الأصل المستبعد لا يعاد احتساب CAPEX المرتبط به كأصل قديم", async()=>{
+    const db=blankFinanceDB();
+    db.expenses=[{id:"EXP-DISPOSED-CAPEX",amount:12000,isCapex:true}];
+    db.fixedAssets=[{id:"AST-DISPOSED",name:"أصل مستبعد",cost:12000,salvageValue:0,usefulLifeMonths:60,acquisitionDate:"2026-01-01",linkedExpenseId:"EXP-DISPOSED-CAPEX",status:"disposed"}];
+    const summary=AssetEngine.getSummary(db);
+    near(summary.legacyUnregisteredCapex,0,"CAPEX المرتبط بأصل مستبعد");
+    near(summary.netBookValue,0,"صافي قيمة الأصل المستبعد");
   });
 
   await add("V7.5: منع حذف عميل أو مورد مرتبط بحركات مالية", async()=>{
