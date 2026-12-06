@@ -3506,9 +3506,11 @@ const TxService = {
       const amount = Math.max(0, Utils.num(data.amount, 0));
       if (amount <= 0) throw new Error("أدخل مبلغاً أكبر من صفر");
       const paymentDate = String(data.date || Utils.today());
-      const dateMatch = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(paymentDate);
-      const parsedDate = dateMatch ? new Date(Number(dateMatch[1]), Number(dateMatch[2]) - 1, Number(dateMatch[3])) : null;
-      if (!parsedDate || parsedDate.getFullYear() !== Number(dateMatch[1]) || parsedDate.getMonth() !== Number(dateMatch[2]) - 1 || parsedDate.getDate() !== Number(dateMatch[3])) throw new Error("تاريخ الدفعة غير صحيح.");
+      const dateParts = paymentDate.split("-");
+      const year = Number(dateParts[0]), month = Number(dateParts[1]), day = Number(dateParts[2]);
+      const parsedDate = dateParts.length === 3 && dateParts.every(part => part.length > 0 && Number.isInteger(Number(part)))
+        ? new Date(year, month - 1, day) : null;
+      if (paymentDate.length !== 10 || !parsedDate || parsedDate.getFullYear() !== year || parsedDate.getMonth() !== month - 1 || parsedDate.getDate() !== day) throw new Error("تاريخ الدفعة غير صحيح.");
       const rec = {
         id, date: paymentDate, partyType: data.partyType, partyId: data.partyId,
         amount, paymentMethod: data.paymentMethod || "نقدي (خزنة)",
