@@ -138,3 +138,9 @@ GitHub Actions **#465 (push)** and **#466 (pull request)** passed on application
 - The nine `main`-only commits and GitHub Pages publishing source still require review. `main` remains unchanged at `1106dc7a351c476481964ef116d660615eb5e302`.
 
 This baseline supersedes older verification snapshots in this document. Earlier entries are retained as history, not as current status. Passing CI does not establish live Drive/email acceptance, real purchase acceptance, device acceptance or Production readiness.
+
+## Finance regression follow-up — 6 December 2026
+
+A targeted cycle-close review found that unlinked daily-labor records were not included in the unallocated operating-cost blocker, although they are included in whole-farm labor reporting. The close guard now treats unlinked daily labor dated within a cycle's operating period as unallocated overhead, alongside general OPEX, and prevents the cycle snapshot until the labor is assigned. Pre-opening labor dated before the cycle remains company-level and does not block that cycle.
+
+Added internal finance QA scenario: `العمالة العامة غير المرتبطة بدورة تمنع إغلاقها حتى التخصيص`. The authenticated Staging browser test now checks **12** internal finance QA scenarios instead of 11. Application fix commit: `43b202259b2c6d64fc2a643e1f0b12cfa249e56b`; browser assertion commit: `1dfbb0fa310443dcac17535d635004ea01240724`. Fresh CI is running on the updated branch; results will be recorded only after completion.
