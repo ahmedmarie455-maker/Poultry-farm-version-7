@@ -77,6 +77,12 @@ test("Staging owner can sign in and load the cloud purchases workspace without c
   expect(allocationQa).toHaveLength(4);
   expect(allocationQa.filter(x => !x.pass)).toEqual([]);
 
+  const settingsNav = page.locator("#sidebar-nav .nav-item").filter({ hasText: "الإعدادات وفحص QA" }).first();
+  await expect(settingsNav).toBeVisible();
+  await settingsNav.click();
+  await expect(page.locator("#main-content")).toContainText("المزامنة السحابية");
+  await expect(page.getByRole("button", { name: /اختبار الاتصال/ })).toBeVisible();
+
   expect([...new Set(supabaseHosts)]).toEqual(["kdzuqqxrykbugpovvbgj.supabase.co"]);
   expect(restWriteRequests).toEqual([]);
   expect(pageErrors).toEqual([]);
