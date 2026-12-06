@@ -282,7 +282,7 @@ A further inventory review found that the MWAC event sorter already accepted tim
 - New stock movements now store a timestamp for same-day ordering. Transfers already store one shared timestamp for their paired source/destination movements.
 - Editing a purchase or daily log preserves the prior movement timestamp when its transaction date is unchanged; changing the date assigns a new timestamp.
 - Added a regression that records feed consumption before a same-day purchase receipt and verifies MWAC values the issue at the earlier average cost.
-- The authenticated Staging browser smoke now requires **24** selected finance QA scenarios; CI must pass on the exact final test head before this change is marked validated.
+- The authenticated Staging browser smoke now requires **31** selected finance QA scenarios, including party-ledger chronology, customer/supplier deletion protection, same-day MWAC order, sales/purchase edit-delete cash effects, and cash/bank routing.
 
 Legacy stock movements without timestamps remain date-only. Their true intra-day order cannot be reconstructed from existing data, so the engine retains its deterministic legacy tie-break rather than fabricating historical times. This is a known historical-data limitation, not a claim that every old movement has been chronologically repaired.
 
@@ -298,3 +298,30 @@ Exact application commit: `38fe84f1ae3006933e36408ca5475222adfdc635`. Exact Stag
 - The PR browser test does not create company financial records. No Production Supabase, Pages, or Apps Script changes were made.
 
 This is code/CI validation, not live company-data acceptance. Legacy date-only stock movements still have no recoverable intra-day sequence. Drive restore/conflict, live password recovery, real company-data purchase acceptance, mobile PWA acceptance, manual Leaked Password Protection review, accounting-policy sign-off, and Production rehearsal remain open release gates.
+
+
+## Expanded finance acceptance coverage — 6 December 2026
+
+The browser assertion set was expanded from 24 to **31** selected internal finance QA scenarios. In addition to the cycle-close and overhead controls, the authenticated Staging journey now requires passing checks for:
+
+- Customer and supplier statement chronology, opening advances, and balance reconciliation.
+- Preventing deletion of parties with opening balances, invoices, or payment history.
+- Same-day MWAC ordering using monotonic timestamps for new stock movements, without inventing timestamps for legacy movements.
+- Rejecting customer receipts misclassified as partner-funded capital while preserving direct partner payment of supplier invoices as a capital contribution.
+- Rejecting missing/invalid parties and negative purchase settlement values without orphaned cash, bank, stock, or party-ledger effects.
+- Purchase and sales invoice edits/deletions replacing or reversing linked stock and cash effects without duplication.
+- Correct bank routing and rejection of cash/bank movements without a valid destination account.
+
+### Exact CI validation for the 31-scenario set
+
+Validated branch head: `e3639443e624fb333ad1e7e2cf20d08d7db57a71`.
+
+- GitHub Actions push run **47662824629**: passed.
+- GitHub Actions pull-request run **47662829566**: passed.
+- All **26** tracked Staging Supabase migrations were present.
+- Node/Supabase/migration-planner tests: **48/48 passed**, zero failures and zero skipped.
+- Chromium Staging browser smoke: **2/2 passed**. The authenticated journey required all **31** selected finance QA scenarios to pass.
+- The authenticated Staging journey remained read-only and asserted zero Supabase REST write requests.
+- The application commit containing the customer-receipt guard and monotonic inventory timestamp correction is `38fe84f1ae3006933e36408ca5475222adfdc635`; the expanded browser assertion is `84b6cbe96d625a48d55f2e34cb78c32e51ce34e9`.
+
+This validates code and the read-only Staging browser journey only. It does not replace live company-data acceptance, Drive restore/conflict testing, password-recovery testing, mobile PWA acceptance, accounting-policy sign-off, or Production rehearsal.
