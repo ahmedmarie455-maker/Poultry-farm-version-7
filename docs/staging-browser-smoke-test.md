@@ -175,3 +175,18 @@ The Release Candidate's newer security, Drive-health and PWA-cache changes were 
 ### User-confirmed Drive integration decision
 
 The user confirmed that the existing Google Apps Script deployment is already working and should remain in use. Do not request a code edit, a new Web App deployment, a URL change, or token rotation. The Release Candidate's Test connection has been restored to the existing authenticated ping response shape `{ ok, hasBackup, latestRevision }`, and the source/test files are aligned to the existing script contract.
+
+
+### Current Release Candidate verification — 2026-12-06
+
+This section supersedes the earlier historical workflow/head counts and the earlier description that the purchase RPC was not connected to a UI.
+
+- Current Release Candidate head: `c26068a0c1702034ce673bc023372418949e827a`.
+- GitHub Actions PR run **#411** passed on this exact commit: all **25** Staging migration files are tracked; **47/47** Node tests passed with 0 failures and 0 skipped; Chromium Staging browser tests passed **2/2**.
+- With `?backend=staging`, the Purchases route renders the separate Cloud Purchases workspace. Its invoice form uses the Supabase transaction service and atomic purchase RPC. Production remains the default and uses the existing local purchase ledger; Staging cloud documents are not merged into that local ledger.
+- The automated authenticated browser test verifies Staging login, Purchases navigation and read-only cloud workspace loading. It intentionally performs no financial writes. A real browser-created invoice test is still pending and requires company-approved Staging suppliers, partners, warehouses, inventory items and finance-approved inventory-account mappings. The separate rollback-only SQL integration test verified atomic posting, balanced journal lines, stock movements and same-key idempotency without retaining fixture records.
+- The existing Apps Script deployment, Web App URL and token remain unchanged. The ERP accepts its current `{ ok, hasBackup, latestRevision }` ping response. Live connectivity, backup upload, second-device restore and stale-version conflict checks still need to be accepted using that existing deployment; do not edit or redeploy Apps Script.
+- Live password recovery, the Auth redirect allow-list/template review, and the manual leaked-password protection setting remain open. Staging Security Advisor still reports Leaked Password Protection Disabled.
+- Staging has 25 applied migrations; Production remains at 9. No Production schema/data/Auth change, Pages change, merge to `main` or deployment occurred.
+- Cycle close writes a locked allocation snapshot with `approvalStatus: pending` and `postingStatus: not_posted`. The snapshot is only an operational calculation; it does not authorize payment or create a payable/journal. The underlying cycle-profit basis and overhead/COGS/mortality/loss policies need accounting sign-off.
+- The supplied Mar3y logo and PWA assets are integrated in the repository. Actual installed Android/iOS icon refresh still requires device acceptance after deployment.
