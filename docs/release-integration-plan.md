@@ -210,3 +210,14 @@ Added QA scenario: `V7.2 QA: اليومية دون خصم مخزن تتطلب ت
 - CI reported **48/48** Node/Supabase/migration-planner tests passed, **0** failed; Chromium Staging smoke passed **2/2**. The authenticated browser test asserts all 14 selected finance QA scenarios pass and remained read-only.
 
 This does not settle accounting treatment for feed/chick/WIP valuation, shared overhead, COGS, mortality or depreciation. No Production, Pages or Apps Script changes occurred. PR #5 remains Draft and unmerged.
+
+
+## Inventory valuation and cost-flow review — 6 December 2026
+
+Read-only review of the current cost path confirms:
+- Purchase invoices create stock inflows at the invoice line unit price; purchase payments affect cash and supplier balances, not cycle OPEX a second time.
+- Daily feed consumption creates one linked stock outflow when a feed item is selected. The cycle feed cost is recorded from the same warehouse MWAC cost basis; editing a daily log replaces its linked outflow.
+- Where feed is not deducted from inventory, a positive manual daily feed cost is now mandatory.
+- The feed selector no longer offers unrelated inventory items.
+
+Important limitation retained intentionally: the current management income statement and cycle result expense chick cost and consumed feed as operational costs; they do **not** yet calculate a full closing WIP/biological inventory valuation or formal sales COGS reconciliation. Therefore the figures remain management estimates, not final accrual accounts. Do not silently treat inventory purchases as OPEX or claim COGS is fully implemented. The outstanding feed/chick/WIP valuation, mortality, shared-overhead and depreciation policies still require accounting sign-off before Production use.
