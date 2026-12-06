@@ -153,7 +153,7 @@ test("organization creation SECURITY DEFINER RPC is not browser-callable", () =>
 
 test("future public functions are not executable by public or anonymous roles by default", () => {
   const sql = migration("20261206113300_harden_public_function_default_privileges.sql");
-  assert.match(sql, /ALTER DEFAULT PRIVILEGES FOR ROLE postgres\\s+REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC/i);
-  assert.match(sql, /ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public\\s+REVOKE EXECUTE ON FUNCTIONS FROM anon, authenticated/i);
+  assert.match(sql, /ALTER DEFAULT PRIVILEGES FOR ROLE postgres\s+REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC/i);
+  assert.match(sql, /ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public\s+REVOKE EXECUTE ON FUNCTIONS FROM anon, authenticated/i);
   assert.doesNotMatch(sql, /REVOKE EXECUTE ON ALL FUNCTIONS/i);
 });
