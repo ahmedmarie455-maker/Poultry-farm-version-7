@@ -3621,6 +3621,29 @@ const TxService = {
     }, isSupplier ? "حذف مورد" : "حذف عميل", id, db);
   },
 
+  saveParty(kind, data, db = window.DB) {
+    if (kind !== "supplier" && kind !== "customer") throw new Error("نوع الطرف غير صحيح؛ اختر مورداً أو عميلاً.");
+    const isSupplier = kind === "supplier";
+    const collection = isSupplier ? "suppliers" : "customers";
+    AuthService.assert("add", collection);
+    return this.runAtomic(d => {
+      const name = String(data.name || "").trim();
+      if (!name) throw new Error("أدخل اسم العميل أو المورد.");
+      const rawOpening = data.openingBalance;
+      const openingBalance = rawOpening === undefined || rawOpening === null || String(rawOpening).trim() === "" ? 0 : Number(rawOpening);
+      if (!Number.isFinite(openingBalance)) throw new Error("الرصيد الافتتاحي غير صالح.");
+      const rec = {
+        id: Utils.uid(isSupplier ? "SUP" : "CUS"),
+        name,
+        phone: String(data.phone || "").trim(),
+        openingBalance: Utils.round(openingBalance, 2),
+        notes: String(data.notes || "").trim()
+      };
+      d[collection].push(rec);
+      return rec;
+    }, isSupplier ? "إضافة مورد" : "إضافة عميل", name, db);
+  },
+
   /* -- PARTY PAYMENTS (SUPPLIER / CUSTOMER) -- */
   savePartyPayment(data, db = window.DB) {
     AuthService.assert("add", data.partyType === "supplier" ? "suppliers" : "customers");
@@ -5318,22 +5341,21 @@ Views._openPartyModal = function(kind) {
 };
 
 Views._saveParty = function(kind) {
-  const isSup = kind === "supplier";
-  AuthService.assert("add", isSup ? "suppliers" : "customers");
   const name = document.getElementById("f-pt-name").value.trim();
   if (!name) return UI.toast("أدخل الاسم", "warning");
-  const list = isSup ? DB.suppliers : DB.customers;
-  list.push({
-    id: Utils.uid(isSup ? "SUP" : "CUS"),
-    name,
-    phone: document.getElementById("f-pt-phone").value.trim(),
-    openingBalance: Utils.num(document.getElementById("f-pt-open").value, 0),
-    notes: document.getElementById("f-pt-notes").value.trim()
-  });
-  StorageEngine.save(DB);
-  UI.closeModal();
-  UI.toast("تمت الإضافة بنجاح", "success");
-  App.render();
+  try {
+    TxService.saveParty(kind, {
+      name,
+      phone: document.getElementById("f-pt-phone").value.trim(),
+      openingBalance: document.getElementById("f-pt-open").value,
+      notes: document.getElementById("f-pt-notes").value.trim()
+    });
+    UI.closeModal();
+    UI.toast("تمت الإضافة بنجاح", "success");
+    App.render();
+  } catch (e) {
+    UI.toast(e.message || "تعذرت إضافة العميل أو المورد", "danger");
+  }
 };
 
 Views._deleteParty = function(kind, id) {
@@ -8249,6 +8271,37 @@ QAEngine.runAll = async function() {
       try{TxService.saveCashAccountTx("treasury",{date:Utils.today(),type:"وارد",amount:90,accountId:"QA-CASH-ACCOUNT"},db);}catch(e){persistenceRejected=true;}
       assert(persistenceRejected,"تم قبول حركة يدوية رغم فشل الحفظ المحلي");
       assert(before===JSON.stringify({cash:db.treasuryTx,bank:db.bankTx,audit:db.auditLogs}),"لم يتم التراجع عن حركة الخزنة وسجل المراجعة بعد فشل الحفظ المحلي");
+    } finally {
+      StorageEngine.save=originalSave;
+      window.DB=previousDB;
+    }
+  }));
+
+  await test("V7.7 QA: إضافة عميل ومورد تحفظ الأرصدة الافتتاحية الموجبة والسالبة ذرياً", async()=>withAdmin(async db=>{
+    const customer=TxService.saveParty("customer",{name:"QA Opening Customer",openingBalance:-1200},db);
+    const supplier=TxService.saveParty("supplier",{name:"QA Opening Supplier",openingBalance:2400},db);
+    near(FinanceEngine.getCustomerBalance(customer.id,db),-1200,"رصيد العميل الافتتاحي المقدم");
+    near(FinanceEngine.getSupplierBalance(supplier.id,db),2400,"رصيد المورد الافتتاحي المستحق");
+    const customerRows=FinanceEngine.getPartyStatementRows("customer",customer.id,db);
+    const supplierRows=FinanceEngine.getPartyStatementRows("supplier",supplier.id,db);
+    near(customerRows[0].credit,1200,"الرصيد الافتتاحي الدائن للعميل");
+    near(supplierRows[0].debit,2400,"الرصيد الافتتاحي للمورد");
+    assert(db.auditLogs.some(x=>x.action==="إضافة عميل"&&x.details==="QA Opening Customer"),"لم يسجل إنشاء العميل في سجل المراجعة");
+    assert(db.auditLogs.some(x=>x.action==="إضافة مورد"&&x.details==="QA Opening Supplier"),"لم يسجل إنشاء المورد في سجل المراجعة");
+    const before=JSON.stringify({customers:db.customers,suppliers:db.suppliers,audit:db.auditLogs});
+    let nameRejected=false,amountRejected=false;
+    try{TxService.saveParty("customer",{name:"  ",openingBalance:0},db);}catch(e){nameRejected=true;}
+    try{TxService.saveParty("supplier",{name:"Invalid Opening",openingBalance:"not-money"},db);}catch(e){amountRejected=true;}
+    assert(nameRejected&&amountRejected,"تم قبول اسم فارغ أو رصيد افتتاحي غير رقمي");
+    assert(before===JSON.stringify({customers:db.customers,suppliers:db.suppliers,audit:db.auditLogs}),"تغيرت سجلات الأطراف بعد رفض بيانات افتتاحية غير صالحة");
+    const previousDB=window.DB, originalSave=StorageEngine.save;
+    try {
+      window.DB=db;
+      StorageEngine.save=()=>false;
+      let persistenceRejected=false;
+      try{TxService.saveParty("customer",{name:"Persistence Failure",openingBalance:300},db);}catch(e){persistenceRejected=true;}
+      assert(persistenceRejected,"تم قبول إنشاء طرف رغم فشل الحفظ المحلي");
+      assert(before===JSON.stringify({customers:db.customers,suppliers:db.suppliers,audit:db.auditLogs}),"لم يتم التراجع عن الطرف وسجل المراجعة بعد فشل الحفظ المحلي");
     } finally {
       StorageEngine.save=originalSave;
       window.DB=previousDB;

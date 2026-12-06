@@ -37,3 +37,35 @@ test("manual cash/bank QA scenario is executed before the in-app QA suite return
   const returned = html.indexOf("return results;", wrapper);
   assert.ok(wrapper >= 0 && scenario > wrapper && returned > scenario, "cash/bank QA scenario must run before the QA suite returns");
 });
+
+test("party creation UI delegates to the atomic transaction service", () => {
+  const start = html.indexOf("Views._saveParty = function(kind)");
+  const end = html.indexOf("\n};", start);
+  assert.notEqual(start, -1, "party creation UI handler must exist");
+  assert.notEqual(end, -1, "party creation UI handler must be closed");
+  const handler = html.slice(start, end);
+  assert.match(handler, /TxService\.saveParty\(kind,/);
+  assert.doesNotMatch(handler, /list\.push\(/);
+  assert.doesNotMatch(handler, /StorageEngine\.save\(DB\)/);
+});
+
+test("party creation service validates and atomically stores opening balances", () => {
+  const start = html.indexOf("saveParty(kind, data, db = window.DB)");
+  const end = html.indexOf("/* -- PARTY PAYMENTS", start);
+  assert.ok(start >= 0 && end > start, "atomic party creation service must exist");
+  const service = html.slice(start, end);
+  for (const marker of [
+    'this.runAtomic(',
+    'if (!name)',
+    'if (!Number.isFinite(openingBalance))',
+    'openingBalance: Utils.round(openingBalance, 2)',
+    'd[collection].push(rec)'
+  ]) assert.ok(service.includes(marker), "missing opening-balance safeguard: " + marker);
+});
+
+test("party opening-balance QA scenario executes before the in-app QA suite returns", () => {
+  const wrapper = html.indexOf("const _mar3yCompleteRunAll");
+  const scenario = html.indexOf("V7.7 QA: إضافة عميل ومورد تحفظ الأرصدة الافتتاحية الموجبة والسالبة ذرياً", wrapper);
+  const returned = html.indexOf("return results;", wrapper);
+  assert.ok(wrapper >= 0 && scenario > wrapper && returned > scenario, "party opening-balance QA scenario must run before QA suite return");
+});

@@ -331,3 +331,10 @@ The in-app isolated finance QA suite adds coverage for valid treasury deposits/w
 
 
 The authenticated read-only Staging browser journey now executes the new manual cash/bank QA scenario as part of its selected finance suite. The expected selected scenario count is **36**; the test still asserts zero REST write requests. The scenario uses isolated in-memory fixtures and does not create or modify Staging company data.
+
+
+### Customer and supplier opening-balance controls — 6 December 2026
+
+Creating a customer or supplier now uses an atomic transaction service instead of directly mutating the master-data arrays and calling local storage separately. The service preserves the signed opening-balance convention (positive receivable/payable, negative customer/supplier advance), validates numeric input, and records the creation in the audit log. Save failure rolls back both the party and its audit record.
+
+The in-app QA suite and authenticated read-only Staging browser journey add a selected scenario for customer advances, supplier payables, statement presentation, invalid input rejection, and simulated local-save rollback. The selected finance QA suite now expects **37** scenarios; no live Staging company records are created or changed.
