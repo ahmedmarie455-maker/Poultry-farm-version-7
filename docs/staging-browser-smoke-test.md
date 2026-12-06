@@ -215,3 +215,9 @@ Staging now has **26 applied migrations**, including `20261206113300_harden_publ
 Direct catalog checks confirm 21/21 public tables have RLS; `anon` has no table grants; and `authenticated` has no `TRUNCATE`, `TRIGGER`, or `REFERENCES` table grants. Production remains unchanged at nine migrations.
 
 On application/security head `85c100d6bdb24d2d262e757986613082fedf408a`, Actions runs **#465 and #466** passed: 26 migration files tracked, 48/48 Node tests passed (0 failed, 0 skipped), and Chromium smoke passed 2/2. The authenticated browser test verified the Staging workspace without REST writes and asserted 11 internal finance QA cases. This does not replace live Drive, password-reset, or company-data purchase acceptance.
+
+## Current verification status — 6 December 2026
+
+On release head `a3d63c1a75930ff83d793c47734d27c57355f25d`, GitHub Actions push run **#467** and pull-request run **#468** both passed. The current workflow validates all 26 tracked Staging migrations, 48/48 Node unit/regression tests (0 failures, 0 skipped), and 2/2 Chromium Staging browser tests. The authenticated Staging journey also verifies 11 internal finance QA scenarios, checks that requests use the Staging Supabase project, and asserts no REST write requests.
+
+This is source-code and read-only Staging browser validation. It does not create a purchase invoice or change company master data. Live Apps Script/Drive upload and second-device restore, stale-version conflict, password recovery email/link, Auth redirect/template review, manual Leaked Password Protection review, company-data invoice acceptance and device-level PWA acceptance remain external gates. Production remains unchanged at 9 migrations; Staging has 26. PR #5 remains Draft.
