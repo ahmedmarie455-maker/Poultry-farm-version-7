@@ -2835,14 +2835,16 @@ const FinanceEngine = {
     if (!party) return [];
     const rows = [];
     const opening = Utils.num(party.openingBalance, 0);
-    rows.push({
-      date: "",
-      desc: "رصيد افتتاحي",
-      debit: Utils.round(Math.max(0, opening), 2),
-      credit: Utils.round(Math.max(0, -opening), 2),
-      _priority: 0,
-      _sequence: ""
-    });
+    if (Math.abs(opening) > 0.005) {
+      rows.push({
+        date: "",
+        desc: "رصيد افتتاحي",
+        debit: Utils.round(Math.max(0, opening), 2),
+        credit: Utils.round(Math.max(0, -opening), 2),
+        _priority: 0,
+        _sequence: ""
+      });
+    }
     const invoices = isSupplier
       ? (db.purchases || []).filter(x => x.supplierId === partyId)
       : (db.sales || []).filter(x => x.customerId === partyId);
