@@ -3227,6 +3227,10 @@ const TxService = {
     AuthService.assert(isEdit ? "edit" : "add", "sales");
     return this.runAtomic(d => {
       const id = data.id || Utils.uid("SAL");
+      if (isEdit) {
+        const previousSale = (d.sales || []).find(sale => sale.id === id);
+        if (previousSale) this.assertCycleOpen(previousSale.cycleId, d);
+      }
       const invNo = data.invNo || ("SAL-" + (d.settings.nextSaleNum++));
       const birdsCount = Utils.num(data.birdsCount, 0);
       const totalWeightKg = Utils.num(data.totalWeightKg, 0);
@@ -8565,6 +8569,22 @@ QAEngine.runAll = async function() {
     Views._calcPurTotal();
     assert(Math.abs(Number(fields["f-pur-paid"].value)-100)<0.01,"السداد الافتراضي التلقائي للفواتير الجديدة لم يتحدث");
     Object.values(fields).forEach(field => field.remove());
+  }));
+
+  await add("V7.2 QA: منع نقل أو تعديل فاتورة بيع من دورة مغلقة", async () => withAdmin(db => {
+    const today = Utils.today();
+    db.cycles = [
+      {id:"QA-CLOSED-SALE-C",name:"Closed Sale Cycle",startDate:today,initialCount:20,chickPrice:0,allocatedRent:0,locked:true,status:"مغلقة",logs:[],profitAllocationSnapshot:{closeDate:today}},
+      {id:"QA-OPEN-SALE-C",name:"Open Sale Cycle",startDate:today,initialCount:20,chickPrice:0,allocatedRent:0,locked:false,status:"نشطة",logs:[]}
+    ];
+    const sale = {id:"QA-CLOSED-SALE",invNo:"QA-CLOSED-001",date:today,customerId:"",cycleId:"QA-CLOSED-SALE-C",birdsCount:2,totalWeightKg:4,avgWeightKg:2,pricePerKg:10,total:40,paid:0,remaining:40,paymentMethod:"نقدي (خزنة)",accountId:"",notes:""};
+    db.sales = [sale];
+    let rejected = false;
+    try {
+      TxService.saveSale({id:sale.id,invNo:sale.invNo,date:today,cycleId:"QA-OPEN-SALE-C",birdsCount:2,totalWeightKg:4,pricePerKg:10,paid:0,paymentMethod:"نقدي (خزنة)"},db);
+    } catch(e) { rejected = true; }
+    assert(rejected,"تم تعديل أو نقل فاتورة بيع مرتبطة بدورة مغلقة");
+    assert(db.sales.length===1 && db.sales[0].cycleId==="QA-CLOSED-SALE-C","تغيرت فاتورة البيع المرتبطة بالدورة المغلقة");
   }));
 
   await add("V7.2 QA: منع حذف أو تقليل فاتورة شراء تسببت في استهلاك مخزونها", async () => withAdmin(db => {
