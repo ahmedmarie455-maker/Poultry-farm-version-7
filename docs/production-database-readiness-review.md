@@ -1,0 +1,107 @@
+# Production Supabase readiness review — 4 December 2026
+
+## Scope
+
+Read-only review of the connected production Supabase project and the current feature branch. No SQL was executed, no schema or Auth settings were changed, and no migration was replayed.
+
+## Current database advisor results
+
+### Security
+
+- Three authenticated-callable `SECURITY DEFINER` RPCs were reported:
+  - `public.create_organization(text,text)`
+  - `public.post_journal_entry(uuid)`
+  - `public.reverse_journal_entry(uuid,date,text)`
+- These are intentional API entry points in the current design. The reviewed definitions check `auth.uid()`; journal posting and reversal additionally check the caller's organization role. Their fixed search paths and explicit grants were reviewed. Keep their bodies and grants under review whenever they change; do not treat the advisor warning as proof that the functions are safe by itself.
+- Supabase Auth leaked-password protection is disabled. Enable it in the project's Auth password-security settings before treating this as production-ready.
+
+### Performance
+
+- The advisor reports nine foreign keys without covering indexes, mainly on production-cycle child tables and creator/user references. Add appropriate indexes in a reviewed follow-up migration after staging verification.
+- It also reports 34 unused indexes. This project has very little observed workload, so do not remove these indexes based only on this early signal.
+
+### Health
+
+- No health advisor findings were returned at the time of review.
+
+## Code/schema findings to resolve before cloud operational writes
+
+1. **The browser data layer is read-only, but the database is not universally read-only.** RLS and grants currently permit selected authenticated roles to insert/update production cycles, daily logs, vaccinations, checklist items, master data, and stock movements. The UI does not currently integrate a complete operational write workflow, but a caller with a valid session can use the Data API where grants and policies permit it. Documentation must distinguish these two boundaries.
+2. **Stock movement cycle reference is not organization-scoped.** `stock_movements.cycle_id` is a nullable UUID without a foreign key to `production_cycles(id, organization_id)`. The item and warehouse references are organization-scoped, but the cycle reference can be missing or point to a cycle outside the movement's organization. Add a composite foreign key (and its supporting index) before relying on cycle-level inventory reporting.
+3. **Partner membership role mismatch.** The UI contains a `partner` role mapping, but the `organization_members.role` check constraint does not currently allow `partner`. Do not assign that role until a reviewed schema migration and role-policy decision support it.
+4. **Storekeeper UI mapping corrected on this branch.** The UI previously treated the database `storekeeper` role as a viewer. It now maps the role to the warehouse section only, with add/edit capability limited by the existing UI permission gates. The database remains the authority; this UI mapping does not grant extra database privileges.
+
+## Required follow-up
+
+- Create/use a separate staging Supabase project and test migrations, RLS, RPCs, and operational writes there.
+- Add the stock-movement cycle composite foreign key and missing FK indexes in a new reviewed migration.
+- Decide whether `partner` is a supported membership role; if yes, add it deliberately with a defined permission matrix.
+- Enable leaked-password protection in Auth settings.
+- Keep financial document/payment/journal posting disabled until atomic, idempotent RPCs, accounting policies, and reconciliation tests are complete.
+
+## Boundary
+
+This review did not change the production project. The existing nine migration-history entries remain unchanged. The PR remains Draft and must not be merged or deployed based solely on passing static CI.
+
+## Staging environment update — 4 December 2026
+
+A separate Supabase project named **Mar3y ERP Staging** was created in the same Supabase organization and region (`eu-west-1`). Project ref: `kdzuqqxrykbugpovvbgj`. It reached `ACTIVE_HEALTHY` with an empty migration history before setup.
+
+All nine tracked migrations were applied successfully to this new staging database in order. A tenth staging migration, `20261204164341_enforce_cycle_scope_and_index_foreign_keys.sql`, was then applied successfully. It adds the organization-scoped composite foreign key from `stock_movements(cycle_id, organization_id)` to `production_cycles(id, organization_id)`, plus indexes covering the nine previously unindexed foreign keys and the new cycle reference.
+
+The new composite foreign key was queried after migration and confirmed present with `ON DELETE RESTRICT`. The post-migration performance advisor no longer reports unindexed foreign keys. It reports unused indexes only; these are expected on a fresh staging database with no workload and are not grounds for removal.
+
+Important migration-history detail: Supabase's `apply_migration` tool initially assigned execution-time version identifiers to the first nine staging entries. After all SQL had applied successfully, the staging-only migration metadata was reconciled to the exact original production version/name pairs, without changing any stored SQL statements or rerunning schema migrations. The tenth migration uses its exact returned version (`20261204164341`) and its matching repository filename. The resulting staging migration list now matches the nine production version/name pairs and includes the tenth reviewed migration.
+
+The production project was not modified. No Auth password-security setting was changed. The `partner` role remains intentionally unsupported by the current database membership constraint pending a permission-matrix decision.
+
+
+## Staging hardening update — 4 December 2026
+
+The separate Staging project has since received and verified twenty-two tracked migrations. In addition to the organization-scoped stock-cycle reference and public table-grant hardening described above:
+
+- The three public authenticated-callable `SECURITY DEFINER` RPCs now use the restricted `pg_catalog, auth, pg_temp` search path.
+- All remaining public and private application functions with explicit search paths were hardened so none includes `public` in its search path.
+- Trigger-only functions no longer grant execution to `PUBLIC`, `anon`, or `authenticated`; the cycle-start RPC is no longer executable by `anon`.
+- The three advisor warnings for authenticated-callable `SECURITY DEFINER` RPCs remain intentionally visible because these are authenticated API entry points. Their grants and authorization checks must continue to be reviewed; the warning is not being suppressed.
+- Staging's leaked-password protection remains disabled. It is still a security-readiness item and was not changed through this work.
+- The latest GitHub Actions validation passed on the current feature branch, including JavaScript parsing, auth regression checks, migration-history completeness, and unit tests.
+
+These changes are Staging-only. The Production project and its Auth settings remain unchanged.
+
+
+## Additional Staging hardening — 4 December 2026
+
+- Migration `20261204175231_restrict_partner_financial_visibility.sql` restricts partner ownership and profit-share reads to owner, admin, and accountant roles.
+- Migration `20261204175330_restrict_financial_read_visibility.sql` restricts reads of the chart of accounts, accounting periods, journal headers, and journal lines to the same finance roles. This closes direct Data API reads that UI navigation permissions alone could not protect.
+- Migration `20261204180145_make_journal_posting_idempotent.sql` makes retries of an already-committed journal post return the existing journal ID after authorization, without creating another audit event.
+- All twenty-two migration versions are tracked in the feature branch and applied in Staging. The latest CI run must pass on the final PR head before considering this branch validated.
+- Staging verification after the finance read-policy changes: 21 public tables have RLS enabled, zero anon table grants, and zero public/private application functions with an explicit search_path containing `public`.
+
+These additional changes are Staging-only. The connected Production project was not changed, migrated, or deployed. The PR remains Draft. The Auth leaked-password protection warning and live recovery-email test remain unresolved.
+
+
+## First purchase command and inventory mapping — Staging only
+
+Three further migrations (versions `20261204180834`, `20261204181433`, and `20261204181618`) add a narrow atomic purchase invoice command, purchase FK indexes, and a finance-only inventory-account mapping RPC.
+
+- Staging now has 21 public tables with RLS enabled, zero anon table grants, and zero application functions with explicit `search_path` containing `public`.
+- Purchase invoice header/line tables expose SELECT only to authenticated finance roles; direct INSERT/UPDATE/DELETE grants are revoked. The write path is the validated SECURITY DEFINER purchase RPC.
+- The purchase RPC atomically creates the purchase document/lines, stock receipts, balanced posted journal, and audit records. It checks finance membership, same-organization supplier/partner/cycle/item/warehouse references, configured active/postable inventory account, and an open accounting period. Same-key/same-payload retry returns the original result; same key with changed payload is rejected.
+- Supported accounting is limited to inventory debit, partner capital 3100 for personally funded amount, and supplier payable 2110 for the unpaid remainder. Cash/bank purchase payment is not supported yet; treasury account mapping and payment allocations remain unimplemented.
+- Finance-only inventory mapping is restricted to owner/admin/accountant and logged. A rollback-only Staging test succeeded for the mapping; a temporary storekeeper role was denied. Purchase RPC integration tests passed with a two-line invoice EGP 320, two stock movements, balanced 320/320 journal, EGP 100 partner capital, EGP 220 supplier payable, one audit event and no duplicates on retry. All fixtures were rolled back and verified absent.
+- The RPC transaction client is loaded in the app shell but has not yet replaced or been connected to the legacy local Purchases UI. The old UI remains local; there is no general cloud sync for financial operations.
+- The performance advisor no longer reports unindexed foreign keys for the new purchase tables after nine supporting indexes were added. Remaining unused-index notices reflect the nearly empty Staging workload and are not grounds for deletion.
+- Security Advisor now shows five authenticated-callable SECURITY DEFINER function warnings, including the purchase and inventory-mapping RPCs, plus the unchanged leaked-password-protection warning. These endpoints are intentionally available only to authenticated users and enforce role checks internally; keep reviewing the bodies and grants.
+
+These changes are Staging-only. Production remains at nine migration-history entries with no schema/auth changes, and the PR remains Draft/unmerged.
+
+
+## Partner contribution precision guard
+
+Migration `20261204182233_guard_purchase_partner_amount_precision.sql` adds a server-side trigger on purchase invoice headers. It checks the original request payload before accepting the rounded numeric column value, rejecting partner-funded amounts with more than two decimal places or a payload/value mismatch. This closes a direct-RPC input gap that a browser-only decimal validator could not enforce. A rollback-only Staging test submitted EGP 100.123; the RPC rejected it and no invoice or journal remained. The trigger function has no EXECUTE grant for anon or authenticated users; it only runs as a table trigger.
+
+
+## Staging-only application service gate
+
+The app-level `AuthService` now exposes `createCloudPurchaseInvoice`, `setCloudInventoryAccountMapping`, and `listCloudPurchaseInvoices`. The write wrappers hard-stop unless `?backend=staging` is explicitly selected, derive the organization ID from the active membership (rather than trusting a form-supplied organization), and require owner/admin/accountant membership. The shared transaction client remains loaded in the app shell and the service worker cache was bumped to v18. This is still a service/API integration only: the legacy Purchases screen has not been connected to these methods.

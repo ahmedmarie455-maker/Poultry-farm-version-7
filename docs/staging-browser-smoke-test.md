@@ -1,0 +1,109 @@
+# Staging browser smoke test
+
+## Purpose
+
+Test the Supabase Auth and organization-scoped read path without changing the production backend or the installed production PWA.
+
+## Explicit backend selection
+
+- The normal app URL defaults to the existing Production Supabase project.
+- Append `?backend=staging` to the app URL to explicitly select the separate `Mar3y ERP Staging` project (`kdzuqqxrykbugpovvbgj`).
+- A persistent amber **STAGING TEST ENVIRONMENT** banner is displayed while staging mode is active.
+- The staging publishable key is public-client configuration only. Never put a Supabase secret or service-role key in browser code.
+- Do not install this temporary preview as a PWA. The manifest start URL intentionally remains the normal app path and does not preserve the query-string backend selector.
+
+## Test user and organization
+
+- Test account: `ahmedmarie455@gmail.com`
+- The account was confirmed and a successful sign-in was recorded in Supabase Auth.
+- Organization: `Mar3y Poultry Farm`
+- Membership: active `owner`
+- Base currency/time zone: EGP / Africa-Cairo
+- Chart of accounts: 37 rows (27 postable)
+- Current accounting period: one open period
+- Staging contains no imported legacy business data.
+
+## Manual browser smoke test
+
+1. Open the feature-branch preview with `?backend=staging` appended.
+2. Confirm the amber **STAGING TEST ENVIRONMENT** banner is visible before login.
+3. Sign in with the staging test account and its staging password.
+4. Confirm the app opens and the signed-in account is mapped to the active `owner` membership.
+5. Confirm the cloud workspace loader reads the organization's accounts and open accounting period.
+6. Confirm no Production organization, data, or writes are involved.
+
+## Safety boundaries
+
+- No production deployment, Pages source change, PR merge, or production database change is authorized by this test.
+- Cloud workspace reads remain read-only in the browser data layer; `writesEnabled` remains false.
+- This smoke test does not prove journal posting, financial transactions, or full RLS isolation between two real user accounts. Those require dedicated automated/integration tests.
+
+## Database grant hardening
+
+The public table-grant hardening migration, `20261204171240_harden_public_table_grants.sql`, and four subsequent database-function hardening migrations were applied to Staging and verified. Staging now has all twenty-two migration-history entries tracked in the repository.
+
+- `anon` has no table or sequence privileges on the application's public schema.
+- `authenticated` retains CRUD table privileges, but no longer has `TRUNCATE`, `REFERENCES`, or `TRIGGER` table privileges.
+- PostgreSQL default privileges for future public tables/sequences created by the migration role `postgres` were tightened for the same boundary.
+- RLS is enabled on all 21 public application tables, including the two new purchase tables; policies are scoped to authenticated organization members and roles.
+- All ten application functions in the `public` and `private` schemas that have an explicit `search_path` now omit `public` from that path.
+- Trigger-only functions no longer grant `EXECUTE` to `PUBLIC`, `anon`, or `authenticated`. The production-cycle start RPC remains available to authenticated users but is no longer callable by `anon`.
+- Partner ownership and profit-share records are now readable only by `owner`, `admin`, and `accountant`; storekeepers, farm managers, and viewers cannot query these records directly through the Data API.
+- Three exposed `SECURITY DEFINER` RPCs remain callable by authenticated users by design: organization creation, journal posting, and journal reversal. Their bodies check `auth.uid()` and organization roles where applicable. Supabase's advisor still reports these as warnings because they are privileged API endpoints; keep them under review.
+- The migration did not alter Production.
+
+The default privileges owned by the separate platform role `supabase_admin` were not changed because the migration role cannot alter another role's defaults. The repository's hosted migrations run as `postgres`, and those defaults are now hardened for subsequent migration-created objects.
+
+## Password recovery regression and remaining manual verification
+
+The recovery redirect now preserves the current query string, including `?backend=staging`, so a Staging recovery flow does not silently return to Production. The recovery UI also explains Supabase email rate limiting and prevents duplicate clicks while a request is in flight. Automated regression tests cover both behaviors, and the latest static validation workflow passed.
+
+The live email flow has not yet passed a final browser test. Supabase previously returned `429 email rate limit exceeded` after repeated reset requests, so do not repeatedly request emails. After the rate-limit window has cleared, test once using the Staging preview and verify that the recovery email lands back on the same Staging URL. The previous redirect to `localhost:3000` also means the Staging Auth URL configuration and recovery email template should be checked: the allowed redirect URL must match the preview URL, and a custom recovery template should use `{{ .RedirectTo }}` (or the confirmation URL carrying the redirect) rather than hard-coding `{{ .SiteURL }}`.
+
+No Auth URL configuration, email template, leaked-password protection setting, or Production Auth setting was changed by this work because those project-level settings are not available through the connected Supabase actions used here.
+
+
+## Partner financial visibility
+
+Migration `20261204175231_restrict_partner_financial_visibility.sql` narrows the partners table SELECT policy from any active organization member to `owner`, `admin`, and `accountant`. This protects partner ownership percentages and profit-share details from operational roles that do not need them. The policy was applied and queried in Staging. Insert/update policies remain limited to the same finance roles.
+
+## Finance-only read access
+
+Migration `20261204175330_restrict_financial_read_visibility.sql` restricts SELECT access on `accounts`, `accounting_periods`, `journal_entries`, and `journal_lines` to `owner`, `admin`, and `accountant`. Before this change, any active organization member could query these financial tables directly through the Data API even though the UI hid finance screens from operational roles. The four updated policies were applied and verified in Staging; write policies were not broadened.
+
+## Journal posting retry safety
+
+Migration `20261204180145_make_journal_posting_idempotent.sql` makes `post_journal_entry(uuid)` safe to retry after a successful commit when the browser did not receive the original response. It locks the journal row, verifies the caller is an authorized finance role, and returns the existing journal ID when that journal is already posted. It does not create a second posting or duplicate audit event. Draft posting still performs the existing balance, period, currency, and account validations. This was applied and verified in Staging; automated regression coverage checks the authorization-before-idempotency order and the row lock.
+
+
+### Rollback-only SQL verification of posting retry
+
+A Staging SQL test ran as the authenticated owner using a temporary balanced EGP journal dated within the open accounting period. The first RPC call posted it, the second call returned the same journal ID, and the audit query showed exactly one `journal.posted` event. The test was enclosed in an explicit transaction and rolled back; a follow-up query confirmed zero rows remain for the test journal ID. This validates the actual database behavior without retaining test financial records.
+
+
+## Atomic purchase invoice — Staging-only first transaction slice
+
+Migrations `20261204180834_create_atomic_purchase_invoice.sql`, `20261204181433_index_purchase_invoice_foreign_keys.sql`, and `20261204181618_add_inventory_account_mapping_rpc.sql` are applied and tracked. Staging now has 21 migrations.
+
+- `create_purchase_invoice(jsonb)` is the first atomic document RPC. It validates finance-role membership, supplier/cycle/partner/item/warehouse organization scope, date/open period, and active postable inventory accounts. It inserts the purchase header and lines, stock receipt movements, balanced journal, and audit events in one transaction.
+- It supports supplier credit and direct partner funding only. Partner-paid amount credits partner capital (3100); the unpaid remainder credits supplier payables (2110). It does not record company cash/bank activity. Company-funded cash/bank settlements are intentionally unsupported until cloud treasury account mapping and payment allocation are implemented.
+- The same idempotency key with the same payload returns the original invoice and journal. Reusing a key with a different payload is rejected.
+- Purchase invoice tables grant authenticated users SELECT only; direct INSERT/UPDATE/DELETE table privileges are revoked. Finance-only RLS limits document reads. The only current write route is the SECURITY DEFINER RPC, which checks `auth.uid()` and owner/admin/accountant membership.
+- Inventory items require a finance-approved account mapping before a cloud purchase can post. `set_inventory_item_account_mapping(uuid,uuid,text)` permits only owner/admin/accountant, supports only feed/medicine/supplies inventory accounts, validates the target account is active/postable, and records an audit event. Storekeepers cannot change this mapping.
+- All nine new purchase foreign-key relationships have supporting indexes; the performance advisor no longer reports unindexed foreign keys after this addition.
+- A rollback-only SQL integration test created a two-line invoice worth EGP 320, with EGP 100 partner capital and EGP 220 supplier payable. It created two stock movements, four journal lines, balanced debits/credits at EGP 320, and one purchase audit event. A retry returned the same invoice/journal, without duplicate documents or stock movements. The explicit transaction was rolled back; follow-up checks confirmed no supplier, warehouse, item, partner, purchase, journal, mapping, or audit fixtures remained.
+- A separate rollback-only role test confirmed a finance-role mapping succeeds and is audited once, while the same user's temporary storekeeper role is denied from changing it. The test restored the membership and rolled back.
+
+**Important UI boundary:** the Supabase transaction client is now loaded by the app shell and covered by unit tests, but the existing legacy Purchases screen still uses its local transaction engine. The purchase RPC is not yet wired into that screen. Do not enter production purchases expecting this staging RPC to update the visible local app, and do not treat the current screen as cloud-synced.
+
+Current checks: 21 public tables with RLS, zero anon table grants, zero application functions with an explicit `search_path` containing `public`; `anon` cannot execute either purchase RPC and cannot insert purchase tables. Security Advisor still reports five authenticated-callable SECURITY DEFINER endpoints (organization creation, journal post/reversal, purchase invoice creation, and inventory account mapping) plus the existing leaked-password protection warning. These are visible warnings, not waived controls; their bodies and role checks remain subject to review.
+
+
+## Partner contribution precision guard
+
+Migration `20261204182233_guard_purchase_partner_amount_precision.sql` adds a server-side trigger on purchase invoice headers. It checks the original request payload before accepting the rounded numeric column value, rejecting partner-funded amounts with more than two decimal places or a payload/value mismatch. This closes a direct-RPC input gap that a browser-only decimal validator could not enforce. A rollback-only Staging test submitted EGP 100.123; the RPC rejected it and no invoice or journal remained. The trigger function has no EXECUTE grant for anon or authenticated users; it only runs as a table trigger.
+
+
+## Staging-only application service gate
+
+The app-level `AuthService` now exposes `createCloudPurchaseInvoice`, `setCloudInventoryAccountMapping`, and `listCloudPurchaseInvoices`. The write wrappers hard-stop unless `?backend=staging` is explicitly selected, derive the organization ID from the active membership (rather than trusting a form-supplied organization), and require owner/admin/accountant membership. The shared transaction client remains loaded in the app shell and the service worker cache was bumped to v18. This is still a service/API integration only: the legacy Purchases screen has not been connected to these methods.
