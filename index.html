@@ -5424,6 +5424,7 @@ Views._openPartyModal = function(kind) {
     <div class="form-row">
       <div class="form-group"><label class="form-label">رصيد افتتاحي</label><input id="f-pt-open" type="number" step="0.01" class="form-control" value="0" /></div>
       <div class="form-group"><label class="form-label">ملاحظات</label><input id="f-pt-notes" class="form-control" /></div>
+      <div class="form-hint">الرصيد الموجب: العميل مدين للشركة / الشركة مدينة للمورد. الرصيد السالب: دفعة مقدمة من العميل أو دفعة مقدمة للمورد، بحسب نوع الطرف.</div>
     </div>
   `, `<button class="btn btn-secondary" onclick="UI.closeModal()">إلغاء</button>
       <button class="btn btn-primary" onclick="Views._saveParty('${kind}')">حفظ</button>`);
