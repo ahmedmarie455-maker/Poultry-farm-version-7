@@ -2388,6 +2388,26 @@ const AuthService = {
     if (error) throw error;
     return data;
   },
+  async updateCloudShedCapacity(shedId, capacityBirds) {
+    if (MAR3Y_BACKEND !== "staging") throw new Error("تعديل سعة العنابر السحابية متاح على Staging فقط.");
+    const user = this.currentUser;
+    if (!user || !user.organizationId || !supabaseClient) throw new Error("يجب تسجيل الدخول إلى مؤسسة Staging أولاً.");
+    const operationsRoles = ["owner","admin","farm_manager"];
+    const role = String(user.databaseRole || "").toLowerCase();
+    if (!operationsRoles.includes(role)) throw new Error("تعديل سعة العنبر متاح للمالك والمدير ومدير المزرعة فقط.");
+    const id = String(shedId || "").trim();
+    if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Error("معرّف العنبر غير صالح.");
+    const capacity = Number(capacityBirds);
+    if (!Number.isSafeInteger(capacity) || capacity <= 0) throw new Error("سعة العنبر يجب أن تكون عدداً صحيحاً أكبر من صفر.");
+    const { data, error } = await supabaseClient.from("sheds")
+      .update({ capacity_birds: capacity })
+      .eq("id", id)
+      .eq("organization_id", user.organizationId)
+      .select("id, farm_id, code, name, capacity_birds")
+      .single();
+    if (error) throw error;
+    return data;
+  },
   async listCloudJournalEntries(options = {}) {
     const user = this.currentUser;
     if (!user || !user.organizationId) throw new Error("لا توجد مؤسسة نشطة مرتبطة بالحساب.");
@@ -5067,6 +5087,7 @@ const CloudPurchasesUI = {
     if (!this.loaded || !ws) return banner + err + `<div class="card"><div class="card-header"><div class="card-title">المشتريات السحابية</div><span class="badge badge-warning">لم يتم التحميل</span></div><p class="form-hint">سيتم تحميل الموردين والأصناف والمخازن والشركاء والفواتير من المؤسسة المرتبطة بحساب الدخول.</p><button class="btn btn-primary" type="button" onclick="Views._loadCloudPurchases()">تحميل بيانات Staging</button></div>`;
     const suppliers=(ws.suppliers||[]).filter(x=>x.is_active), items=(ws.inventoryItems||[]).filter(x=>x.is_active);
     const warehouses=(ws.warehouses||[]).filter(x=>x.is_active), partners=(ws.partners||[]).filter(x=>x.is_active);
+    const sheds=(ws.sheds||[]).filter(x=>x.is_active);
     const cycles=(ws.cycles||[]).filter(x=>["planned","active"].includes(String(x.status||"").toLowerCase()));
     const rows=invoices.map(inv=>{
       const lines=(inv.lines||[]).map(line=>`${Utils.esc(line.item_name_snapshot)} · ${Utils.fmtNum(line.quantity,3)} ${Utils.esc(line.unit_snapshot)} × ${this.money(line.unit_cost)}`).join("<br>");
@@ -5082,6 +5103,10 @@ const CloudPurchasesUI = {
           <button class="btn btn-secondary btn-sm" type="button" onclick="Views._openCloudMasterModal('item')">＋ صنف</button>
         </div>
         <div class="form-hint">الموردون: ${suppliers.length} · الشركاء: ${partners.length} · المخازن: ${warehouses.length} · الأصناف: ${items.length}</div>
+      </div>
+      <div class="card">
+        <div class="card-header"><div><div class="card-title">سعات العنابر</div><div class="form-hint">السعة الحالية قابلة للتعديل بعد إضافة بطاريات أو إجراء توسعة. عدد الطيور المخطط لا يفرض سقفاً عند بدء الدورة.</div></div></div>
+        <div class="table-wrap"><table><thead><tr><th>العنبر</th><th>السعة الحالية (طائر)</th><th>الإجراء</th></tr></thead><tbody>${sheds.length?sheds.map(shed=>`<tr><td><strong>${Utils.esc(shed.name)}</strong><small>${Utils.esc(shed.code||"")} · ${Utils.esc(shed.id)}</small></td><td class="num">${shed.capacity_birds==null?"غير محددة":Utils.fmtNum(shed.capacity_birds,0)}</td><td>${["owner","admin","farm_manager"].includes(String(AuthService.currentUser?.databaseRole||"").toLowerCase())?`<button type="button" class="btn btn-secondary btn-xs" onclick="Views._openCloudShedCapacityModal('${Utils.esc(shed.id)}')">تعديل السعة</button>`:"للمالك / المدير / مدير المزرعة فقط"}</td></tr>`).join(""):`<tr><td colspan="3" style="text-align:center;padding:16px;color:var(--text-muted)">لا توجد عنابر مسجلة في مؤسسة Staging حالياً.</td></tr>`}</tbody></table></div>
       </div>
       <div class="grid grid-3" style="margin-bottom:14px">
         <div class="kpi-card"><div class="kpi-label">إجمالي الفواتير المعروضة</div><div class="kpi-value num">${this.money(total)}</div><div class="kpi-sub">${invoices.length} فاتورة · حد العرض 100</div></div>
@@ -5121,6 +5146,29 @@ Views._saveCloudMaster = async function(kind) {
     UI.closeModal();UI.toast("تمت إضافة البيانات الأساسية إلى Staging.","success");
     CloudPurchasesUI.invalidate();await Views._loadCloudPurchases();
   }catch(error){if(button)button.disabled=false;UI.toast(error.message||"تعذر حفظ البيانات الأساسية.","danger");}
+};
+Views._openCloudShedCapacityModal = function(shedId) {
+  const role=String(AuthService.currentUser?.databaseRole||"").toLowerCase();
+  if(!["owner","admin","farm_manager"].includes(role))return UI.toast("تعديل سعة العنبر متاح للمالك والمدير ومدير المزرعة فقط.","danger");
+  const shed=(CloudPurchasesUI.workspace?.sheds||[]).find(x=>x.id===shedId);
+  if(!shed)return UI.toast("العنبر غير موجود في بيانات المؤسسة.","danger");
+  UI.openModal("تعديل سعة العنبر",`
+    <div class="form-group"><label class="form-label">العنبر</label><input class="form-control" value="${Utils.esc(shed.name)}" disabled></div>
+    <div class="form-group"><label class="form-label">السعة الحالية (طائر)</label><input id="cloud-shed-capacity" class="form-control" type="number" min="1" step="1" inputmode="numeric" value="${shed.capacity_birds==null?"":Utils.esc(shed.capacity_birds)}" required></div>
+    <div class="alert alert-info">أدخل السعة التشغيلية الحالية بعد التوسعة أو إضافة البطاريات. لا يتم تعديل الدورات السابقة أو عدد الطيور الفعلي المسجل بها.</div>`,
+    `<button class="btn btn-secondary" type="button" onclick="UI.closeModal()">إلغاء</button><button id="cloud-shed-capacity-save" class="btn btn-primary" type="button" onclick="Views._saveCloudShedCapacity('${Utils.esc(shed.id)}')">حفظ السعة</button>`);
+};
+Views._saveCloudShedCapacity = async function(shedId) {
+  const input=document.getElementById("cloud-shed-capacity");
+  const button=document.getElementById("cloud-shed-capacity-save");
+  const capacity=Number(input?.value);
+  if(!input||!input.value.trim()||!Number.isSafeInteger(capacity)||capacity<=0)return UI.toast("أدخل سعة صحيحة أكبر من صفر.","danger");
+  if(button)button.disabled=true;
+  try{
+    await AuthService.updateCloudShedCapacity(shedId,capacity);
+    UI.closeModal();UI.toast("تم تحديث السعة التشغيلية للعنبر.","success");
+    CloudPurchasesUI.invalidate();await Views._loadCloudPurchases();
+  }catch(error){if(button)button.disabled=false;UI.toast(error.message||"تعذر تحديث سعة العنبر.","danger");}
 };
 Views._openCloudItemMapping = function(itemId) {
   if (!CloudPurchasesUI.isFinanceUser()) return UI.toast("تغيير الربط المحاسبي متاح للمالك والمدير والمحاسب فقط.", "danger");
