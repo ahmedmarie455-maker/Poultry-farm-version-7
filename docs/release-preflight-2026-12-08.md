@@ -219,3 +219,29 @@ The Staging-only journal-posting function difference is expected: migration 2026
 **Required resolution:** determine the intended rule for cycle activation before cutover. In particular, decide whether actual birds must be bounded by planned_birds, shed capacity, or both, and whether the actual start date must not precede planned_start_date. Then create a new explicit corrective migration, test all boundary cases in Staging, and include it in the Production-like rehearsal. Do not assume the existing 17 migrations resolve this drift.
 
 This is a confirmed live function-definition drift, not a speculative risk. No function was changed in either environment.
+
+## 12. Cycle start capacity rule and Staging shed-capacity editor — 8 December 2026
+
+The owner confirmed that planned flock size is planning metadata, not a hard limit on the actual flock placed at cycle start. The agreed behavior is:
+
+- `planned_birds` remains an editable planning estimate and does not cap cycle activation.
+- `actual_initial_birds` is the actual integer entered when starting the cycle.
+- The current `sheds.capacity_birds` value is the operational upper bound. After adding batteries or expanding a shed, an authorized operator updates this capacity and can then start a cycle within the revised capacity.
+- A start attempt above the currently registered capacity is rejected with an actionable message to update the shed capacity first.
+- The existing planned-start-date lower bound, positive actual bird count, role checks, and cycle status checks remain in force.
+
+### Implemented on the integration branch
+
+- Added migration `20261208134550_allow_actual_cycle_count_within_current_shed_capacity.sql`; it replaces the divergent Staging function body with a hardened, SECURITY INVOKER implementation using the restricted `pg_catalog, auth, pg_temp` search path. It checks the current shed capacity and no longer compares actual birds with `planned_birds`.
+- Applied this migration to **Staging only**. A fresh read-only catalog check confirms the function now uses the restricted search path, keeps authenticated EXECUTE, denies anon and PUBLIC EXECUTE, and compares the entered actual count against `v_capacity`, not `planned_birds`.
+- Added a Staging-only shed-capacity editor to the cloud master-data panel. Only owner, admin, and farm_manager roles can save a positive whole-number capacity. The update is scoped by both shed ID and the signed-in organization ID; the existing RLS update policy remains the database authorization boundary.
+- Synchronized the root and `/staging/` app shells.
+- Added `tests/cloud-shed-capacity-regression.test.js` and added the migration to the CI migration-history allowlist and the new regression test to the Node test command.
+
+### Acceptance limits / safety
+
+- Staging currently has no shed records, so the new capacity editor can be statically/regression-tested but cannot yet be exercised against a real Staging shed without approved test master data. No farm, shed, cycle, or company transaction was created for this change.
+- The live function definition and grants were verified after the Staging migration. A full authenticated cycle-start boundary test with an approved Staging fixture remains open.
+- Production was not changed. Its existing function already checks shed capacity; it remains untouched until the separately approved Production migration rehearsal and cutover.
+- This change does not alter the historical planned flock values or actual bird counts on existing cycles.
+- PR #7 remains Draft/Open/Unmerged. Exact-head CI for the new code and migration must pass before this work is treated as validated.
