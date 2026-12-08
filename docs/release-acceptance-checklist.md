@@ -177,3 +177,18 @@ Verified V7.17 commit `8141be19accd45ed1ad0426b268adcd06e9a5583` on 8 December 2
 **CI on this exact application head:** Push #778 and PR #779 both passed. Node/Supabase/migration-planner suite: **82/82 passed**, 0 failed, 0 skipped; Chromium Staging browser smoke: **2/2 passed**; all **26/26** tracked Staging migration files were present. The authenticated Staging journey stayed read-only.
 
 These automated checks do not replace live Google Drive restore/conflict acceptance, end-to-end password recovery, approved-data Staging purchase acceptance, real-device PWA testing, manual leaked-password protection review, accounting-policy decisions, or Production migration/cutover rehearsal. No Production Supabase, Production Auth, main branch, GitHub Pages, Google Apps Script deployment, or company transaction data was modified.
+
+
+## V7.19 — partner identity and historical capital/loan protection
+
+- [x] Partner deletion now uses an atomic transaction service rather than directly removing the partner row.
+- [x] Deletion is blocked if any capital/withdrawal transaction, partner loan (including fully repaid historical loans), directly linked expense, purchase, daily labor entry, party payment, or cycle profit-allocation snapshot references the partner.
+- [x] A partner with no financial or closing-snapshot history can still be deleted.
+- [x] Both the legacy and final partner-deletion UI handlers delegate to the guarded service and display the rejection reason.
+- [x] V7.19 in-app QA covers each historical reference separately, verifies that rejected deletes leave all source and audit rows unchanged, and checks that an unused partner can be deleted. The authenticated read-only Staging browser smoke now requires **52** selected finance QA scenarios.
+
+**Validated application head:** `fece769b2927b749b23455a29db4b2e3dbdb29e6`
+
+**CI on this exact application head:** Push #784 and PR #785 passed. Node/Supabase/migration-planner suite: **83/83 passed**, 0 failed, 0 skipped; Chromium Staging browser smoke: **2/2 passed**; all **26/26** tracked Staging migration files were present. The authenticated Staging journey remained read-only.
+
+The deletion guard preserves the partner master row because the capital and loan summary engines aggregate against the current partner list; orphaning historical rows would otherwise exclude them from reported partner capital/liabilities and future capital-share calculations. This automated validation does not replace live company-data acceptance or Production release approval.

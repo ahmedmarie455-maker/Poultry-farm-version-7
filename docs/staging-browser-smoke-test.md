@@ -340,10 +340,13 @@ Creating a customer or supplier now uses an atomic transaction service instead o
 The in-app QA suite and authenticated read-only Staging browser journey add a selected scenario for customer advances, supplier payables, statement presentation, overpayment classification as customer/supplier advances, cash effects, P&L non-duplication, invalid input rejection, and simulated local-save rollback. The selected finance QA suite now expects **40** scenarios. A new isolated multi-line purchase scenario checks two item lines, item-level quantities and MWAC, editing the same invoice while switching settlement from treasury to bank, and deleting the invoice with all linked stock and bank effects reversed. No live Staging company records are created or changed.
 
 
-## Current finance smoke selection — direct partner posting guard
+## Current finance smoke selection — partner and inventory deletion safeguards
 
-The selected finance QA set now contains 50 scenarios. V7.17 verifies that direct partner funding is permitted for outgoing company settlements (such as a supplier payment), but cannot be reused as an incoming customer collection or other-revenue receipt. The browser journey continues to use the Staging backend in read-only mode and must issue zero Supabase REST write requests. This selected-QA count is a local browser regression gate, not live transaction acceptance.
+The selected finance QA set now contains **52** scenarios. It includes the V7.17 outgoing-only direct-partner funding guard, the V7.18 inventory-item history protection, and the V7.19 partner identity/capital/loan history protection. The authenticated browser journey remains read-only and must emit zero Supabase REST write requests. This selected-QA count is a local regression gate, not live company transaction acceptance.
 
+## V7.19 CI evidence — 8 December 2026
+
+Application commit `fece769b2927b749b23455a29db4b2e3dbdb29e6` passed Push #784 and PR #785: **83/83** Node tests, **2/2** Chromium Staging browser checks, and **26/26** tracked Staging migrations present. The browser smoke selects **52** Finance QA scenarios, including the partner deletion history guard. The journey remains read-only.
 
 ## V7.17 CI evidence — 8 December 2026
 
