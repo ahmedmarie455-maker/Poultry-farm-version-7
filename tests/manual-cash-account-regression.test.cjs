@@ -88,3 +88,35 @@ test("party statement discloses that later payments are not allocated to individ
   assert.match(statement, /كشف حساب إجمالي للطرف/);
   assert.match(statement, /لا يتم توزيعها على فواتير محددة/);
 });
+
+test("refundable deposit partner form explains direct and company-cash settlement paths", () => {
+  const start = html.indexOf("Views._openPartnerTxModal = function()");
+  const end = html.indexOf("Views._savePartnerTx = function()", start);
+  assert.ok(start >= 0 && end > start, "partner transaction form must exist");
+  const modal = html.slice(start, end);
+  assert.match(modal, /id="f-ptx-deposit-hint"/);
+  assert.match(modal, /لو الشريك دفع للمالك مباشرةً اختر «مباشر»/);
+  assert.match(modal, /سجّل حركة صادرة منفصلة/);
+  assert.match(modal, /syncDepositHint/);
+});
+
+test("refundable deposit QA covers direct, treasury and bank paths before the in-app QA suite returns", () => {
+  const wrapper = html.indexOf("const _mar3yCompleteRunAll");
+  const scenario = html.indexOf("V7.8 QA: التأمين المسترد يعالج مسار الدفع المباشر والخزنة والبنك دون ازدواج", wrapper);
+  const returned = html.indexOf("return results;", wrapper);
+  assert.ok(wrapper >= 0 && scenario > wrapper && returned > scenario, "refundable deposit QA must run before the QA suite returns");
+  const testBlock = html.slice(scenario, returned);
+  for (const marker of [
+    'accountMethod:"مباشر"',
+    'accountMethod:"نقدي (خزنة)"',
+    'accountMethod:"تحويل بنكي / محفظة"',
+    'saveCashAccountTx("treasury"',
+    'saveCashAccountTx("bank"',
+    'near(bs.variance,0'
+  ]) assert.ok(testBlock.includes(marker), "missing refundable deposit QA path: " + marker);
+});
+
+test("Staging browser smoke selects refundable deposit routing QA and updates its expected scenario count", () => {
+  assert.match(smokeText, /x\.name\.includes\("التأمين المسترد يعالج مسار الدفع المباشر والخزنة والبنك دون ازدواج"\)/);
+  assert.match(smokeText, /expect\(allocationQa\)\.toHaveLength\(38\)/);
+});

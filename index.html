@@ -5634,6 +5634,7 @@ Views._openPartnerTxModal = function() {
       </div>
       <div class="form-group" id="f-ptx-acc-wrap"><label class="form-label">الخزنة / البنك</label><select id="f-ptx-acc" class="form-control"></select></div>
     </div>
+    <div id="f-ptx-deposit-hint" class="form-hint" style="display:none;margin-bottom:12px">في حالة التأمين المسترد: لو الشريك دفع للمالك مباشرةً اختر «مباشر». لو المبلغ دخل خزنة/بنك الشركة أولاً، اختَر الحساب ثم سجّل حركة صادرة منفصلة عند دفع التأمين للمالك؛ وإلا ستظل النقدية وأصل التأمين ظاهرين معًا.</div>
     <div class="form-group"><label class="form-label">ملاحظات</label><input id="f-ptx-notes" class="form-control" /></div>
   `, `<button class="btn btn-secondary" onclick="UI.closeModal()">إلغاء</button>
       <button class="btn btn-primary" onclick="Views._savePartnerTx()">حفظ الحركة</button>`);
@@ -5646,6 +5647,13 @@ Views._openPartnerTxModal = function() {
   };
   m.addEventListener("change", sync);
   sync();
+  const transactionType = document.getElementById("f-ptx-type");
+  const depositHint = document.getElementById("f-ptx-deposit-hint");
+  const syncDepositHint = () => {
+    depositHint.style.display = transactionType.value === "تأمين مسترد" ? "" : "none";
+  };
+  transactionType.addEventListener("change", syncDepositHint);
+  syncDepositHint();
 };
 
 Views._savePartnerTx = function() {
@@ -8328,6 +8336,44 @@ QAEngine.runAll = async function() {
       StorageEngine.save=originalSave;
       window.DB=previousDB;
     }
+  }));
+
+  await test("V7.8 QA: التأمين المسترد يعالج مسار الدفع المباشر والخزنة والبنك دون ازدواج", async()=>withAdmin(async db=>{
+    db.partners=[{id:"QA-DEP-PATH-P",name:"QA Deposit Partner"}];
+    db.partnerTx=[];
+    db.treasuries=[{id:"QA-DEP-PATH-CASH",name:"QA Deposit Cash",openingBalance:0}];
+    db.banks=[{id:"QA-DEP-PATH-BANK",name:"QA Deposit Bank",openingBalance:0}];
+    db.treasuryTx=[];
+    db.bankTx=[];
+
+    TxService.savePartnerTx({partnerId:"QA-DEP-PATH-P",date:Utils.today(),type:"تأمين مسترد",capitalClass:"deposit",amount:5000,accountMethod:"مباشر"},db);
+    near(FinanceEngine.getTotalCash(db),0,"الدفع المباشر لا ينشئ وارد خزنة");
+    near(FinanceEngine.getTotalBank(db),0,"الدفع المباشر لا ينشئ وارد بنك");
+    let bs=FinanceEngine.getBalanceSheet(db);
+    near(bs.refundableDepositsAsset,5000,"أصل التأمين المدفوع مباشرة");
+    near(bs.partnerEquity,5000,"رأس المال المقابل للتأمين المباشر");
+    near(bs.variance,0,"اتزان مسار دفع الشريك المباشر");
+
+    const cashDeposit=TxService.savePartnerTx({partnerId:"QA-DEP-PATH-P",date:Utils.today(),type:"تأمين مسترد",capitalClass:"deposit",amount:3000,accountMethod:"نقدي (خزنة)",accountId:"QA-DEP-PATH-CASH"},db);
+    near(FinanceEngine.getTotalCash(db),3000,"استلام مبلغ التأمين في خزنة الشركة");
+    assert(db.treasuryTx.filter(x=>x.refId===cashDeposit.id&&x.type==="وارد").length===1,"يجب تسجيل وارد الخزنة مرة واحدة عند استلام مساهمة الشريك");
+    TxService.saveCashAccountTx("treasury",{date:Utils.today(),type:"صادر",amount:3000,accountId:"QA-DEP-PATH-CASH",notes:"سداد تأمين مسترد للمالك - QA"},db);
+    near(FinanceEngine.getTotalCash(db),0,"خروج مبلغ التأمين من الخزنة بعد سداده للمالك");
+    bs=FinanceEngine.getBalanceSheet(db);
+    near(bs.refundableDepositsAsset,8000,"أصل التأمين بعد مسار الخزنة");
+    near(bs.partnerEquity,8000,"رأس المال بعد مسار الخزنة");
+    near(bs.variance,0,"اتزان الميزانية بعد سداد التأمين من الخزنة");
+
+    const bankDeposit=TxService.savePartnerTx({partnerId:"QA-DEP-PATH-P",date:Utils.today(),type:"تأمين مسترد",capitalClass:"deposit",amount:2000,accountMethod:"تحويل بنكي / محفظة",accountId:"QA-DEP-PATH-BANK"},db);
+    near(FinanceEngine.getTotalBank(db),2000,"استلام مبلغ التأمين في البنك");
+    assert(db.bankTx.filter(x=>x.refId===bankDeposit.id&&x.type==="وارد").length===1,"يجب تسجيل وارد البنك مرة واحدة عند استلام مساهمة الشريك");
+    TxService.saveCashAccountTx("bank",{date:Utils.today(),type:"صادر",amount:2000,accountId:"QA-DEP-PATH-BANK",notes:"سداد تأمين مسترد للمالك - QA"},db);
+    near(FinanceEngine.getTotalBank(db),0,"خروج مبلغ التأمين من البنك بعد سداده للمالك");
+    bs=FinanceEngine.getBalanceSheet(db);
+    near(bs.refundableDepositsAsset,10000,"إجمالي أصل التأمين");
+    near(bs.partnerEquity,10000,"إجمالي مساهمة الشريك");
+    near(bs.variance,0,"اتزان الميزانية بعد سداد التأمين من البنك");
+    assert(db.partnerTx.length===3&&db.treasuryTx.length===2&&db.bankTx.length===2,"لا يجب تكرار أو فقد حركات مساهمة التأمين أو سدادها");
   }));
 
   return results;

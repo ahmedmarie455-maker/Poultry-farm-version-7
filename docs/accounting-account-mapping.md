@@ -208,3 +208,13 @@ The current local customer/supplier ledger supports party-level balances and chr
 The current party-payment screen also has no dedicated edit/void workflow. Review the amount, date, party, method and cash/bank account before saving. Do not represent the legacy party-payment ledger as a full receivables/payables subledger with invoice settlement.
 
 A future invoice-allocation implementation needs an explicit allocation record per payment/invoice pair, validation against the party and invoice, protections for edits/deletions of invoices that have allocations, and a reviewed correction/reversal workflow. It must preserve the existing account-level opening balances and advances, and must not double-count amounts already stored in an invoice's `paid` field. Do not silently invent FIFO allocation or automatically distribute a payment across invoices without an approved rule.
+
+
+## 12. Refundable partner deposits — correct cash path
+
+Under the confirmed policy, a refundable company deposit funded by a partner is an identifiable company asset and a partner capital contribution. There are two valid cash paths:
+
+- **Partner pays the landlord directly:** record the refundable deposit with `accountMethod = مباشر`. This records the deposit asset and partner capital; do not create a fictitious company cash/bank receipt or a second outgoing company movement.
+- **The partner first transfers the money into company custody:** record the refundable-deposit contribution against the actual treasury or bank account, then record one separate outgoing cash/bank movement when the company pays the landlord. The outgoing movement should include a clear note/reference such as the landlord, deposit purpose and receipt number. Do not leave the incoming money recorded as available company cash after it has been paid away, and do not record the outgoing payment twice.
+
+The partner transaction screen displays this distinction when `تأمين مسترد` is selected. The in-app QA covers the direct route and both treasury and bank two-step routes, including the resulting cash/bank balances, partner capital, deposit asset and Balance Sheet variance. This is a local-ledger control; it does not create a formal cloud journal or a landlord sub-ledger.
