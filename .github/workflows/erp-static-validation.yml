@@ -120,7 +120,7 @@ jobs:
             20261206113300_harden_public_function_default_privileges.sql
             20261208134550_allow_actual_cycle_count_within_current_shed_capacity.sql
             20261208135039_require_registered_shed_capacity_for_cycle_start.sql
-            20261208135746_restrict_shed_updates_to_capacity.sql
+            20261208135759_restrict_shed_updates_to_capacity.sql
           )
           for file in "${expected[@]}"; do
             test -s "supabase/migrations/$file" || { echo "Missing migration: $file"; exit 1; }
