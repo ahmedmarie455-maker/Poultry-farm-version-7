@@ -3662,6 +3662,7 @@ const TxService = {
 
   deleteInventoryItem(itemId, db = window.DB) {
     AuthService.assert("delete", "warehouses");
+    const itemLabel = String(((db.items || []).find(x => x.id === itemId) || {}).name || itemId);
     return this.runAtomic(d => {
       const item = (d.items || []).find(x => x.id === itemId);
       if (!item) throw new Error("الصنف غير موجود");
@@ -3681,7 +3682,7 @@ const TxService = {
       }
       d.items = (d.items || []).filter(x => x.id !== itemId);
       return true;
-    }, "حذف صنف مخزون", String((d.items || []).find(x => x.id === itemId)?.name || itemId), db);
+    }, "حذف صنف مخزون", itemLabel, db);
   },
   saveParty(kind, data, db = window.DB) {
     if (kind !== "supplier" && kind !== "customer") throw new Error("نوع الطرف غير صحيح؛ اختر مورداً أو عميلاً.");
