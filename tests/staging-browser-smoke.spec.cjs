@@ -118,10 +118,13 @@ test("Staging owner can sign in and load the cloud purchases workspace without c
       x.name.includes("توريد المخزون يصحح الرصيد السالب التاريخي دون تضخيم MWAC") ||
       x.name.includes("الحركات المالية تقرّب للقرش وتعديل سداد قرض الشريك يحسب الرصيد دون ازدواج") ||
       x.name.includes("فواتير الشراء المرتبطة بالدورة تحترم فترة التشغيل وقفل الإغلاق") ||
-      x.name.includes("فاتورة شراء متعددة البنود وتعديلها يبدلان المخزون وحركة السداد دون ازدواج")
+      x.name.includes("فاتورة شراء متعددة البنود وتعديلها يبدلان المخزون وحركة السداد دون ازدواج"),
+      x.name.includes("فاتورة البيع المرتبطة بدورة ترفض تاريخاً خارج الفترة دون آثار مالية") ||
+      x.name.includes("تعديل فاتورة البيع يتحقق من الدورة الجديدة قبل استبدال آثار التحصيل") ||
+      x.name.includes("تعديل فاتورة البيع لا يتجاوز قفل الدورة القديمة بتغيير رابط الدورة")
     );
   });
-  expect(allocationQa).toHaveLength(46);
+  expect(allocationQa).toHaveLength(49);
   expect(allocationQa.filter(x => !x.pass)).toEqual([]);
 
   const settingsNav = page.locator("#sidebar-nav .nav-item").filter({ hasText: "الإعدادات وفحص QA" }).first();
