@@ -6382,13 +6382,15 @@ Views.accounts = function() {
             <tr><td>دفعات مقدمة للموردين المسجلين (أصول)</td><td class="num">${Utils.fmtMoney(bs.supplierAdvances)}</td></tr>
             <tr><td>دفعات مقدمة لمورد غير مسجل (أصول)</td><td class="num">${Utils.fmtMoney(bs.unassignedSupplierAdvances)}</td></tr>
             <tr><td>أصول ومعدات وتأسيس (CAPEX)</td><td class="num">${Utils.fmtMoney(bs.capexAssets)}</td></tr>
+            <tr><td>تأمينات مستردة قابلة للاسترداد (أصل)</td><td class="num">${Utils.fmtMoney(bs.refundableDepositsAsset)}</td></tr>
             <tr style="background:var(--info-soft)"><td><strong>إجمالي الأصول</strong></td><td class="num"><strong>${Utils.fmtMoney(bs.totalAssets)}</strong></td></tr>
             <tr><th colspan="2">الالتزامات وحقوق الشركاء</th></tr>
             <tr><td>ذمم الموردين المسجلين</td><td class="num">${Utils.fmtMoney(bs.payables)}</td></tr>
             <tr><td>ذمم مشتريات غير مسندة لمورد</td><td class="num">${Utils.fmtMoney(bs.unassignedPayables)}</td></tr>
             <tr><td>دفعات مقدمة من العملاء المسجلين (التزامات)</td><td class="num">${Utils.fmtMoney(bs.customerAdvances)}</td></tr>
             <tr><td>دفعات مقدمة من عميل غير مسجل (التزامات)</td><td class="num">${Utils.fmtMoney(bs.unassignedCustomerAdvances)}</td></tr>
-            <tr><td>تأمينات مستردة للشركاء</td><td class="num">${Utils.fmtMoney(bs.depositsLiability)}</td></tr>
+            <tr><td>قروض الشركاء المستحقة</td><td class="num">${Utils.fmtMoney(bs.partnerLoansLiability)}</td></tr>
+            
             <tr><td>صافي رأس مال الشركاء</td><td class="num">${Utils.fmtMoney(bs.partnerEquity)}</td></tr>
             <tr><td>الأرباح المحتجزة بعد الإهلاك ومسحوبات الأرباح</td><td class="num">${Utils.fmtMoney(bs.retainedEarnings)}</td></tr>
             <tr style="background:var(--primary-soft)"><td><strong>إجمالي الالتزامات وحقوق الملكية</strong></td><td class="num"><strong>${Utils.fmtMoney(bs.totalLiabAndEquity)}</strong></td></tr>
@@ -9722,6 +9724,59 @@ QAEngine.runAll = async function() {
       AuthService.currentUser = previousUser;
     }
   });
+
+  await add("V7.11: المركز المالي يعرض التأمين المسترد كأصل وقروض الشركاء كالتزام", async () => {
+    const previousDB = window.DB;
+    const previousCycleFilter = Views._accCycleId;
+    const db = createDefaultDB();
+    db.items = [];
+    db.stockTx = [];
+    db.fixedAssets = [];
+    db.cycles = [];
+    db.sales = [];
+    db.purchases = [];
+    db.revenues = [];
+    db.expenses = [];
+    db.dailyLabor = [];
+    db.customers = [];
+    db.suppliers = [];
+    db.partyPayments = [];
+    db.partners = [{ id: "QA-BS-PARTNER", name: "QA Balance Sheet Partner" }];
+    db.partnerTx = [{
+      id: "QA-BS-DEPOSIT", partnerId: "QA-BS-PARTNER", date: Utils.today(),
+      type: "تأمين مسترد", capitalClass: "deposit", amount: 5000, accountMethod: "مباشر"
+    }];
+    db.partnerLoans = [{
+      id: "QA-BS-LOAN", partnerId: "QA-BS-PARTNER", date: Utils.today(),
+      type: "استلام قرض من شريك", amount: 2000, paymentMethod: "مباشر"
+    }];
+    db.treasuries = [{ id: "QA-BS-CASH", name: "QA Balance Sheet Cash", openingBalance: 2000 }];
+    db.banks = [];
+    db.treasuryTx = [];
+    db.bankTx = [];
+    try {
+      window.DB = db;
+      Views._accCycleId = "";
+      const balanceSheet = FinanceEngine.getBalanceSheet(db);
+      const statement = Views.accounts();
+      near(balanceSheet.refundableDepositsAsset, 5000, "أصل التأمين المسترد");
+      near(balanceSheet.partnerLoansLiability, 2000, "قرض الشريك المستحق");
+      near(balanceSheet.partnerEquity, 5000, "رأس مال الشريك الممول للتأمين");
+      near(balanceSheet.totalAssets, 7000, "إجمالي الأصول");
+      near(balanceSheet.totalLiabAndEquity, 7000, "إجمالي الالتزامات وحقوق الملكية");
+      near(balanceSheet.variance, 0, "فرق اتزان المركز المالي");
+      assert(statement.includes("تأمينات مستردة قابلة للاسترداد (أصل)") && statement.includes(Utils.fmtMoney(5000)),
+        "المركز المالي لا يعرض التأمين المسترد ضمن الأصول");
+      assert(statement.includes("قروض الشركاء المستحقة") && statement.includes(Utils.fmtMoney(2000)),
+        "المركز المالي لا يعرض قروض الشركاء ضمن الالتزامات");
+      assert(!statement.includes("تأمينات مستردة للشركاء"),
+        "ما زال التأمين المسترد معروضاً كالتزام بدلاً من أصل");
+    } finally {
+      window.DB = previousDB;
+      Views._accCycleId = previousCycleFilter;
+    }
+  });
+
   return results;
 };
 
