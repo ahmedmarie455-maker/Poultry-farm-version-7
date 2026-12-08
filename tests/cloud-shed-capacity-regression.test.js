@@ -35,6 +35,10 @@ test("Staging UI exposes a role-gated positive-integer shed capacity editor", ()
   assert.match(html, /سعات العنابر/);
   assert.match(html, /_openCloudShedCapacityModal/);
   assert.match(html, /Number\.isSafeInteger\(capacity\).*capacity<=0/);
+  assert.match(html, /supervisor: \["dashboard","cycles","benchmark","warehouses", \.\.\.\(MAR3Y_BACKEND === "staging" \? \["purchases"\] : \[\]\)/);
+  assert.match(html, /this\.isFinanceUser\(\) \? AuthService\.listCloudPurchaseInvoices/);
+  assert.match(html, /if \(!finance\) return banner\+err/);
+  assert.match(html, /إدارة الدورات السحابية/);
   assert.match(grantsMigration, /revoke update on table public\.sheds from authenticated/i);
   assert.match(grantsMigration, /grant update \(capacity_birds\) on table public\.sheds to authenticated/i);
   assert.match(grantsMigration, /sheds_update_manager/);
