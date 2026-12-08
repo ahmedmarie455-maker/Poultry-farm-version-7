@@ -197,3 +197,14 @@ Supported journal:
 This does not represent a company cash/bank payment. The cloud treasury account mapping and payment allocation model are not ready, so cash/bank-funded purchases are not supported by this RPC. Partner-funded portion plus supplier-credit portion must equal the invoice total. The same idempotency key and same payload replay the original document; a changed payload with the same key is rejected.
 
 The purchase RPC, inventory mapping RPC, and supporting indexes are Staging-only. The legacy Purchases screen has not been wired to this RPC, so normal app entries still remain local. Never use this narrow slice as evidence that the full financial posting policy is approved or live in Production.
+
+
+## 11. Legacy customer/supplier ledger boundary — invoice allocation not implemented
+
+The current local customer/supplier ledger supports party-level balances and chronological statements. Initial amounts paid on an invoice are stored on that invoice; later receipts/payments are stored as separate `partyPayments` rows linked to the customer or supplier, and their cash/bank/partner funding effects are linked to the payment record.
+
+**This is not invoice-level payment allocation.** A later payment reduces the party's aggregate balance, but the app does not store an allocation from that payment to one or more specific invoices. It therefore cannot reliably report which invoice a later payment settled or each invoice's remaining balance after later payments. The statement shows the invoice and payment as separate account-level movements. Users should put a relevant invoice reference in the payment notes, but that note is not an allocation or proof of settlement of that invoice.
+
+The current party-payment screen also has no dedicated edit/void workflow. Review the amount, date, party, method and cash/bank account before saving. Do not represent the legacy party-payment ledger as a full receivables/payables subledger with invoice settlement.
+
+A future invoice-allocation implementation needs an explicit allocation record per payment/invoice pair, validation against the party and invoice, protections for edits/deletions of invoices that have allocations, and a reviewed correction/reversal workflow. It must preserve the existing account-level opening balances and advances, and must not double-count amounts already stored in an invoice's `paid` field. Do not silently invent FIFO allocation or automatically distribute a payment across invoices without an approved rule.

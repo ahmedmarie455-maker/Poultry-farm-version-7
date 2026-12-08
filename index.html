@@ -5376,6 +5376,7 @@ Views._openPartyPayModal = function(kind, partyId) {
     ? UI.paymentMethodOptions("نقدي (خزنة)")
     : ["نقدي (خزنة)", "تحويل بنكي / محفظة"].map(method => `<option value="${method}">${method}</option>`).join("");
   UI.openModal(isSup ? "سداد دفعة لمورد" : "تحصيل دفعة من عميل", `
+    <div class="form-hint" style="margin-bottom:12px">تنبيه محاسبي: الدفعة تُسجَّل على الرصيد الإجمالي للعميل أو المورد، ولا تُخصَّص لفاتورة بعينها في هذا الإصدار. اكتب رقم الفاتورة المرجعي في الملاحظات عند الحاجة. راجع البيانات قبل التأكيد؛ لا تتوفر حالياً شاشة لتعديل الدفعة أو إلغائها بعد الحفظ.</div>
     <div class="form-row">
       <div class="form-group"><label class="form-label">التاريخ</label><input id="f-pp-date" type="date" class="form-control" value="${Utils.today()}" /></div>
       <div class="form-group"><label class="form-label">المبلغ *</label><input id="f-pp-amt" type="number" step="0.01" class="form-control" /></div>
@@ -5385,7 +5386,7 @@ Views._openPartyPayModal = function(kind, partyId) {
       <div class="form-group" id="f-pp-acc-wrap"><label class="form-label">الحساب</label><select id="f-pp-acc" class="form-control"></select></div>
       <div class="form-group" id="f-pp-prt-wrap" style="display:none"><label class="form-label">الشريك</label><select id="f-pp-prt" class="form-control">${UI.partnerOptions()}</select></div>
     </div>
-    <div class="form-group"><label class="form-label">ملاحظات</label><input id="f-pp-notes" class="form-control" /></div>
+    <div class="form-group"><label class="form-label">ملاحظات / رقم الفاتورة المرجعي (اختياري)</label><input id="f-pp-notes" class="form-control" /></div>
   `, `<button class="btn btn-secondary" onclick="UI.closeModal()">إلغاء</button>
       <button class="btn btn-primary" onclick="Views._savePartyPay('${kind}','${Utils.esc(partyId)}')">تأكيد الدفعة</button>`);
   UI.bindPaymentToggle("f-pp-method", "f-pp-acc-wrap", "f-pp-acc", "f-pp-prt-wrap");
@@ -5415,6 +5416,7 @@ Views._openPartyStatement = function(kind, partyId) {
   const rows = FinanceEngine.getPartyStatementRows(kind, partyId, DB);
   let run = 0;
   const html = `
+    <div class="form-hint" style="margin-bottom:12px">هذا كشف حساب إجمالي للطرف. الدفعات اللاحقة للفواتير تظهر كحركات مستقلة، ولا يتم توزيعها على فواتير محددة في هذا الإصدار؛ استخدم الملاحظات لمراجعة مرجع الفاتورة.</div>
     <div class="table-wrap">
       <table>
         <thead><tr><th>التاريخ</th><th>البيان</th><th>فواتير (+)</th><th>مدفوعات (-)</th><th>الرصيد</th></tr></thead>

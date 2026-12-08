@@ -69,3 +69,22 @@ test("party opening-balance QA scenario executes before the in-app QA suite retu
   const returned = html.indexOf("return results;", wrapper);
   assert.ok(wrapper >= 0 && scenario > wrapper && returned > scenario, "party opening-balance QA scenario must run before QA suite return");
 });
+
+test("party payment form discloses account-level posting and missing invoice allocation/edit controls", () => {
+  const start = html.indexOf("Views._openPartyPayModal = function(kind, partyId)");
+  const end = html.indexOf("Views._savePartyPay =", start);
+  assert.ok(start >= 0 && end > start, "party payment form must exist");
+  const modal = html.slice(start, end);
+  assert.match(modal, /لا تُخصَّص لفاتورة بعينها/);
+  assert.match(modal, /لا تتوفر حالياً شاشة لتعديل الدفعة أو إلغائها بعد الحفظ/);
+  assert.match(modal, /ملاحظات \/ رقم الفاتورة المرجعي/);
+});
+
+test("party statement discloses that later payments are not allocated to individual invoices", () => {
+  const start = html.indexOf("Views._openPartyStatement = function(kind, partyId)");
+  const end = html.indexOf("/* === VIEW 9", start);
+  assert.ok(start >= 0 && end > start, "party statement view must exist");
+  const statement = html.slice(start, end);
+  assert.match(statement, /كشف حساب إجمالي للطرف/);
+  assert.match(statement, /لا يتم توزيعها على فواتير محددة/);
+});
