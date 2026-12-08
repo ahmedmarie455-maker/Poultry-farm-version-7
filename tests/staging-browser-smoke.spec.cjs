@@ -77,6 +77,52 @@ test("Staging owner can sign in and load the cloud purchases workspace without c
   await expect(page.locator("#main-content")).toContainText("الموردون:", { timeout: 30_000 });
   await expect(page.locator("#main-content")).toContainText("سجل فواتير الشراء");
   await expect(page.locator("#main-content")).toContainText("Supabase");
+  await expect(page.locator("#main-content")).toContainText("سعات العنابر");
+  await expect(page.locator("#main-content")).toContainText("دورات الإنتاج السحابية");
+  await expect(page.locator("#main-content")).toContainText("لا توجد عنابر مسجلة");
+  await expect(page.locator("#main-content")).toContainText("لا توجد دورات سحابية");
+
+  // Exercise both new Staging modals with an in-memory fixture only.
+  // No farm, shed, cycle, or business transaction is inserted into Supabase.
+  const modalFixture = await page.evaluate(() => {
+    const shedId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const cycleId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+    CloudPurchasesUI.workspace = {
+      ...CloudPurchasesUI.workspace,
+      sheds: [{
+        id: shedId, farm_id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        code: "QA-SHED", name: "QA Shed", capacity_birds: 10000, is_active: true
+      }],
+      cycles: [{
+        id: cycleId, shed_id: shedId, cycle_code: "QA-CYCLE", breed: "Cobb",
+        status: "planned", planned_start_date: "2026-12-08",
+        initial_birds: 2500, planned_birds: 2500, actual_initial_birds: null
+      }]
+    };
+    Views._openCloudShedCapacityModal(shedId);
+    const capacity = {
+      title: document.getElementById("modal-title")?.textContent,
+      value: document.getElementById("cloud-shed-capacity")?.value
+    };
+    UI.closeModal();
+    Views._openCloudCycleStartModal(cycleId);
+    return {
+      capacity,
+      cycleTitle: document.getElementById("modal-title")?.textContent,
+      actualBirdsInput: Boolean(document.getElementById("cloud-cycle-actual-birds")),
+      actualDateInput: Boolean(document.getElementById("cloud-cycle-start-date")),
+      plannedIsInformational: document.getElementById("modal-body")?.textContent.includes("العدد المخطط لا يقيّدك"),
+      actualInputMin: document.getElementById("cloud-cycle-actual-birds")?.min
+    };
+  });
+  expect(modalFixture.capacity).toEqual({ title: "تعديل سعة العنبر", value: "10000" });
+  expect(modalFixture.cycleTitle).toBe("بدء دورة الإنتاج");
+  expect(modalFixture.actualBirdsInput).toBe(true);
+  expect(modalFixture.actualDateInput).toBe(true);
+  expect(modalFixture.plannedIsInformational).toBe(true);
+  expect(modalFixture.actualInputMin).toBe("1");
+  await expect(page.locator("#cloud-cycle-actual-birds")).toBeVisible();
+  await page.evaluate(() => UI.closeModal());
 
   const allocationQa = await page.evaluate(async () => {
     const all = await QAEngine.runAll();
