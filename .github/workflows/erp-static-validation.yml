@@ -51,10 +51,10 @@ jobs:
           for (const marker of requiredHtmlMarkers) {
             if (!html.includes(marker)) throw new Error('Missing required app-shell recovery safeguard: ' + marker);
           }
-          if (!dataLayer.includes('function createSupabaseDataLayer') && !dataLayer.includes('createSupabaseDataLayer')) throw new Error('Supabase data layer factory is missing');
-          if (!transactionLayer.includes('function createSupabaseTransactionLayer') && !transactionLayer.includes('createSupabaseTransactionLayer')) throw new Error('Supabase transaction layer factory is missing');
-          if (!migrationPlanner.includes('CloudMigrationPreview') && !migrationPlanner.includes('planMigrations')) throw new Error('Cloud migration planner implementation is missing');
-          if (!allocationEngine.includes('calculateByCapital') || !allocationEngine.includes('calculate')) throw new Error('Partner allocation engine implementation is missing');
+          if (!dataLayer.includes('root.SupabaseDataLayer = Object.freeze({ create, tables: TABLES })')) throw new Error('Supabase data layer export is missing');
+          if (!transactionLayer.includes('root.SupabaseTransactionLayer = Object.freeze({')) throw new Error('Supabase transaction layer export is missing');
+          if (!migrationPlanner.includes('root.CloudMigrationPlanner = Object.freeze({ preview, source: SOURCE, collections: COLLECTIONS })')) throw new Error('Read-only cloud migration planner export is missing');
+          if (!allocationEngine.includes('calculateByCapital') || !allocationEngine.includes('calculate')) throw new Error('Partner allocation engine functions are missing');
 
           const requiredTransactionMarkers = [
             'create_purchase_invoice',
