@@ -2816,12 +2816,18 @@ const FinanceEngine = {
   getTotalBank(db = window.DB) {
     return Utils.round((db.banks || []).reduce((s, b) => s + this.getBankBalance(b.id, db), 0), 2);
   },
+  getInvoiceRemaining(invoice) {
+    if (!invoice || typeof invoice !== "object") return 0;
+    const hasTotal = invoice.total !== undefined && invoice.total !== null && String(invoice.total).trim() !== "";
+    if (hasTotal) return Utils.round(Utils.num(invoice.total, 0) - Utils.num(invoice.paid, 0), 2);
+    return Utils.round(Utils.num(invoice.remaining, 0), 2);
+  },
   getSupplierBalance(supId, db = window.DB) {
     const sup = (db.suppliers || []).find(s => s.id === supId);
     if (!sup) return 0;
     let bal = Utils.num(sup.openingBalance, 0);
     for (const p of (db.purchases || [])) {
-      if (p.supplierId === supId) bal += Utils.num(p.remaining, Utils.num(p.total) - Utils.num(p.paid));
+      if (p.supplierId === supId) bal += this.getInvoiceRemaining(p);
     }
     for (const pp of (db.partyPayments || [])) {
       if (pp.partyType === "supplier" && pp.partyId === supId) bal -= Utils.num(pp.amount, 0);
@@ -2833,7 +2839,7 @@ const FinanceEngine = {
     if (!c) return 0;
     let bal = Utils.num(c.openingBalance, 0);
     for (const s of (db.sales || [])) {
-      if (s.customerId === custId) bal += Utils.num(s.remaining, Utils.num(s.total) - Utils.num(s.paid));
+      if (s.customerId === custId) bal += this.getInvoiceRemaining(s);
     }
     for (const pp of (db.partyPayments || [])) {
       if (pp.partyType === "customer" && pp.partyId === custId) bal -= Utils.num(pp.amount, 0);
@@ -2937,7 +2943,7 @@ const FinanceEngine = {
       for (const invoice of (invoices || [])) {
         const partyId = String(invoice[idField] || "").trim();
         if (knownIds.has(partyId)) continue;
-        const remaining = Math.max(0, Utils.num(invoice.remaining, Utils.num(invoice.total) - Utils.num(invoice.paid)));
+        const remaining = Math.max(0, this.getInvoiceRemaining(invoice));
         if (!partyId) {
           unidentifiedReceivables = Utils.round(unidentifiedReceivables + remaining, 2);
           continue;
@@ -4982,7 +4988,7 @@ Views.purchases = function() {
   const canEdit = AuthService.can("edit", "purchases");
   const canDel = AuthService.can("delete", "purchases");
   const totalAll = DB.purchases.reduce((s, p) => s + Utils.num(p.total), 0);
-  const totalRem = DB.purchases.reduce((s, p) => s + Utils.num(p.remaining), 0);
+  const totalRem = DB.purchases.reduce((s, p) => s + FinanceEngine.getInvoiceRemaining(p), 0);
 
   return `
     <div class="grid grid-3" style="margin-bottom:14px">
@@ -5000,20 +5006,20 @@ Views.purchases = function() {
           <thead><tr><th>رقم الفاتورة</th><th>التاريخ</th><th>المورد</th><th>الأصناف</th><th>الإجمالي</th><th>المدفوع</th><th>المتبقي</th><th>السداد</th><th>إجراءات</th></tr></thead>
           <tbody>
             ${!DB.purchases.length ? `<tr><td colspan="9" style="text-align:center;padding:20px;color:var(--text-muted)">لا توجد فواتير مشتريات</td></tr>` :
-              DB.purchases.map(p => `<tr>
+              DB.purchases.map(p => { const remaining = FinanceEngine.getInvoiceRemaining(p); return `<tr>
                 <td class="num"><strong>${Utils.esc(p.invNo)}</strong></td>
                 <td class="num">${Utils.esc(p.date)}</td>
                 <td>${Utils.esc(UI.getNameById(DB.suppliers, p.supplierId, "نقدي/مباشر"))}</td>
                 <td class="td-wrap">${(p.items||[]).map(i => `${UI.getNameById(DB.items, i.itemId)} (${i.qty})`).join("، ")}</td>
                 <td class="num"><strong>${Utils.fmtMoney(p.total)}</strong></td>
                 <td class="num">${Utils.fmtNum(p.paid, 0)}</td>
-                <td class="num" style="color:${p.remaining>0?"var(--danger)":"var(--success)"}">${Utils.fmtNum(p.remaining, 0)}</td>
+                <td class="num" style="color:${remaining>0?"var(--danger)":"var(--success)"}">${Utils.fmtNum(remaining, 0)}</td>
                 <td><span class="badge badge-muted">${Utils.esc(p.paymentMethod)}</span></td>
                 <td>
                   ${canEdit ? `<button class="btn btn-secondary btn-xs" onclick="Views._openPurchaseModal('${Utils.esc(p.id)}')">تعديل</button>` : ""}
                   ${canDel ? `<button class="btn btn-danger btn-xs" onclick="Views._deletePurchase('${Utils.esc(p.id)}')">حذف</button>` : ""}
                 </td>
-              </tr>`).join("")}
+              </tr>`; }).join("")}
           </tbody>
         </table>
       </div>
@@ -5374,7 +5380,7 @@ Views.sales = function() {
           <thead><tr><th>رقم</th><th>التاريخ</th><th>العميل</th><th>الدورة</th><th>العدد</th><th>الوزن (كجم)</th><th>السعر</th><th>الإجمالي</th><th>المتبقي</th><th>إجراءات</th></tr></thead>
           <tbody>
             ${!DB.sales.length ? `<tr><td colspan="10" style="text-align:center;padding:20px;color:var(--text-muted)">لا توجد مبيعات مسجلة</td></tr>` :
-              DB.sales.map(s => `<tr>
+              DB.sales.map(s => { const remaining = FinanceEngine.getInvoiceRemaining(s); return `<tr>
                 <td class="num"><strong>${Utils.esc(s.invNo)}</strong></td>
                 <td class="num">${Utils.esc(s.date)}</td>
                 <td>${Utils.esc(UI.getNameById(DB.customers, s.customerId, "تاجر نقدي"))}</td>
@@ -5383,12 +5389,12 @@ Views.sales = function() {
                 <td class="num">${Utils.fmtNum(s.totalWeightKg, 1)}</td>
                 <td class="num">${Utils.fmtNum(s.pricePerKg, 2)}</td>
                 <td class="num"><strong>${Utils.fmtMoney(s.total)}</strong></td>
-                <td class="num" style="color:${s.remaining>0?"var(--danger)":"var(--success)"}">${Utils.fmtNum(s.remaining, 0)}</td>
+                <td class="num" style="color:${remaining>0?"var(--danger)":"var(--success)"}">${Utils.fmtNum(remaining, 0)}</td>
                 <td>
                   ${canEdit ? `<button class="btn btn-secondary btn-xs" onclick="Views._openSaleModal('${Utils.esc(s.id)}')">تعديل</button>` : ""}
                   ${canDel ? `<button class="btn btn-danger btn-xs" onclick="Views._deleteSale('${Utils.esc(s.id)}')">حذف</button>` : ""}
                 </td>
-              </tr>`).join("")}
+              </tr>`; }).join("")}
           </tbody>
         </table>
       </div>
@@ -6647,13 +6653,13 @@ Views._buildReportData = function(repId) {
   if (repId === "sales") {
     return {
       headers: ["الفاتورة","التاريخ","العميل","الدورة","العدد","الوزن(كجم)","متوسط الوزن","السعر","الإجمالي","المدفوع","المتبقي"],
-      rows: DB.sales.map(s => [s.invNo, s.date, UI.getNameById(DB.customers, s.customerId, "نقدي"), UI.getNameById(DB.cycles, s.cycleId), s.birdsCount, s.totalWeightKg, s.avgWeightKg, s.pricePerKg, s.total, s.paid, s.remaining])
+      rows: DB.sales.map(s => [s.invNo, s.date, UI.getNameById(DB.customers, s.customerId, "نقدي"), UI.getNameById(DB.cycles, s.cycleId), s.birdsCount, s.totalWeightKg, s.avgWeightKg, s.pricePerKg, s.total, s.paid, FinanceEngine.getInvoiceRemaining(s)])
     };
   }
   if (repId === "purchases") {
     return {
       headers: ["الفاتورة","التاريخ","المورد","الإجمالي","المدفوع","المتبقي","طريقة الدفع","ملاحظات"],
-      rows: DB.purchases.map(p => [p.invNo, p.date, UI.getNameById(DB.suppliers, p.supplierId, "نقدي"), p.total, p.paid, p.remaining, p.paymentMethod, p.notes])
+      rows: DB.purchases.map(p => [p.invNo, p.date, UI.getNameById(DB.suppliers, p.supplierId, "نقدي"), p.total, p.paid, FinanceEngine.getInvoiceRemaining(p), p.paymentMethod, p.notes])
     };
   }
   if (repId === "parties") {
@@ -8081,6 +8087,21 @@ const IntegrityEngine = {
   run(db = window.DB) {
     const issues=[];
     const add=(severity,code,message,detail="")=>issues.push({severity,code,message,detail});
+    const checkInvoiceRemaining = (kind, invoices) => {
+      for (const invoice of invoices || []) {
+        if (invoice.total === undefined || invoice.total === null || String(invoice.total).trim() === "" ||
+            invoice.remaining === undefined || invoice.remaining === null || String(invoice.remaining).trim() === "") continue;
+        const expected = FinanceEngine.getInvoiceRemaining(invoice);
+        const stored = Utils.round(Utils.num(invoice.remaining, 0), 2);
+        if (Math.abs(stored - expected) > 0.01) {
+          add("warning", "INVOICE_REMAINING_MISMATCH",
+            `المتبقي المخزن في فاتورة ${kind} لا يطابق الإجمالي ناقص المدفوع`,
+            `${invoice.invNo || invoice.id || "?"}: المخزن ${Utils.fmtMoney(stored)} / المحسوب ${Utils.fmtMoney(expected)}`);
+        }
+      }
+    };
+    checkInvoiceRemaining("البيع", db.sales);
+    checkInvoiceRemaining("الشراء", db.purchases);
     const inv=InventoryEngine.recalculateMWAC(db,false);
     for (const [itemId,st] of Object.entries(inv)) {
       const item=db.items.find(i=>i.id===itemId);
@@ -9062,7 +9083,7 @@ Views.cycles = function() {
   else if(tab==="daily") content=`${quickForm}<div class="v71-panel"><div class="v71-panel-heading"><div><b>سجل اليوميات التشغيلية</b><small>كل سجل مرتبط بالدورة والمخزن عند صرف العلف</small></div><span class="v71-count-pill">${logs.length} سجل</span></div>${V71.table(["التاريخ","العمر","النافق","العلف","تكلفة العلف","متوسط الوزن","حرارة / رطوبة","الأدوية والملاحظات","إجراءات"],dailyRows,"لا توجد يوميات حتى الآن.")}</div>`;
   else if(tab==="feed") content=`<div class="v71-panel"><div class="v71-panel-heading"><div><b>منحنى الوزن الفعلي مقابل القياسي</b><small>القراءات الفعلية المسجلة فقط؛ المنحنى القياسي مرجعي</small></div></div>${Charts.weightVsStandardSVG(cyc)}</div><div class="v71-panel v71-top-gap"><div class="v71-panel-heading"><div><b>سجل الوزن والعلف اليومي</b><small>الوزن والعلف المسجلان لكل يومية</small></div></div>${V71.table(["التاريخ","العمر","الوزن الفعلي","الوزن القياسي","الانحراف","العلف","FCR تراكمي*"],logs.filter(l=>Utils.num(l.avgWeightG)>0||Utils.num(l.feedKg)>0).map((l,i)=>{const day=Utils.daysBetween(cyc.startDate,l.date)+1,st=ProductionEngine.getStandardRow(cyc.breed,day),dev=Utils.num(l.avgWeightG)>0?Utils.round((Utils.num(l.avgWeightG)-st.weightG)/st.weightG*100,1):null;const cumulative=logs.filter(x=>String(x.date)<=String(l.date)).reduce((s,x)=>s+Utils.num(x.feedKg),0);const sold=(DB.sales||[]).filter(x=>x.cycleId===cyc.id&&String(x.date)<=String(l.date)).reduce((s,x)=>s+Utils.num(x.totalWeightKg),0);const biomass=sold+(m.liveBirds*(Utils.num(l.avgWeightG)||st.weightG)/1000);const fcr=biomass>0?Utils.round(cumulative/biomass,3):0;return `<tr><td>${Utils.esc(l.date)}</td><td>${day}</td><td>${l.avgWeightG?Utils.fmtNum(l.avgWeightG)+" جم":"—"}</td><td>${Utils.fmtNum(st.weightG)} جم</td><td>${dev===null?"—":`${dev>0?"+":""}${dev}%`}</td><td>${Utils.fmtNum(l.feedKg,1)} كجم</td><td>${fcr||"—"}</td></tr>`;}).join(""),"لا توجد قراءات وزن أو علف.")}<div class="v71-note">* مؤشر تقريبي مبني على الوزن الحي المسجل في اليومية والكتلة المباعة حتى تاريخ القراءة، وليس تقرير FCR مدققاً لكل يوم.</div></div>`;
   else if(tab==="health") content=`<div class="v71-two-col"><div class="v71-panel"><div class="v71-panel-heading"><div><b>برنامج التحصينات</b><small>متابعة المنفذ والمستحق حسب عمر الدورة</small></div>${canEdit?`<button class="btn btn-secondary btn-sm" onclick="Views._addVaccinePrompt('${Utils.esc(cyc.id)}')">＋ تحصين</button>`:""}</div><div class="v71-check-list">${vaccines||V71.empty("لا يوجد جدول تحصينات","أضف التحصينات المخططة للدورة.","heart")}</div></div><div class="v71-panel"><div class="v71-panel-heading"><div><b>قائمة التجهيز والأمان الحيوي</b><small>قائمة التحقق قبل وأثناء التربية</small></div><span class="v71-count-pill">${(cyc.checklist||[]).filter(x=>x.done).length} / ${(cyc.checklist||[]).length}</span></div><div class="v71-check-list">${checklist||V71.empty("القائمة فارغة","يمكن إضافة بنود التجهيز من إعدادات الدورة.","check-circle")}</div></div></div><div class="v71-panel v71-top-gap"><b>التسجيل الصحي</b><p class="v71-muted">دوّن الأدوية والتحصينات المنفذة والملاحظات الصحية داخل اليومية، حتى تظل مرتبطة بتاريخ الدورة.</p>${logs.filter(l=>l.medicineNotes||l.notes).map(l=>`<div class="v71-timeline-item"><i></i><div><b>${Utils.esc(l.date)}</b><p>${Utils.esc(l.medicineNotes||l.notes)}</p></div></div>`).join("")||V71.empty("لا توجد ملاحظات صحية","تظهر ملاحظات اليوميات هنا.","heart")}</div>`;
-  else if(tab==="sales") content=`<div class="v71-stat-grid">${V71.stat("عدد الطيور المباعة",Utils.fmtNum(m.soldBirds),"مجموع فواتير البيع المرتبطة بالدورة","sales")}${V71.stat("الوزن المباع",`${Utils.fmtNum(m.soldWeightKg,1)} كجم`,"وزن حي مسجل في الفواتير","package")}${V71.stat("إجمالي قيمة المبيعات",Utils.fmtMoney(m.salesRevenue),"قيمة الفواتير قبل التسويات الخارجية","wallet")}${V71.stat("المتحصل / المتبقي",Utils.fmtMoney(sales.reduce((a,x)=>a+Utils.num(x.paid),0)),`${Utils.fmtMoney(sales.reduce((a,x)=>a+Utils.num(x.remaining),0))} متبقي`,`calculator`)}</div><div class="v71-panel v71-top-gap"><div class="v71-panel-heading"><div><b>فواتير بيع الدورة</b><small>الطيور والوزن والإيراد والتحصيلات المستحقة</small></div><button class="btn btn-primary btn-sm" onclick="App.go('sales');setTimeout(()=>{Views._openSaleModal();const s=document.getElementById('f-sal-cyc');if(s)s.value='${Utils.esc(cyc.id)}'},70)">＋ فاتورة بيع</button></div>${V71.table(["التاريخ","الفاتورة","الطيور","الوزن","الإجمالي","المحصل","المتبقي","العميل"],sales.map(s=>`<tr><td>${Utils.esc(s.date)}</td><td>${Utils.esc(s.invNo||s.id)}</td><td>${Utils.fmtNum(s.birdsCount)}</td><td>${Utils.fmtNum(s.totalWeightKg,1)} كجم</td><td>${Utils.fmtMoney(s.total)}</td><td>${Utils.fmtMoney(s.paid)}</td><td>${Utils.fmtMoney(s.remaining)}</td><td>${Utils.esc(UI.getNameById(DB.customers,s.customerId,"عميل نقدي"))}</td></tr>`).join(""),"لا توجد مبيعات مرتبطة بهذه الدورة.")}</div><div class="v71-note">الطيور المتاحة للبيع تُحسب وفق العدد الابتدائي ناقص النافق والمبيعات السابقة. راجع التحصيلات وأرصدة العملاء قبل اعتماد التسوية النهائية.</div>`;
+  else if(tab==="sales") content=`<div class="v71-stat-grid">${V71.stat("عدد الطيور المباعة",Utils.fmtNum(m.soldBirds),"مجموع فواتير البيع المرتبطة بالدورة","sales")}${V71.stat("الوزن المباع",`${Utils.fmtNum(m.soldWeightKg,1)} كجم`,"وزن حي مسجل في الفواتير","package")}${V71.stat("إجمالي قيمة المبيعات",Utils.fmtMoney(m.salesRevenue),"قيمة الفواتير قبل التسويات الخارجية","wallet")}${V71.stat("المتحصل / المتبقي",Utils.fmtMoney(sales.reduce((a,x)=>a+Utils.num(x.paid),0)),`${Utils.fmtMoney(sales.reduce((a,x)=>a+Utils.num(x.remaining),0))} متبقي`,`calculator`)}</div><div class="v71-panel v71-top-gap"><div class="v71-panel-heading"><div><b>فواتير بيع الدورة</b><small>الطيور والوزن والإيراد والتحصيلات المستحقة</small></div><button class="btn btn-primary btn-sm" onclick="App.go('sales');setTimeout(()=>{Views._openSaleModal();const s=document.getElementById('f-sal-cyc');if(s)s.value='${Utils.esc(cyc.id)}'},70)">＋ فاتورة بيع</button></div>${V71.table(["التاريخ","الفاتورة","الطيور","الوزن","الإجمالي","المحصل","المتبقي","العميل"],sales.map(s=>`<tr><td>${Utils.esc(s.date)}</td><td>${Utils.esc(s.invNo||s.id)}</td><td>${Utils.fmtNum(s.birdsCount)}</td><td>${Utils.fmtNum(s.totalWeightKg,1)} كجم</td><td>${Utils.fmtMoney(s.total)}</td><td>${Utils.fmtMoney(s.paid)}</td><td>${Utils.fmtMoney(FinanceEngine.getInvoiceRemaining(s))}</td><td>${Utils.esc(UI.getNameById(DB.customers,s.customerId,"عميل نقدي"))}</td></tr>`).join(""),"لا توجد مبيعات مرتبطة بهذه الدورة.")}</div><div class="v71-note">الطيور المتاحة للبيع تُحسب وفق العدد الابتدائي ناقص النافق والمبيعات السابقة. راجع التحصيلات وأرصدة العملاء قبل اعتماد التسوية النهائية.</div>`;
   else if(tab==="costs") content=`<div class="v71-stat-grid">${V71.stat("تكلفة الكتاكيت",Utils.fmtMoney(m.chicksCost),`${Utils.fmtNum(m.initialCount)} × ${Utils.fmtMoney(cyc.chickPrice)}`,"chick")}${V71.stat("تكلفة العلف",Utils.fmtMoney(m.feedCostFromLogs),`${Utils.fmtNum(m.totalFeedKg,1)} كجم مسجلة`,"package")}${V71.stat("الإيجار المحمل",Utils.fmtMoney(m.rentCost),"قيمة مدخلة على الدورة","home")}${V71.stat("مصروفات وعمالة مباشرة",Utils.fmtMoney(m.directExpenses+m.cycleLabor),`${exps.length} مصروف · ${labor.length} سجل عمالة`,"wallet")}</div><div class="v71-stat-grid compact v71-top-gap">${V71.stat("إجمالي التكلفة",Utils.fmtMoney(m.totalCost),"حسب محرك تكلفة الدورة","calculator")}${V71.stat("إجمالي الإيراد",Utils.fmtMoney(m.totalRevenue),"مبيعات + إيرادات مرتبطة","sales")}${V71.stat("النتيجة التقديرية",Utils.fmtMoney(m.netProfit),"ليست إقفالاً محاسبياً","chart",m.netProfit>=0?"teal":"red")}${V71.stat("التعادل / كجم",m.breakEvenPriceKg?Utils.fmtMoney(m.breakEvenPriceKg):"—","حسب الكتلة المنتجة","calculator")}</div><div class="v71-two-col v71-top-gap"><div class="v71-panel"><div class="v71-panel-heading"><b>مصاريف الدورة</b><button class="btn btn-secondary btn-sm" onclick="App.go('expenses');setTimeout(()=>Views._openExpenseModal(),50)">＋ مصروف</button></div>${V71.table(["التاريخ","البند","الوصف","المبلغ"],exps.map(e=>`<tr><td>${Utils.esc(e.date)}</td><td>${Utils.esc(e.category)}</td><td>${Utils.esc(e.description||"—")}</td><td>${Utils.fmtMoney(e.amount)}</td></tr>`).join(""),"لا توجد مصروفات مرتبطة بالدورة.")}</div><div class="v71-panel"><div class="v71-panel-heading"><b>الإيرادات الأخرى والعمالة</b></div>${V71.table(["النوع","التاريخ","الوصف","المبلغ"],[...(DB.revenues||[]).filter(r=>r.cycleId===cyc.id).map(r=>`<tr><td>إيراد</td><td>${Utils.esc(r.date)}</td><td>${Utils.esc(r.description||r.category||"—")}</td><td>${Utils.fmtMoney(r.amount)}</td></tr>`),...labor.map(l=>`<tr><td>عمالة</td><td>${Utils.esc(l.date)}</td><td>${Utils.esc(l.workerName||l.notes||"—")}</td><td>${Utils.fmtMoney(l.amount)}</td></tr>`)].join(""),"لا توجد إيرادات أو عمالة مسجلة للدورة.")}</div></div><div class="v71-note">تكلفة الدورة تقرير إداري مبني على الحقول المرتبطة حالياً. الإيجار أو المصروفات المدخلة في مكانين قد يؤدي إلى تكرار التكلفة؛ راجع مصدر كل بند قبل اعتماد التسوية النهائية.</div>`;
   return `<div class="v71-workspace v71-production">${header}${selector}${allocationSnapshot}<section class="v71-production-hero"><div><span class="v71-overline">FLOCK / ${Utils.esc(cyc.breed||"BROILER")}</span><h2>${Utils.esc(cyc.name)}</h2><p>تاريخ التسكين ${Utils.esc(cyc.startDate)} · سعر الكتكوت ${Utils.fmtMoney(cyc.chickPrice)} · ${cyc.locked?"الدورة مقفلة":"الدورة مفتوحة"}</p></div><div class="v71-production-hero-numbers"><div><b>${Utils.fmtNum(m.liveBirds)}</b><small>طيور حية</small></div><div><b>${m.ageDays}</b><small>يوم</small></div><div><b>${m.mortalityPct}%</b><small>نافق</small></div></div></section><div class="v71-stat-grid">${V71.stat("العدد الابتدائي",Utils.fmtNum(m.initialCount),"كتاكيت التسكين","cycles")}${V71.stat("متوسط الوزن",m.latestWeightG?`${Utils.fmtNum(m.latestWeightG)} جم`:"—","آخر وزن مسجل","chart")}${V71.stat("العلف المستهلك",`${Utils.fmtNum(m.totalFeedKg,1)} كجم`,Utils.fmtMoney(m.feedCostFromLogs),"package")}${V71.stat("FCR / EPEF",`${m.actualFcr||"—"} / ${m.epef||"—"}`,"المؤشرات الفعلية المتاحة","activity")}</div>${V71.tabs(tabs,V71.cycleTab,"V71.setCycleTab") }<div class="v71-workspace-content">${content}</div></div>`;
 };
@@ -11544,6 +11565,44 @@ QAEngine.runAll = async function() {
 
 
 
+
+/* V7.21 QA: party balances, statements and balance sheet use the same invoice outstanding amount. */
+const _invoiceRemainingReconciliationRunAll = QAEngine.runAll.bind(QAEngine);
+QAEngine.runAll = async function() {
+  const results = await _invoiceRemainingReconciliationRunAll();
+  const name = "V7.21: توحيد المتبقي في فواتير البيع والشراء مع كشف الحساب والميزانية";
+  try {
+    const db = createDefaultDB();
+    db.customers = [{ id: "QA-REMAIN-C", name: "QA remaining customer", openingBalance: 0 }];
+    db.suppliers = [{ id: "QA-REMAIN-S", name: "QA remaining supplier", openingBalance: 0 }];
+    db.sales = [{ id: "QA-REMAIN-SALE", invNo: "QA-REMAIN-SALE", date: Utils.today(), customerId: "QA-REMAIN-C", total: 1200, paid: 300, remaining: 5 }];
+    db.purchases = [{ id: "QA-REMAIN-PUR", invNo: "QA-REMAIN-PUR", date: Utils.today(), supplierId: "QA-REMAIN-S", total: 2000, paid: 500, remaining: 7, items: [] }];
+    db.partyPayments = [
+      { id: "QA-REMAIN-CP", date: Utils.today(), partyType: "customer", partyId: "QA-REMAIN-C", amount: 100 },
+      { id: "QA-REMAIN-SP", date: Utils.today(), partyType: "supplier", partyId: "QA-REMAIN-S", amount: 100 }
+    ];
+    db.treasuries = []; db.banks = []; db.treasuryTx = []; db.bankTx = [];
+    db.items = []; db.stockTx = []; db.fixedAssets = []; db.cycles = [];
+    db.partners = []; db.partnerTx = []; db.partnerLoans = [];
+    db.expenses = []; db.revenues = []; db.dailyLabor = [];
+    const customerBalance = FinanceEngine.getCustomerBalance("QA-REMAIN-C", db);
+    const supplierBalance = FinanceEngine.getSupplierBalance("QA-REMAIN-S", db);
+    const customerRows = FinanceEngine.getPartyStatementRows("customer", "QA-REMAIN-C", db);
+    const supplierRows = FinanceEngine.getPartyStatementRows("supplier", "QA-REMAIN-S", db);
+    const customerStatement = customerRows.reduce((sum, row) => sum + row.debit - row.credit, 0);
+    const supplierStatement = supplierRows.reduce((sum, row) => sum + row.debit - row.credit, 0);
+    const bs = FinanceEngine.getBalanceSheet(db);
+    const mismatches = IntegrityEngine.run(db).issues.filter(issue => issue.code === "INVOICE_REMAINING_MISMATCH");
+    if (customerBalance !== 800 || customerStatement !== customerBalance || bs.receivables !== 800) throw new Error("رصيد العميل أو كشفه أو الذمم المدينة لم يستخدم الإجمالي ناقص المدفوع.");
+    if (supplierBalance !== 1400 || supplierStatement !== supplierBalance || bs.payables !== 1400) throw new Error("رصيد المورد أو كشفه أو الذمم الدائنة لم يستخدم الإجمالي ناقص المدفوع.");
+    if (mismatches.length !== 2) throw new Error("فحص سلامة البيانات لم يرصد اختلاف المتبقي المخزن في الفاتورتين.");
+    if (db.sales[0].remaining !== 5 || db.purchases[0].remaining !== 7) throw new Error("تم تعديل بيانات الفواتير أثناء المطابقة بدلاً من التحذير فقط.");
+    results.push({ name, pass: true, detail: "الأرصدة وكشوف الأطراف والميزانية متطابقة، وتم رصد المتبقي المخزن غير المتوافق دون تعديل البيانات." });
+  } catch (e) {
+    results.push({ name, pass: false, detail: e.message || String(e) });
+  }
+  return results;
+};
 </script>
 
 </body>
