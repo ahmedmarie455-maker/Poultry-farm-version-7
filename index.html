@@ -9013,22 +9013,35 @@ QAEngine.runAll = async function() {
     assert(Math.abs(saved.remaining)<0.01,"المتبقي للمورد غير صحيح");
     assert(db.stockTx.length===stockCount+1 && db.treasuryTx.length===treasuryCount+1,"لم تُسجل حركة المخزون والخزنة الصحيحتان بعد السداد المطابق");
     const fields = {};
-    for (const id of ["f-pur-qty","f-pur-price","f-pur-total","f-pur-paid"]) {
+    const lineContainer = document.createElement("div");
+    lineContainer.id = "f-pur-items";
+    const lineRow = document.createElement("div");
+    lineRow.className = "purchase-line";
+    for (const [key, attr] of [["f-pur-qty","data-pur-qty"],["f-pur-price","data-pur-price"],["f-pur-line-total","data-pur-line-total"]]) {
+      fields[key] = document.createElement("input");
+      fields[key].setAttribute(attr, "");
+      lineRow.appendChild(fields[key]);
+    }
+    lineContainer.appendChild(lineRow);
+    for (const id of ["f-pur-total","f-pur-paid"]) {
       fields[id] = document.createElement("input");
       fields[id].id = id;
       document.body.appendChild(fields[id]);
     }
+    document.body.appendChild(lineContainer);
     fields["f-pur-qty"].value = "10";
     fields["f-pur-price"].value = "10";
     fields["f-pur-paid"].value = "25";
     fields["f-pur-paid"].dataset.auto = "0";
     Views._calcPurTotal();
     assert(Math.abs(Number(fields["f-pur-total"].value)-100)<0.01,"إجمالي الشراء بعد تعديل الكمية/السعر غير صحيح");
+    assert(Math.abs(Number(fields["f-pur-line-total"].value)-100)<0.01,"إجمالي بند الشراء لا يتحدث مع الكمية والسعر");
     assert(Math.abs(Number(fields["f-pur-paid"].value)-25)<0.01,"لم يتم الحفاظ على السداد الجزئي عند تعديل الفاتورة");
     fields["f-pur-paid"].dataset.auto = "1";
     Views._calcPurTotal();
     assert(Math.abs(Number(fields["f-pur-paid"].value)-100)<0.01,"السداد الافتراضي التلقائي للفواتير الجديدة لم يتحدث");
     Object.values(fields).forEach(field => field.remove());
+    lineContainer.remove();
   }));
 
   await add("V7.2 QA: منع نقل أو تعديل فاتورة بيع من دورة مغلقة", async () => withAdmin(db => {
