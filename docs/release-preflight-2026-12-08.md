@@ -1,7 +1,8 @@
 # V7 integration preflight — 8 December 2026
 
 **Branch:** `integration/v7-mainline-merge-candidate`  
-**Preflight source commit:** `24fabc12c96deb8fa5acdf5bdf930dbf04c3cc10`  
+**Application/source baseline:** `24fabc12c96deb8fa5acdf5bdf930dbf04c3cc10`  
+**Documentation head at last verified CI:** `7d0681c836bdd3ddd7d2fa884d6cd32fd9a6223c`  
 **PR:** [#7](https://github.com/ahmedmarie455-maker/Poultry-farm-version-7/pull/7) — Draft / Open / Unmerged  
 **Scope:** read-only CI, Supabase schema/ledger, security, backup, recovery and accounting review. No Production database/Auth/Pages change, no Apps Script deployment change, and no company transaction was created.
 
@@ -11,6 +12,7 @@ Both workflows completed successfully on the exact source commit:
 
 - Push CI #847: https://github.com/ahmedmarie455-maker/Poultry-farm-version-7/actions/runs/48067867110
 - PR CI #848: https://github.com/ahmedmarie455-maker/Poultry-farm-version-7/actions/runs/48067881560
+- Push CI #849 on documentation head `7d0681c836bdd3ddd7d2fa884d6cd32fd9a6223c`: https://github.com/ahmedmarie455-maker/Poultry-farm-version-7/actions/runs/48068582845
 
 Each run reports:
 - 92/92 Node tests passed; 0 failed; 0 skipped.
@@ -19,11 +21,11 @@ Each run reports:
 - Chromium Staging smoke: 2/2 passed, including the authenticated owner read-only journey under `/staging/`.
 - No page errors or Supabase REST write requests were observed by the browser test.
 
-The workflow's artifact-upload step ran, but Playwright produced no files at the configured `test-results/` or `playwright-report/` paths on these successful runs; the upload action reported "No files were found" and ignored the condition. Therefore no browser artifact archive was actually uploaded. This does not change the passing test result, but the workflow wording should not imply an artifact was retained.
+Push CI #849 was verified after completion: its single `validate` job succeeded; 92/92 Node tests passed (0 failed), all 26 migration files were tracked, static/Auth safeguards passed, and Chromium Staging smoke passed 2/2. The browser tests produced no files at the configured `test-results/` or `playwright-report/` paths, so no browser artifact archive was retained. This does not change the passing test result. A later documentation-only commit may trigger another CI run; its result must be checked separately.
 
 ## 2. Branch and PR safety
 
-PR #7 remains Draft/Open/Unmerged, with base `main` at `1106dc7a351c476481964ef116d660615eb5e302` and head `integration/v7-mainline-merge-candidate` at `24fabc12c96deb8fa5acdf5bdf930dbf04c3cc10` during this preflight.
+PR #7 remains Draft/Open/Unmerged. The preserved `main` tip is `1106dc7a351c476481964ef116d660615eb5e302`. The application/source baseline used by CI #849 is `24fabc12c96deb8fa5acdf5bdf930dbf04c3cc10`; documentation-only commits subsequently advanced the integration branch. The latest branch head must be rechecked against its own CI before release.
 
 The original branches and the dated `archive/2026-12-08/` preservation refs remain present. No branch deletion, force update, rebase, or merge was performed. The known `main` and `release/final-integration` tips remain unchanged.
 
@@ -66,17 +68,11 @@ Supabase Issues currently report the accepted Leaked Password Protection warning
 
 ## 4. Google Drive backup revision guard
 
-The deployed Apps Script has not been changed. Repository source inspection confirms the endpoint still:
-- coerces `_lastSavedAt` using `Number(value || 0)`;
-- only rejects stale data when both current and incoming revisions are truthy;
-- creates the Drive folder before checking the revision;
-- substitutes server time when the incoming revision is missing/zero.
+The integration-branch Apps Script source now validates the incoming `_lastSavedAt` as a positive safe-integer JSON number before Drive folder/file creation or backup Script Property mutation. Missing, null, zero, negative, numeric-string, non-numeric, non-finite and unsafe-integer revisions return `INVALID_BACKUP_REVISION`. Corrupt stored revision metadata returns `INVALID_STORED_BACKUP_REVISION`; stale positive revisions preserve the existing `STALE_BACKUP` conflict contract. Equal revisions remain accepted for legacy retry compatibility and can still create duplicate files; a stable backup ID is a future idempotency improvement.
 
-Therefore an authenticated request with a missing, zero or malformed revision can bypass the stale check and create a new backup. Existing Node tests cover a lower positive revision, retention, restore and ping, but do not cover malformed revision rejection.
+The mock-Drive Node harness now verifies malformed input rejection, unchanged file count/latest pointer/revision, restore continuity, and validation before folder creation. Push CI #849 passed 92/92 Node tests, including this matrix. This is automated source-level verification only, not proof against the live deployed Apps Script.
 
-The normal application path assigns `_lastSavedAt` during normalization and compares local/remote revisions before restore. That is not a server-side security boundary: a caller with the backup token can still send a malformed revision directly. A true fail-closed fix requires a controlled Apps Script source update and deployment plus the test matrix in `docs/backup-revision-guard-remediation.md`.
-
-**No Apps Script source, deployed project, URL, token, Script Properties or deployment was modified.** Live upload/restore/stale-revision acceptance remains open until the required source/deployment authorization and controlled test are completed.
+**The deployed Apps Script project, deployment, URL, token and Script Properties remain untouched.** The user has now authorized source/deployment changes. Before live deployment, preserve the existing deployment configuration and Script Properties, back up the deployed source, then perform controlled ping/upload/restore/stale/malformed-revision acceptance. Live upload/restore/stale-revision acceptance remains open.
 
 ## 5. Password recovery
 
