@@ -120,6 +120,26 @@ test("inventory export reports each warehouse's own MWAC balance and value", () 
 });
 
 
+
+test("finance money services round to cents and edited partner-loan repayments exclude the old row", () => {
+  for (const method of ["savePartnerTx(data, db = window.DB)", "saveExpense(data, db = window.DB)", "saveRevenue(data, db = window.DB)", "savePartnerLoan(data, db = window.DB)"]) {
+    const start = html.indexOf(method);
+    assert.ok(start >= 0, "missing money service: " + method);
+    const end = html.indexOf("\n  },", start);
+    assert.ok(end > start, "money service body not found: " + method);
+    const service = html.slice(start, end);
+    assert.match(service, /Utils\.round\(Math\.max\(0, Utils\.num\(data\.amount, 0\)\), 2\)/);
+  }
+  const loanStart = html.indexOf("savePartnerLoan(data, db = window.DB)");
+  const loanEnd = html.indexOf("deletePartnerLoan(id, db = window.DB)", loanStart);
+  const loanService = html.slice(loanStart, loanEnd);
+  assert.match(loanService, /loan\.id !== id/);
+  assert.match(loanService, /amount > currentOutstanding \+ 0\.001/);
+  assert.match(html, /V7\.14: الحركات المالية تقرّب للقرش وتعديل سداد قرض الشريك يحسب الرصيد دون ازدواج/);
+  assert.match(smokeText, /x\.name\.includes\("الحركات المالية تقرّب للقرش وتعديل سداد قرض الشريك يحسب الرصيد دون ازدواج"\)/);
+  assert.match(smokeText, /expect\(allocationQa\)\.toHaveLength\(45\)/);
+});
+
 test("MWAC receipts offset prior negative quantity before valuing the remaining on-hand stock", () => {
   const start = html.indexOf("recalculateMWAC(db = window.DB, commit = false)");
   const end = html.indexOf("assertNoNewNegativeStock(db, previousState)", start);
@@ -130,7 +150,7 @@ test("MWAC receipts offset prior negative quantity before valuing the remaining 
   assert.match(engine, /remainingReceiptQty \* cost/);
   assert.match(html, /V7\.13: توريد المخزون يصحح الرصيد السالب التاريخي دون تضخيم MWAC/);
   assert.match(smokeText, /x\.name\.includes\("توريد المخزون يصحح الرصيد السالب التاريخي دون تضخيم MWAC"\)/);
-  assert.match(smokeText, /expect\(allocationQa\)\.toHaveLength\(44\)/);
+  assert.match(smokeText, /expect\(allocationQa\)\.toHaveLength\(45\)/);
 });
 
 test("exported management P&L declares that it is not a final accrual statement", () => {
@@ -191,7 +211,7 @@ test("refundable deposit QA covers direct, treasury and bank paths before the in
 
 test("Staging browser smoke selects refundable deposit routing QA and updates its expected scenario count", () => {
   assert.match(smokeText, /x\.name\.includes\("التأمين المسترد يعالج مسار الدفع المباشر والخزنة والبنك دون ازدواج"\)/);
-  assert.match(smokeText, /expect\(allocationQa\)\.toHaveLength\(44\)/);
+  assert.match(smokeText, /expect\(allocationQa\)\.toHaveLength\(45\)/);
 });
 
 test("refundable deposits are cash inflows; only withdrawals and capital returns are cash outflows", () => {
@@ -287,10 +307,10 @@ test("Balance Sheet QA verifies refundable deposit asset and partner loan liabil
 
 test("Staging browser smoke selects warehouse and negative-stock recovery QA", () => {
   assert.match(smokeText, /x\.name\.includes\("تقرير المخزون يطابق MWAC لكل مخزن وتقرير الربح يوضح طبيعته الإدارية"\)/);
-  assert.match(smokeText, /expect\(allocationQa\)\.toHaveLength\(44\)/);
+  assert.match(smokeText, /expect\(allocationQa\)\.toHaveLength\(45\)/);
 });
 
 test("Staging browser smoke selects multi-line purchase QA and expects 44 finance scenarios", () => {
   assert.match(smokeText, /x\.name\.includes\("فاتورة شراء متعددة البنود وتعديلها يبدلان المخزون وحركة السداد دون ازدواج"\)/);
-  assert.match(smokeText, /expect\(allocationQa\)\.toHaveLength\(44\)/);
+  assert.match(smokeText, /expect\(allocationQa\)\.toHaveLength\(45\)/);
 });
