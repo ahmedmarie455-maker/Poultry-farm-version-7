@@ -81,6 +81,19 @@ test("party payment form discloses account-level posting and missing invoice all
   assert.match(modal, /ملاحظات \/ رقم الفاتورة المرجعي/);
 });
 
+
+test("financial statements display refundable deposits as assets and partner loans as liabilities", () => {
+  const start = html.indexOf("Views.accounts = function()");
+  const end = html.indexOf("/* === VIEW 17", start);
+  assert.ok(start >= 0 && end > start, "financial statement view must exist");
+  const statement = html.slice(start, end);
+  assert.match(statement, /تأمينات مستردة قابلة للاسترداد \(أصل\)/);
+  assert.match(statement, /bs\.refundableDepositsAsset/);
+  assert.match(statement, /قروض الشركاء المستحقة/);
+  assert.match(statement, /bs\.partnerLoansLiability/);
+  assert.doesNotMatch(statement, /تأمينات مستردة للشركاء/);
+});
+
 test("party statement discloses that later payments are not allocated to individual invoices", () => {
   const start = html.indexOf("Views._openPartyStatement = function(kind, partyId)");
   const end = html.indexOf("/* === VIEW 9", start);
@@ -119,7 +132,7 @@ test("refundable deposit QA covers direct, treasury and bank paths before the in
 
 test("Staging browser smoke selects refundable deposit routing QA and updates its expected scenario count", () => {
   assert.match(smokeText, /x\.name\.includes\("التأمين المسترد يعالج مسار الدفع المباشر والخزنة والبنك دون ازدواج"\)/);
-  assert.match(smokeText, /expect\(allocationQa\)\.toHaveLength\(41\)/);
+  assert.match(smokeText, /expect\(allocationQa\)\.toHaveLength\(42\)/);
 });
 
 test("refundable deposits are cash inflows; only withdrawals and capital returns are cash outflows", () => {
@@ -206,7 +219,13 @@ test("multi-line purchase QA checks item-level stock, MWAC, payment-method repla
   ]) assert.ok(scenario.includes(marker), "missing multi-line purchase QA marker: " + marker);
 });
 
-test("Staging browser smoke selects multi-line purchase QA and expects 41 finance scenarios", () => {
+
+test("Balance Sheet QA verifies refundable deposit asset and partner loan liability display", () => {
+  assert.match(html, /V7\.11: المركز المالي يعرض التأمين المسترد كأصل وقروض الشركاء كالتزام/);
+  assert.match(smokeText, /x\.name\.includes\("المركز المالي يعرض التأمين المسترد كأصل وقروض الشركاء كالتزام"\)/);
+});
+
+test("Staging browser smoke selects multi-line purchase QA and expects 42 finance scenarios", () => {
   assert.match(smokeText, /x\.name\.includes\("فاتورة شراء متعددة البنود وتعديلها يبدلان المخزون وحركة السداد دون ازدواج"\)/);
-  assert.match(smokeText, /expect\(allocationQa\)\.toHaveLength\(41\)/);
+  assert.match(smokeText, /expect\(allocationQa\)\.toHaveLength\(42\)/);
 });
