@@ -35,8 +35,8 @@ test("Staging PWA manifest and service worker remain isolated from Production ca
   assert.equal(manifest.scope, "./");
 
   const worker = fs.readFileSync("staging/sw.js", "utf8");
-  assert.match(worker, /CACHE_VERSION\\s*=\\s*['"]mar3y-staging-erp-v2['"]/);
-  assert.match(worker, /key\\.startsWith\\(['"]mar3y-staging-erp-['"]\\)/);
+  assert.match(worker, /CACHE_VERSION\s*=\s*['"]mar3y-staging-erp-v2['"]/);
+  assert.match(worker, /key\.startsWith\(['"]mar3y-staging-erp-['"]\)/);
   assert.doesNotMatch(worker, /mar3y-erp-v25/);
 
   for (const [, stagingPath] of mirrors.slice(2)) {

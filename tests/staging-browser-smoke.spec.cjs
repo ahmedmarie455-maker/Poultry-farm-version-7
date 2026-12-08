@@ -51,7 +51,7 @@ test("Staging owner can sign in and load the cloud purchases workspace without c
   });
 
   await page.goto("/staging/?backend=staging", { waitUntil: "domcontentloaded" });
-  await expect(page).toHaveTitle(/^\\[STAGING\\]/);
+  await expect(page).toHaveTitle(/^\[STAGING\]/);
   await page.waitForFunction(async () => {
     const registrations = await navigator.serviceWorker.getRegistrations();
     return registrations.some(reg =>
