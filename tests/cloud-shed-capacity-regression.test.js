@@ -8,7 +8,7 @@ const migration = fs.readFileSync(
   "utf8"
 );
 const grantsMigration = fs.readFileSync(
-  "supabase/migrations/20261208135746_restrict_shed_updates_to_capacity.sql",
+  "supabase/migrations/20261208135759_restrict_shed_updates_to_capacity.sql",
   "utf8"
 );
 
