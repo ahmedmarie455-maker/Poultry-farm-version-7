@@ -9,7 +9,6 @@ const APP_SHELL = [
   './js/cloud-migration-planner.js',
   './js/partner-allocation-engine.js',
   './icons/mar3y-logo.svg',
-  './icons/apple-touch-icon.png',
   './icons/apple-touch-icon.png'
 ];
 self.addEventListener('install', event => {
