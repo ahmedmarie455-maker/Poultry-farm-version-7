@@ -42,13 +42,15 @@ test("Staging finance smoke executes the cycle-linked purchase lock scenario and
   assert.ok(smoke.includes('x.name.includes("فاتورة البيع المرتبطة بدورة ترفض تاريخاً خارج الفترة دون آثار مالية")'), "Staging smoke must require فاتورة البيع المرتبطة بدورة ترفض تاريخاً خارج الفترة دون آثار مالية");
   assert.ok(smoke.includes('x.name.includes("تعديل فاتورة البيع يتحقق من الدورة الجديدة قبل استبدال آثار التحصيل")'), "Staging smoke must require تعديل فاتورة البيع يتحقق من الدورة الجديدة قبل استبدال آثار التحصيل");
   assert.ok(smoke.includes('x.name.includes("تعديل فاتورة البيع لا يتجاوز قفل الدورة القديمة بتغيير رابط الدورة")'), "Staging smoke must require تعديل فاتورة البيع لا يتجاوز قفل الدورة القديمة بتغيير رابط الدورة");
-  assert.match(smoke, /expect\(allocationQa\)\.toHaveLength\(49\)/);
+  assert.match(smoke, /expect\(allocationQa\)\.toHaveLength(49)/);
 });
 
 
 test("sales smoke requires all V7.16 cycle controls", () => {
-  assert.ok(smoke.includes('x.name.includes("فاتورة البيع المرتبطة بدورة ترفض تاريخاً خارج الفترة دون آثار مالية")'), "Missing browser QA selector: فاتورة البيع المرتبطة بدورة ترفض تاريخاً خارج الفترة دون آثار مالية");
-  assert.ok(smoke.includes('x.name.includes("تعديل فاتورة البيع يتحقق من الدورة الجديدة قبل استبدال آثار التحصيل")'), "Missing browser QA selector: تعديل فاتورة البيع يتحقق من الدورة الجديدة قبل استبدال آثار التحصيل");
-  assert.ok(smoke.includes('x.name.includes("تعديل فاتورة البيع لا يتجاوز قفل الدورة القديمة بتغيير رابط الدورة")'), "Missing browser QA selector: تعديل فاتورة البيع لا يتجاوز قفل الدورة القديمة بتغيير رابط الدورة");
-  assert.match(smoke, /expect\\(allocationQa\\)\\.toHaveLength\\(49\\)/);
+  for (const name of [
+    "فاتورة البيع المرتبطة بدورة ترفض تاريخاً خارج الفترة دون آثار مالية",
+    "تعديل فاتورة البيع يتحقق من الدورة الجديدة قبل استبدال آثار التحصيل",
+    "تعديل فاتورة البيع لا يتجاوز قفل الدورة القديمة بتغيير رابط الدورة"
+  ]) assert.ok(smoke.includes('x.name.includes("' + name + '")'), "Missing browser QA selector: " + name);
+  assert.ok(smoke.includes("expect(allocationQa).toHaveLength(49)"));
 });
