@@ -26,8 +26,8 @@ test("Personal Farm root and cloud Staging intentionally use separate app shells
   assert.ok(rootHtml.includes("navigator.serviceWorker.register('./sw.js', { scope: './' })"));
   assert.ok(stagingHtml.includes("navigator.serviceWorker.register('./sw.js', { scope: './' })"));
   const rootWorker = fs.readFileSync("sw.js", "utf8");
-  assert.match(rootWorker, /key\\.startsWith\\(['"]mar3y-erp-['"]\\)/);
-  assert.doesNotMatch(rootWorker, /keys\\.filter\\(key => key !== CACHE_VERSION/);
+  assert.ok(rootWorker.includes("key.startsWith('mar3y-erp-')"));
+  assert.ok(!rootWorker.includes("keys.filter(key => key !== CACHE_VERSION"));
   for (const [rootPath, stagingPath] of mirrors) {
     assert.deepEqual(
       fs.readFileSync(stagingPath),
