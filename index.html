@@ -9858,15 +9858,18 @@ QAEngine.runAll = async function() {
     try {
       window.DB = db;
       const state = InventoryEngine.recalculateMWAC(db, false);
-      near(state["QA-NEG-FULL"].qty, 5, "الكمية المتبقية بعد التعويض الكامل");
-      near(state["QA-NEG-FULL"].avgCost, 20, "MWAC بعد التعويض الكامل");
-      near(state["QA-NEG-FULL"].totalValue, 100, "قيمة المخزون بعد التعويض الكامل");
-      near(state["QA-NEG-PART"].qty, -2, "الرصيد بعد التوريد الجزئي");
-      near(state["QA-NEG-PART"].avgCost, 20, "تكلفة الرصيد السالب المتبقي");
-      near(state["QA-NEG-PART"].totalValue, 0, "قيمة الرصيد السالب المتبقي");
-      near(state["QA-NEG-LAYER"].qty, 3, "الكمية بعد طبقة التوريد الثانية");
-      near(state["QA-NEG-LAYER"].avgCost, 30, "MWAC للكمية الفعلية بعد تغطية العجز");
-      near(state["QA-NEG-LAYER"].totalValue, 90, "قيمة الكمية المتبقية بعد تغطية العجز");
+      const full = state["QA-NEG-FULL"].byWarehouse["QA-NEG-WH"];
+      const partial = state["QA-NEG-PART"].byWarehouse["QA-NEG-WH"];
+      const layered = state["QA-NEG-LAYER"].byWarehouse["QA-NEG-WH"];
+      near(full.qty, 5, "الكمية المتبقية بعد التعويض الكامل");
+      near(full.avgCost, 20, "MWAC بعد التعويض الكامل");
+      near(full.totalValue, 100, "قيمة المخزون بعد التعويض الكامل");
+      near(partial.qty, -2, "الرصيد بعد التوريد الجزئي");
+      near(partial.avgCost, 20, "تكلفة المخزن السالب المتبقي");
+      near(partial.totalValue, 0, "قيمة الرصيد السالب المتبقي");
+      near(layered.qty, 3, "الكمية بعد طبقة التوريد الثانية");
+      near(layered.avgCost, 30, "MWAC للكمية الفعلية بعد تغطية العجز");
+      near(layered.totalValue, 90, "قيمة الكمية المتبقية بعد تغطية العجز");
       assert(state["QA-NEG-FULL"].negWarnings > 0 && state["QA-NEG-PART"].negWarnings > 0,
         "يجب أن تظل مؤشرات العجز التاريخي ظاهرة للمراجعة");
     } finally {
