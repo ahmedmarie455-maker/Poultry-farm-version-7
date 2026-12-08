@@ -232,13 +232,15 @@ The owner confirmed that planned flock size is planning metadata, not a hard lim
 
 - Added migration `20261208134550_allow_actual_cycle_count_within_current_shed_capacity.sql`; it replaces the divergent Staging function body with a hardened, SECURITY INVOKER implementation using the restricted `pg_catalog, auth, pg_temp` search path. It checks the current shed capacity and no longer compares actual birds with `planned_birds`.
 - Applied this migration to **Staging only**. A fresh read-only catalog check confirms the function now uses the restricted search path, keeps authenticated EXECUTE, denies anon and PUBLIC EXECUTE, and compares the entered actual count against `v_capacity`, not `planned_birds`.
+- Added migration `20261208135039_require_registered_shed_capacity_for_cycle_start.sql` and applied it to Staging. A missing, zero, or unset shed capacity now blocks cycle start; the capacity must be a positive registered whole number before birds can be stocked.
+- Added a Staging-only cycle-start form that displays planned birds as informational metadata and requires the operator to enter the actual stocking date and actual bird count. It calls the guarded `start_production_cycle` RPC; the database remains authoritative for date, role, status, and capacity checks.
 - Added a Staging-only shed-capacity editor to the cloud master-data panel. Only owner, admin, and farm_manager roles can save a positive whole-number capacity. The update is scoped by both shed ID and the signed-in organization ID; the existing RLS update policy remains the database authorization boundary.
 - Synchronized the root and `/staging/` app shells; bumped the root PWA cache to `mar3y-erp-v26` and the isolated Staging cache to `mar3y-staging-erp-v3` so installed clients fetch the updated shell without cross-clearing caches.
-- Added `tests/cloud-shed-capacity-regression.test.js` and added the migration to the CI migration-history allowlist and the new regression test to the Node test command.
+- Added `tests/cloud-shed-capacity-regression.test.js` and added both migrations to the CI migration-history allowlist and the regression test to the Node test command. Staging now has 28 migration ledger entries; Production remains at 9.
 
 ### Acceptance limits / safety
 
-- Staging currently has no shed records, so the new capacity editor can be statically/regression-tested but cannot yet be exercised against a real Staging shed without approved test master data. No farm, shed, cycle, or company transaction was created for this change.
+- Staging currently has no farm, shed, or cycle records, so the new capacity editor and cycle-start form can be statically/regression-tested but cannot yet be exercised against real Staging records without approved test master data. No farm, shed, cycle, or company transaction was created for this change.
 - The live function definition and grants were verified after the Staging migration. A full authenticated cycle-start boundary test with an approved Staging fixture remains open.
 - Production was not changed. Its existing function already checks shed capacity; it remains untouched until the separately approved Production migration rehearsal and cutover.
 - This change does not alter the historical planned flock values or actual bird counts on existing cycles.
