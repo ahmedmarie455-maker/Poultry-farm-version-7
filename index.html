@@ -2070,9 +2070,11 @@ const CloudSync = {
       this._busy = false;
       const rerun = this._rerun;
       this._rerun = false;
-      if (rerun || (succeeded && Number(DB._lastSavedAt || 0) > sentRevision)) {
+      // Personal Farm Edition is deliberately manual-backup-only: do not queue an
+      // automatic follow-up upload or retry after a manual attempt.
+      if (MAR3Y_BACKEND !== "local" && (rerun || (succeeded && Number(DB._lastSavedAt || 0) > sentRevision))) {
         this.scheduleAutoPush();
-      } else if (!succeeded && this.hasPending() && (typeof navigator === "undefined" || navigator.onLine)) {
+      } else if (MAR3Y_BACKEND !== "local" && !succeeded && this.hasPending() && (typeof navigator === "undefined" || navigator.onLine)) {
         clearTimeout(this._retryTimer);
         this._retryTimer = setTimeout(() => this.push(true), 15000);
       }
