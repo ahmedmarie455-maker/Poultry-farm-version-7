@@ -278,3 +278,36 @@ Both exact-head workflows passed:
 A separate rollback-only authenticated Staging SQL test verified that the owner can update `capacity_birds` but cannot update the shed name. The transaction was rolled back and post-check confirmed zero QA farm/shed rows. Live privilege probes confirm table UPDATE=false, capacity_birds UPDATE=true, name UPDATE=false, and organization_id UPDATE=false.
 
 Browser E2E still has no persistent farm/shed/cycle fixture; the authenticated rollback-only SQL boundary and privilege tests are separate from acceptance using persistent company test data. Production remains unchanged.
+
+
+## 14. Capacity-save path correction, least-privilege grants, and latest CI — 8 December 2026
+
+### Save/refresh correctness
+
+A source review found that the new shed-capacity and cycle-start save callbacks called `CloudPurchasesUI.invalidate()`, but the method did not exist. The database action could succeed before the missing method caused the UI to report a misleading failure and skip refresh.
+
+- Added `CloudPurchasesUI.invalidate()` to clear the loaded flag, cached workspace, invoice list, and previous error.
+- Synchronized the corrected root shell to `/staging/index.html`.
+- Extended the authenticated Staging Chromium smoke to exercise both modal save callbacks with mocked AuthService methods and in-memory fixtures. It asserts the capacity call receives the shed ID and 12,000, the cycle-start call receives the cycle ID/date/actual count 3,000, and each successful callback invalidates and triggers a refresh.
+- The browser test confirms no Supabase REST write requests were issued. It tests the UI callback contract and refresh behavior, not an actual persisted shed/cycle write.
+
+### Shed UPDATE privilege hardening
+
+- Applied Staging migration `20261208135759_restrict_shed_updates_to_capacity.sql` (the filename now matches the actual Staging migration ledger version).
+- Authenticated users retain column-level UPDATE on `sheds.capacity_birds` only; table-wide UPDATE and updates to shed name, organization, farm, ID, code, active flag, and creation timestamp are denied.
+- The existing `sheds_update_manager` RLS policy still limits the row to the current organization and owner/admin/farm_manager roles.
+- Live privilege verification returned: table UPDATE=false, capacity_birds UPDATE=true, name UPDATE=false, organization_id UPDATE=false, farm_id UPDATE=false.
+- A rollback-only authenticated SQL test passed: an owner could update capacity from 10,000 to 12,000 but could not rename the shed. Temporary QA rows were rolled back.
+- Staging now has 29 migration ledger entries; Production remains at 9.
+
+### Exact-head validation
+
+Integration head `4a053f9b96954849435290e4df8b2b4817c85737` passed both exact-head workflows:
+
+- Push CI #938: https://github.com/ahmedmarie455-maker/Poultry-farm-version-7/actions/runs/48076168319
+- PR CI #939: https://github.com/ahmedmarie455-maker/Poultry-farm-version-7/actions/runs/48076175667
+- Both passed 96/96 Node tests (0 failures), 2/2 Chromium smoke tests, JavaScript/Auth safeguards, and all 29 migration-file tracking checks.
+- Browser smoke includes the authenticated owner workspace, both new modal render paths, and mocked save/refresh callback checks.
+- Artifact upload found no report files, so no browser trace archive was retained.
+
+Production schema, data, grants, Auth, and RLS remain unchanged. PR #7 remains Draft/Open/Unmerged. Persistent Staging UI acceptance with real farm/shed/cycle records remains open; the browser save callbacks are mocked and the SQL tests are rollback-only.
