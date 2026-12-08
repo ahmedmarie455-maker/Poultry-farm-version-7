@@ -171,6 +171,53 @@ test("Staging owner can sign in and load the cloud purchases workspace without c
   expect(saveFlow.invalidatedAfterCycle).toBe(true);
   expect(restWriteRequests).toEqual([]);
 
+  const farmManagerView = await page.evaluate(() => {
+    const originalUser = AuthService.currentUser;
+    const originalWorkspace = CloudPurchasesUI.workspace;
+    const originalInvoices = CloudPurchasesUI.invoices;
+    const originalLoaded = CloudPurchasesUI.loaded;
+    try {
+      AuthService.currentUser = {
+        ...originalUser,
+        databaseRole: "farm_manager",
+        permissions: { view: true, add: true, edit: true, delete: false,
+          sections: ["dashboard","cycles","benchmark","warehouses","purchases","reports"] }
+      };
+      App.renderNav();
+      const navLabel = [...document.querySelectorAll("#sidebar-nav .nav-item")]
+        .map(node => node.textContent.trim())
+        .find(label => label.includes("إدارة الدورات السحابية")) || "";
+      CloudPurchasesUI.workspace = {
+        membership: { display_name: "QA Farm Manager", role: "farm_manager" },
+        user: { email: "qa@example.invalid" },
+        sheds: [{ id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", name: "QA Shed", code: "QA-SHED", capacity_birds: 10000, is_active: true }],
+        cycles: [{ id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", shed_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          cycle_code: "QA-CYCLE", status: "planned", planned_birds: 2500, initial_birds: 2500, actual_initial_birds: null }]
+      };
+      CloudPurchasesUI.invoices = [];
+      CloudPurchasesUI.loaded = true;
+      const html = CloudPurchasesUI.render();
+      return {
+        navLabel,
+        hasShedCapacity: html.includes("سعات العنابر"),
+        hasCycleStart: html.includes("دورات الإنتاج السحابية") && html.includes("بدء الدورة"),
+        hidesFinancialInvoices: !html.includes("سجل فواتير الشراء") && !html.includes("إجمالي الفواتير المعروضة"),
+        canOpenCycleStart: html.includes("_openCloudCycleStartModal")
+      };
+    } finally {
+      AuthService.currentUser = originalUser;
+      CloudPurchasesUI.workspace = originalWorkspace;
+      CloudPurchasesUI.invoices = originalInvoices;
+      CloudPurchasesUI.loaded = originalLoaded;
+      App.renderNav();
+    }
+  });
+  expect(farmManagerView.navLabel).toContain("إدارة الدورات السحابية");
+  expect(farmManagerView.hasShedCapacity).toBe(true);
+  expect(farmManagerView.hasCycleStart).toBe(true);
+  expect(farmManagerView.hidesFinancialInvoices).toBe(true);
+  expect(farmManagerView.canOpenCycleStart).toBe(true);
+
   const allocationQa = await page.evaluate(async () => {
     const all = await QAEngine.runAll();
     return all.filter(x =>
