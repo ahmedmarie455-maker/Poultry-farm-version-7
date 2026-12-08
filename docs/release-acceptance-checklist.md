@@ -120,3 +120,18 @@ The following follow-up fixes are included after the previous automated baseline
 These automated results do not complete the live acceptance requirements in sections 2–5. No COGS policy, allocation of losses, depreciation policy, or other unapproved accounting treatment was introduced.
 
 A release is accepted only when the required live tests, explicit policy decisions and approvals are recorded. A green CI run alone is not production acceptance.
+
+## 8. Cycle-linked purchase invoice integrity — 8 December 2026
+
+- [x] Cycle-linked local purchase invoices require an existing open/unlocked cycle and a date within the cycle period.
+- [x] Editing an invoice checks its original cycle before replacing linked stock or settlement effects; a closed-cycle invoice cannot be detached or moved to bypass the lock.
+- [x] Deleting an invoice checks the cycle lock before removing invoice, stock and settlement records.
+- [x] Unassigned whole-farm purchases remain unlinked and can still be used for equipment and pre-opening purchases.
+- [x] Added the V7.15 in-app QA scenario and four static regression tests; authenticated Staging smoke requires 46 Finance QA scenarios.
+- [x] The Staging browser journey remains read-only: zero REST write requests and no page errors.
+
+**Validated application and regression-test head:** `00afeab9f13a3ef8c6ff7291033a72f154100a0b`
+
+**CI on that exact head:** Push #738 and PR #739 succeeded. Node/Supabase/migration-planner suite: 78/78 passed; Chromium smoke: 2/2 passed; Staging Finance QA: 46/46 passed; all 26 tracked Staging migration files were present.
+
+The CI evidence is automated validation only. It does not replace live company-data purchase acceptance or the outstanding device, backup, password-recovery, accounting-policy and Production cutover gates. No cloud purchase records were created, and no COGS or other unapproved accounting treatment was introduced.
