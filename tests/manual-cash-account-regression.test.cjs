@@ -119,7 +119,7 @@ test("refundable deposit QA covers direct, treasury and bank paths before the in
 
 test("Staging browser smoke selects refundable deposit routing QA and updates its expected scenario count", () => {
   assert.match(smokeText, /x\.name\.includes\("التأمين المسترد يعالج مسار الدفع المباشر والخزنة والبنك دون ازدواج"\)/);
-  assert.match(smokeText, /expect\(allocationQa\)\.toHaveLength\(38\)/);
+  assert.match(smokeText, /expect\(allocationQa\)\.toHaveLength\(39\)/);
 });
 
 test("refundable deposits are cash inflows; only withdrawals and capital returns are cash outflows", () => {
