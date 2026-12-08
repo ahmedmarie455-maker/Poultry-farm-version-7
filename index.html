@@ -2300,6 +2300,9 @@ const AuthService = {
     const previousSetup = DB.settings.ownerSetupCompleted;
     DB.users = [user];
     DB.settings.ownerSetupCompleted = true;
+    // No unused PIN step in the Personal Farm Edition.
+    DB.settings.managerPin = "";
+    DB.settings.managerPinMustChange = false;
     try {
       localStorage.setItem(SESSION_KEY, String(user.id));
     } catch (error) {
@@ -7895,8 +7898,8 @@ const App = {
     document.getElementById("app-shell").style.display = "block";
     this.refreshUI();
     const user = AuthService.currentUser;
-    if (MAR3Y_BACKEND === "local" && user && (user.mustChangePassword || DB.settings.managerPinMustChange)) {
-      this.openFirstRunSecuritySetup(Boolean(user.mustChangePassword), Boolean(DB.settings.managerPinMustChange));
+    if (MAR3Y_BACKEND === "local" && user && user.mustChangePassword) {
+      this.openFirstRunSecuritySetup(true, false);
     }
   },
   openFirstRunSecuritySetup(changePassword, changePin) {
