@@ -216,3 +216,5 @@ The deletion guard preserves the partner master row because the capital and loan
 - The IntegrityEngine emits a warning for a stored `remaining` value that differs from the derived amount. It does not rewrite or repair invoice data.
 - The V7.21 in-app QA checks that customer and supplier balances, party statements, and balance-sheet receivables/payables agree even when cached `remaining` values are stale.
 - The read-only Staging browser smoke selection increases from 52 to 53 scenarios.
+
+**V7.21 exact-head validation:** commit `1db8c5d2f716c7431cacf79c3dd7e50a6d686262` passed Push CI **#822** and PR CI **#823**. The Node/Supabase/migration-planner suite passed **85/85**, Chromium Staging browser smoke passed **2/2**, and all **26/26** tracked Staging migrations were present. The authenticated read-only browser journey passed all **53** selected Finance QA scenarios, asserted zero Supabase REST write requests, and reported no page errors.
