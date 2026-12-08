@@ -86,7 +86,7 @@ jobs:
           if (!serviceWorker.includes('./js/partner-allocation-engine.js')) throw new Error('Partner allocation engine is not precached for offline app-shell loading');
           const cacheVersion = (serviceWorker.match(/const CACHE_VERSION = ['"]mar3y-erp-v([0-9]+)['"]/) || [])[1];
           if (!cacheVersion || Number(cacheVersion) <= 20) throw new Error('Service worker cache version must be newer than v20 for updated app-shell assets');
-          console.log('Validated ' + scripts.length + ' inline JavaScript blocks, the Supabase data layer, and ' + required.length + ' integration safeguards.');
+          console.log('Validated ' + scripts.length + ' inline JavaScript blocks, modular Supabase layers, Staging purchase safeguards, and the PWA shell.');
           NODE
 
       - name: Verify complete Supabase migration history is tracked
