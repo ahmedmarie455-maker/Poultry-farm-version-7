@@ -116,10 +116,11 @@ test("Staging owner can sign in and load the cloud purchases workspace without c
       x.name.includes("المركز المالي يعرض التأمين المسترد كأصل وقروض الشركاء كالتزام") ||
       x.name.includes("تقرير المخزون يطابق MWAC لكل مخزن وتقرير الربح يوضح طبيعته الإدارية") ||
       x.name.includes("توريد المخزون يصحح الرصيد السالب التاريخي دون تضخيم MWAC") ||
+      x.name.includes("الحركات المالية تقرّب للقرش وتعديل سداد قرض الشريك يحسب الرصيد دون ازدواج") ||
       x.name.includes("فاتورة شراء متعددة البنود وتعديلها يبدلان المخزون وحركة السداد دون ازدواج")
     );
   });
-  expect(allocationQa).toHaveLength(44);
+  expect(allocationQa).toHaveLength(45);
   expect(allocationQa.filter(x => !x.pass)).toEqual([]);
 
   const settingsNav = page.locator("#sidebar-nav .nav-item").filter({ hasText: "الإعدادات وفحص QA" }).first();
