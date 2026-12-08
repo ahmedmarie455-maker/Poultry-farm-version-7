@@ -2448,8 +2448,13 @@ const InventoryEngine = {
       const w = getWh(st, ev.warehouseId);
       if (ev.dir === "in") {
         const cost = ev.unitCost !== null ? ev.unitCost : w.avgCost;
-        const newQty = w.qty + ev.qty;
-        const newValue = (Math.max(0, w.qty) * w.avgCost) + (ev.qty * cost);
+        const priorQty = w.qty;
+        const newQty = priorQty + ev.qty;
+        // A receipt first covers any historical negative quantity. Only the
+        // remainder is part of on-hand stock and should contribute to MWAC.
+        const recoveredNegativeQty = Math.min(ev.qty, Math.max(0, -priorQty));
+        const remainingReceiptQty = Math.max(0, ev.qty - recoveredNegativeQty);
+        const newValue = (Math.max(0, priorQty) * w.avgCost) + (remainingReceiptQty * cost);
         w.qty = Utils.round(newQty, 3);
         w.avgCost = newQty > 0 ? Utils.round(newValue / newQty, 4) : cost;
         w.totalValue = Utils.round(Math.max(0, w.qty) * w.avgCost, 2);
@@ -9827,6 +9832,43 @@ QAEngine.runAll = async function() {
       const disclaimer = pnlReport.rows.find(row => row[0] === "طبيعة التقرير");
       assert(disclaimer && disclaimer[1].includes("تقدير إداري") && disclaimer[1].includes("ليس قائمة استحقاق"),
         "تقرير الربح المصدر لا يوضح أنه تقدير إداري وليس قائمة استحقاق نهائية");
+    } finally {
+      window.DB = previousDB;
+    }
+  });
+
+  await add("V7.13: توريد المخزون يصحح الرصيد السالب التاريخي دون تضخيم MWAC", async () => {
+    const previousDB = window.DB;
+    const db = createDefaultDB();
+    db.warehouses = [{ id: "QA-NEG-WH", name: "QA Negative Stock Warehouse" }];
+    db.items = [
+      { id: "QA-NEG-FULL", code: "QA-NEG-FULL", name: "Negative Full Recovery", unit: "كجم", category: "أعلاف", qty: 0, unitCost: 10, openingQty: 0, openingUnitCost: 10, warehouseId: "QA-NEG-WH" },
+      { id: "QA-NEG-PART", code: "QA-NEG-PART", name: "Negative Partial Recovery", unit: "كجم", category: "أعلاف", qty: 0, unitCost: 10, openingQty: 0, openingUnitCost: 10, warehouseId: "QA-NEG-WH" },
+      { id: "QA-NEG-LAYER", code: "QA-NEG-LAYER", name: "Negative Layered Recovery", unit: "كجم", category: "أعلاف", qty: 0, unitCost: 10, openingQty: 0, openingUnitCost: 10, warehouseId: "QA-NEG-WH" }
+    ];
+    db.stockTx = [
+      { id: "QA-NEG-FULL-OUT", date: Utils.today(), timestamp: 1, itemId: "QA-NEG-FULL", warehouseId: "QA-NEG-WH", direction: "out", type: "صرف تاريخي", qty: 5 },
+      { id: "QA-NEG-FULL-IN", date: Utils.today(), timestamp: 2, itemId: "QA-NEG-FULL", warehouseId: "QA-NEG-WH", direction: "in", type: "توريد", qty: 10, unitCost: 20 },
+      { id: "QA-NEG-PART-OUT", date: Utils.today(), timestamp: 1, itemId: "QA-NEG-PART", warehouseId: "QA-NEG-WH", direction: "out", type: "صرف تاريخي", qty: 5 },
+      { id: "QA-NEG-PART-IN", date: Utils.today(), timestamp: 2, itemId: "QA-NEG-PART", warehouseId: "QA-NEG-WH", direction: "in", type: "توريد", qty: 3, unitCost: 20 },
+      { id: "QA-NEG-LAYER-OUT", date: Utils.today(), timestamp: 1, itemId: "QA-NEG-LAYER", warehouseId: "QA-NEG-WH", direction: "out", type: "صرف تاريخي", qty: 5 },
+      { id: "QA-NEG-LAYER-IN1", date: Utils.today(), timestamp: 2, itemId: "QA-NEG-LAYER", warehouseId: "QA-NEG-WH", direction: "in", type: "توريد", qty: 3, unitCost: 20 },
+      { id: "QA-NEG-LAYER-IN2", date: Utils.today(), timestamp: 3, itemId: "QA-NEG-LAYER", warehouseId: "QA-NEG-WH", direction: "in", type: "توريد لاحق", qty: 5, unitCost: 30 }
+    ];
+    try {
+      window.DB = db;
+      const state = InventoryEngine.recalculateMWAC(db, false);
+      near(state["QA-NEG-FULL"].qty, 5, "الكمية المتبقية بعد التعويض الكامل");
+      near(state["QA-NEG-FULL"].avgCost, 20, "MWAC بعد التعويض الكامل");
+      near(state["QA-NEG-FULL"].totalValue, 100, "قيمة المخزون بعد التعويض الكامل");
+      near(state["QA-NEG-PART"].qty, -2, "الرصيد بعد التوريد الجزئي");
+      near(state["QA-NEG-PART"].avgCost, 20, "تكلفة الرصيد السالب المتبقي");
+      near(state["QA-NEG-PART"].totalValue, 0, "قيمة الرصيد السالب المتبقي");
+      near(state["QA-NEG-LAYER"].qty, 3, "الكمية بعد طبقة التوريد الثانية");
+      near(state["QA-NEG-LAYER"].avgCost, 30, "MWAC للكمية الفعلية بعد تغطية العجز");
+      near(state["QA-NEG-LAYER"].totalValue, 90, "قيمة الكمية المتبقية بعد تغطية العجز");
+      assert(state["QA-NEG-FULL"].negWarnings > 0 && state["QA-NEG-PART"].negWarnings > 0,
+        "يجب أن تظل مؤشرات العجز التاريخي ظاهرة للمراجعة");
     } finally {
       window.DB = previousDB;
     }
