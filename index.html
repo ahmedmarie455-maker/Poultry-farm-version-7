@@ -5100,54 +5100,125 @@ Views._saveCloudPurchase = async function() {
   finally{CloudPurchasesUI.busy=false;}
 };
 
+Views._purchaseLineHtml = function(line = {}) {
+  const defaultItem = DB.items[0] || {};
+  const selectedItemId = (DB.items.some(item => item.id === line.itemId) ? line.itemId : defaultItem.id) || "";
+  const selectedItem = DB.items.find(item => item.id === selectedItemId) || defaultItem;
+  const warehouseId = line.warehouseId || (selectedItem && selectedItem.warehouseId) || (DB.warehouses[0] && DB.warehouses[0].id) || "";
+  const qty = Utils.num(line.qty, 1);
+  const unitPrice = Utils.num(line.unitPrice, Utils.num(selectedItem && selectedItem.unitCost, 0));
+  return \`
+    <div class="purchase-line" data-pur-line style="border:1px solid var(--border);border-radius:10px;padding:10px;margin-bottom:10px">
+      <div class="form-row-3">
+        <div class="form-group"><label class="form-label">الصنف *</label>
+          <select class="form-control" data-pur-item onchange="Views._calcPurTotal()">
+            \${DB.items.map(item => \`<option value="\${Utils.esc(item.id)}" \${item.id === selectedItemId ? "selected" : ""}>\${Utils.esc(item.name)} (\${Utils.esc(item.unit)})</option>\`).join("")}
+          </select>
+        </div>
+        <div class="form-group"><label class="form-label">الكمية *</label><input data-pur-qty type="number" min="0" step="0.1" class="form-control" value="\${qty}" oninput="Views._calcPurTotal()" /></div>
+        <div class="form-group"><label class="form-label">سعر الوحدة *</label><input data-pur-price type="number" min="0" step="0.01" class="form-control" value="\${unitPrice}" oninput="Views._calcPurTotal()" /></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label class="form-label">المخزن</label>
+          <select class="form-control" data-pur-warehouse>
+            <option value="">مخزن الصنف الافتراضي</option>
+            \${(DB.warehouses || []).map(warehouse => \`<option value="\${Utils.esc(warehouse.id)}" \${warehouse.id === warehouseId ? "selected" : ""}>\${Utils.esc(warehouse.name)}</option>\`).join("")}
+          </select>
+        </div>
+        <div class="form-group"><label class="form-label">إجمالي البند</label><input data-pur-line-total class="form-control" readonly value="\${Utils.round(qty * unitPrice, 2)}" /></div>
+        <div class="form-group" style="display:flex;align-items:end"><button type="button" class="btn btn-danger btn-sm" onclick="Views._removePurchaseLine(this)">حذف البند</button></div>
+      </div>
+    </div>\`;
+};
+
 Views._openPurchaseModal = function(purId = null) {
   if (!DB.items.length) return UI.toast("أضف صنفاً في المخازن أولاً قبل إنشاء فاتورة شراء", "warning");
   const p = purId ? DB.purchases.find(x => x.id === purId) : null;
-  const line = (p && p.items && p.items[0]) ? p.items[0] : { itemId: DB.items[0].id, qty: 1000, unitPrice: DB.items[0].unitCost || 25 };
+  const lines = p && Array.isArray(p.items) && p.items.length
+    ? p.items
+    : [{ itemId: DB.items[0].id, qty: 1000, unitPrice: DB.items[0].unitCost || 25, warehouseId: DB.items[0].warehouseId || "" }];
+  const initialTotal = Utils.round(lines.reduce((sum, line) => sum + Utils.num(line.qty, 0) * Utils.num(line.unitPrice, 0), 0), 2);
 
-  UI.openModal(p ? `تعديل فاتورة ${p.invNo}` : "فاتورة شراء جديدة (تحديث MWAC آلي)", `
+  UI.openModal(p ? \`تعديل فاتورة \${p.invNo}\` : "فاتورة شراء جديدة (تحديث MWAC آلي)", \`
     <div class="form-row-3">
-      <div class="form-group"><label class="form-label">التاريخ</label><input id="f-pur-date" type="date" class="form-control" value="${Utils.esc(p ? p.date : Utils.today())}" /></div>
+      <div class="form-group"><label class="form-label">التاريخ</label><input id="f-pur-date" type="date" class="form-control" value="\${Utils.esc(p ? p.date : Utils.today())}" /></div>
       <div class="form-group"><label class="form-label">المورد</label>
-        <select id="f-pur-sup" class="form-control"><option value="">-- مورد نقدي / عام --</option>${DB.suppliers.map(s => `<option value="${Utils.esc(s.id)}" ${p && p.supplierId === s.id ? "selected" : ""}>${Utils.esc(s.name)}</option>`).join("")}</select>
+        <select id="f-pur-sup" class="form-control"><option value="">-- مورد نقدي / عام --</option>\${DB.suppliers.map(s => \`<option value="\${Utils.esc(s.id)}" \${p && p.supplierId === s.id ? "selected" : ""}>\${Utils.esc(s.name)}</option>\`).join("")}</select>
       </div>
-      <div class="form-group"><label class="form-label">الدورة (اختياري)</label><select id="f-pur-cyc" class="form-control">${UI.cycleOptions(p ? p.cycleId : "")}</select></div>
+      <div class="form-group"><label class="form-label">الدورة (اختياري)</label><select id="f-pur-cyc" class="form-control">\${UI.cycleOptions(p ? p.cycleId : "")}</select></div>
+    </div>
+    <div class="form-group">
+      <div class="row" style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px">
+        <label class="form-label" style="margin:0">بنود فاتورة الشراء</label>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="Views._addPurchaseLine()">+ إضافة صنف</button>
+      </div>
+      <div id="f-pur-items">\${lines.map(line => this._purchaseLineHtml(line)).join("")}</div>
     </div>
     <div class="form-row-3">
-      <div class="form-group"><label class="form-label">الصنف *</label>
-        <select id="f-pur-item" class="form-control">${DB.items.map(i => `<option value="${Utils.esc(i.id)}" ${line.itemId === i.id ? "selected" : ""}>${Utils.esc(i.name)} (${Utils.esc(i.unit)})</option>`).join("")}</select>
-      </div>
-      <div class="form-group"><label class="form-label">الكمية *</label><input id="f-pur-qty" type="number" step="0.1" class="form-control" value="${line.qty}" oninput="Views._calcPurTotal()" /></div>
-      <div class="form-group"><label class="form-label">سعر الوحدة *</label><input id="f-pur-price" type="number" step="0.01" class="form-control" value="${line.unitPrice}" oninput="Views._calcPurTotal()" /></div>
-    </div>
-    <div class="form-row-3">
-      <div class="form-group"><label class="form-label">الإجمالي</label><input id="f-pur-total" class="form-control" readonly value="${Utils.round(line.qty * line.unitPrice, 2)}" /></div>
-      <div class="form-group"><label class="form-label">المدفوع الآن</label><input id="f-pur-paid" type="number" step="0.01" class="form-control" data-auto="${p ? "0" : "1"}" oninput="this.dataset.auto=0" value="${p ? p.paid : Utils.round(line.qty * line.unitPrice, 2)}" /></div>
-      <div class="form-group"><label class="form-label">طريقة السداد</label><select id="f-pur-method" class="form-control">${UI.paymentMethodOptions(p ? p.paymentMethod : "نقدي (خزنة)", true)}</select></div>
+      <div class="form-group"><label class="form-label">إجمالي الفاتورة</label><input id="f-pur-total" class="form-control" readonly value="\${initialTotal}" /></div>
+      <div class="form-group"><label class="form-label">المدفوع الآن</label><input id="f-pur-paid" type="number" min="0" step="0.01" class="form-control" data-auto="\${p ? "0" : "1"}" oninput="this.dataset.auto=0" value="\${p ? p.paid : initialTotal}" /></div>
+      <div class="form-group"><label class="form-label">طريقة السداد</label><select id="f-pur-method" class="form-control">\${UI.paymentMethodOptions(p ? p.paymentMethod : "نقدي (خزنة)", true)}</select></div>
     </div>
     <div class="form-row">
       <div class="form-group" id="f-pur-acc-wrap"><label class="form-label">الخزنة / البنك</label><select id="f-pur-acc" class="form-control"></select></div>
-      <div class="form-group" id="f-pur-prt-wrap" style="display:none"><label class="form-label">الشريك الدافع</label><select id="f-pur-prt" class="form-control">${UI.partnerOptions(p ? p.partnerId : "")}</select></div>
-      <div class="form-group"><label class="form-label">ملاحظات</label><input id="f-pur-notes" class="form-control" value="${Utils.esc(p ? p.notes : "")}" /></div>
+      <div class="form-group" id="f-pur-prt-wrap" style="display:none"><label class="form-label">الشريك الدافع</label><select id="f-pur-prt" class="form-control">\${UI.partnerOptions(p ? p.partnerId : "")}</select></div>
+      <div class="form-group"><label class="form-label">ملاحظات</label><input id="f-pur-notes" class="form-control" value="\${Utils.esc(p ? p.notes : "")}" /></div>
     </div>
-  `, `<button class="btn btn-secondary" onclick="UI.closeModal()">إلغاء</button>
-      <button class="btn btn-primary" onclick="Views._savePurchase('${Utils.esc(purId || "")}')">حفظ الفاتورة</button>`);
+  \`, \`<button class="btn btn-secondary" onclick="UI.closeModal()">إلغاء</button>
+      <button class="btn btn-primary" onclick="Views._savePurchase('\${Utils.esc(purId || "")}')">حفظ الفاتورة</button>\`);
   UI.bindPaymentToggle("f-pur-method", "f-pur-acc-wrap", "f-pur-acc", "f-pur-prt-wrap", p ? p.accountId : "");
+  this._calcPurTotal();
+};
+
+Views._addPurchaseLine = function() {
+  const container = document.getElementById("f-pur-items");
+  if (!container || !DB.items.length) return;
+  container.insertAdjacentHTML("beforeend", this._purchaseLineHtml({
+    itemId: DB.items[0].id, qty: 1, unitPrice: Utils.num(DB.items[0].unitCost, 0),
+    warehouseId: DB.items[0].warehouseId || ""
+  }));
+  this._calcPurTotal();
+};
+
+Views._removePurchaseLine = function(button) {
+  const container = document.getElementById("f-pur-items");
+  if (!container || container.querySelectorAll(".purchase-line").length <= 1) {
+    UI.toast("يجب أن تحتوي فاتورة الشراء على بند واحد على الأقل", "warning");
+    return;
+  }
+  const line = button && button.closest(".purchase-line");
+  if (line) line.remove();
+  this._calcPurTotal();
 };
 
 Views._calcPurTotal = function() {
-  const q = Utils.num(document.getElementById("f-pur-qty").value, 0);
-  const pr = Utils.num(document.getElementById("f-pur-price").value, 0);
-  const tot = Utils.round(q * pr, 2);
-  document.getElementById("f-pur-total").value = tot;
+  const rows = [...document.querySelectorAll("#f-pur-items .purchase-line")];
+  let total = 0;
+  rows.forEach(row => {
+    const qty = Utils.num(row.querySelector("[data-pur-qty]")?.value, 0);
+    const price = Utils.num(row.querySelector("[data-pur-price]")?.value, 0);
+    const lineTotal = Utils.round(qty * price, 2);
+    total += lineTotal;
+    const lineTotalInput = row.querySelector("[data-pur-line-total]");
+    if (lineTotalInput) lineTotalInput.value = lineTotal;
+  });
+  total = Utils.round(total, 2);
+  const totalInput = document.getElementById("f-pur-total");
+  if (totalInput) totalInput.value = total;
   const paidInput = document.getElementById("f-pur-paid");
-  if (paidInput && paidInput.dataset.auto === "1") paidInput.value = tot;
+  if (paidInput && paidInput.dataset.auto === "1") paidInput.value = total;
 };
 
 Views._savePurchase = function(purId) {
   try {
     const pOld = purId ? DB.purchases.find(x => x.id === purId) : null;
     const method = document.getElementById("f-pur-method").value;
+    const items = [...document.querySelectorAll("#f-pur-items .purchase-line")].map(row => ({
+      itemId: row.querySelector("[data-pur-item]").value,
+      warehouseId: row.querySelector("[data-pur-warehouse]").value,
+      qty: Utils.num(row.querySelector("[data-pur-qty]").value, 0),
+      unitPrice: Utils.num(row.querySelector("[data-pur-price]").value, 0)
+    }));
     const paid = method === "آجل" ? 0 : Utils.num(document.getElementById("f-pur-paid").value, 0);
     TxService.savePurchase({
       id: purId || undefined,
@@ -5155,11 +5226,7 @@ Views._savePurchase = function(purId) {
       date: document.getElementById("f-pur-date").value,
       supplierId: document.getElementById("f-pur-sup").value,
       cycleId: document.getElementById("f-pur-cyc").value,
-      items: [{
-        itemId: document.getElementById("f-pur-item").value,
-        qty: Utils.num(document.getElementById("f-pur-qty").value, 0),
-        unitPrice: Utils.num(document.getElementById("f-pur-price").value, 0)
-      }],
+      items,
       paid,
       paymentMethod: method,
       accountId: document.getElementById("f-pur-acc") ? document.getElementById("f-pur-acc").value : "",
@@ -10550,6 +10617,68 @@ if (typeof QAEngine !== "undefined") {
     return results;
   };
 }
+
+
+/* V7.10 QA: multi-line purchase editor and invoice lifecycle. */
+const _multiLinePurchaseRunAllBase = QAEngine.runAll.bind(QAEngine);
+QAEngine.runAll = async function() {
+  const results = await _multiLinePurchaseRunAllBase();
+  try {
+    const db = createDefaultDB();
+    const previousUser = AuthService.currentUser;
+    AuthService.currentUser = db.users[0];
+    try {
+      const warehouseId = (db.warehouses[0] && db.warehouses[0].id) || "WH-QA";
+      db.warehouses = [{ id: warehouseId, name: "QA Warehouse" }];
+      db.items = [
+        { id: "QA-MULTI-A", code: "QA-MULTI-A", name: "QA Feed A", category: "أعلاف", unit: "كيلو", qty: 0, openingQty: 0, unitCost: 0, openingUnitCost: 0, minQty: 0, warehouseId },
+        { id: "QA-MULTI-B", code: "QA-MULTI-B", name: "QA Medicine B", category: "أدوية", unit: "عبوة", qty: 0, openingQty: 0, unitCost: 0, openingUnitCost: 0, minQty: 0, warehouseId }
+      ];
+      db.stockTx = [];
+      db.treasuries = [{ id: "QA-MULTI-TR", name: "QA Multi Treasury", openingBalance: 1000 }];
+      db.banks = [{ id: "QA-MULTI-BANK", name: "QA Multi Bank", openingBalance: 5000 }];
+      db.treasuryTx = [];
+      db.bankTx = [];
+      db.suppliers = [{ id: "QA-MULTI-SUP", name: "QA Multi Supplier", openingBalance: 0 }];
+
+      const first = TxService.savePurchase({
+        date: Utils.today(), supplierId: "QA-MULTI-SUP",
+        items: [
+          { itemId: "QA-MULTI-A", warehouseId, qty: 10, unitPrice: 10 },
+          { itemId: "QA-MULTI-B", warehouseId, qty: 20, unitPrice: 20 }
+        ],
+        paid: 300, paymentMethod: "نقدي (خزنة)", accountId: "QA-MULTI-TR"
+      }, db);
+      if (first.items.length !== 2 || db.stockTx.filter(x => x.refId === first.id).length !== 2) throw new Error("The initial multi-line purchase did not persist two linked stock rows.");
+      if (db.items[0].qty !== 10 || db.items[1].qty !== 20 || db.items[0].unitCost !== 10 || db.items[1].unitCost !== 20) throw new Error("The initial multi-line purchase did not update each item quantity and MWAC cost correctly.");
+      if (db.treasuryTx.filter(x => x.refId === first.id).length !== 1 || FinanceEngine.getTreasuryBalance("QA-MULTI-TR", db) !== 700) throw new Error("The initial multi-line invoice cash settlement was not posted once.");
+
+      TxService.savePurchase({
+        id: first.id, invNo: first.invNo, date: Utils.today(), supplierId: "QA-MULTI-SUP",
+        items: [
+          { itemId: "QA-MULTI-A", warehouseId, qty: 5, unitPrice: 25 },
+          { itemId: "QA-MULTI-B", warehouseId, qty: 10, unitPrice: 15 }
+        ],
+        paid: 200, paymentMethod: "تحويل بنكي / محفظة", accountId: "QA-MULTI-BANK"
+      }, db);
+      if (db.purchases.length !== 1 || db.purchases[0].items.length !== 2) throw new Error("Editing a multi-line purchase duplicated or lost the invoice lines.");
+      if (db.stockTx.filter(x => x.refId === first.id).length !== 2) throw new Error("Editing a multi-line purchase duplicated the linked stock rows.");
+      if (db.items[0].qty !== 5 || db.items[1].qty !== 10 || db.items[0].unitCost !== 25 || db.items[1].unitCost !== 15) throw new Error("Edited multi-line quantities or costs are incorrect.");
+      if (db.treasuryTx.some(x => x.refId === first.id) || db.bankTx.filter(x => x.refId === first.id).length !== 1 || db.bankTx.find(x => x.refId === first.id).amount !== 200) throw new Error("Changing the invoice settlement from treasury to bank did not replace the original linked cash effect exactly once.");
+      if (FinanceEngine.getBankBalance("QA-MULTI-BANK", db) !== 4800 || FinanceEngine.getTreasuryBalance("QA-MULTI-TR", db) !== 1000) throw new Error("The edited multi-line invoice cash/bank balances are incorrect.");
+
+      TxService.deletePurchase(first.id, db);
+      if (db.purchases.some(x => x.id === first.id) || db.stockTx.some(x => x.refId === first.id) || db.bankTx.some(x => x.refId === first.id)) throw new Error("Deleting the multi-line invoice did not remove its linked invoice, stock and bank records.");
+      if (db.items[0].qty !== 0 || db.items[1].qty !== 0 || FinanceEngine.getBankBalance("QA-MULTI-BANK", db) !== 5000) throw new Error("Deleting the multi-line invoice did not restore item quantities and bank balance.");
+    } finally {
+      AuthService.currentUser = previousUser;
+    }
+    results.push({ name: "V7.10 QA: فاتورة شراء متعددة البنود وتعديلها يبدلان المخزون وحركة السداد دون ازدواج", pass: true, detail: "نجح الاختبار" });
+  } catch (e) {
+    results.push({ name: "V7.10 QA: فاتورة شراء متعددة البنود وتعديلها يبدلان المخزون وحركة السداد دون ازدواج", pass: false, detail: e.message || String(e) });
+  }
+  return results;
+};
 </script>
 
 </body>

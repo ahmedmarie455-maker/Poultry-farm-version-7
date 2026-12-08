@@ -223,3 +223,10 @@ The partner transaction screen displays this distinction when `تأمين مست
 ## 13. Missing-target edit/delete guards
 
 Financial transaction services must not turn an edit request with an unknown record ID into a new record under edit permission. Purchase, sales, expense, other-revenue, daily-labor, partner-transaction and partner-loan edit paths now reject missing targets before writing linked cash, stock or audit records. Sale deletion likewise rejects a missing invoice rather than recording a successful no-op deletion. These checks prevent mislabeled audit events and accidental duplicate financial documents. An isolated in-app QA scenario verifies rejection and a byte-for-byte unchanged set of affected records and linked ledgers.
+
+
+## 14. Multi-line local purchase invoices
+
+The local purchase editor now supports one or more invoice lines. Each line carries its own item, warehouse, quantity and unit price; the invoice total is recalculated from the line totals. Editing an existing invoice reopens all saved lines. The existing transaction service remains the single write path, recalculating MWAC and replacing the invoice's linked cash/bank/partner settlement rather than posting a duplicate.
+
+The in-app QA scenario creates a two-line invoice, checks each item's quantity and unit cost, edits both lines and changes settlement from treasury to bank, then deletes the invoice and verifies linked stock and bank movements are reversed. This improves the local invoice editor; it does not by itself constitute real-company Staging acceptance, cloud purchase invoice posting, or formal COGS.

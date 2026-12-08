@@ -111,10 +111,11 @@ test("Staging owner can sign in and load the cloud purchases workspace without c
       x.name.includes("الحركات اليدوية للخزنة والبنك تتحقق من التاريخ والحساب وتحفظ ذرياً") ||
       x.name.includes("إضافة عميل ومورد تحفظ الأرصدة الافتتاحية الموجبة والسالبة ذرياً") ||
       x.name.includes("التأمين المسترد يعالج مسار الدفع المباشر والخزنة والبنك دون ازدواج") ||
-      x.name.includes("التعديل بمعرف غير موجود لا ينشئ سجلاً جديداً ولا يترك أثراً جانبياً")
+      x.name.includes("التعديل بمعرف غير موجود لا ينشئ سجلاً جديداً ولا يترك أثراً جانبياً") ||
+      x.name.includes("فاتورة شراء متعددة البنود وتعديلها يبدلان المخزون وحركة السداد دون ازدواج")
     );
   });
-  expect(allocationQa).toHaveLength(39);
+  expect(allocationQa).toHaveLength(40);
   expect(allocationQa.filter(x => !x.pass)).toEqual([]);
 
   const settingsNav = page.locator("#sidebar-nav .nav-item").filter({ hasText: "الإعدادات وفحص QA" }).first();

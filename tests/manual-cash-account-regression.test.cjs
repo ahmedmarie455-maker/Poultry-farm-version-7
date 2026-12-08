@@ -171,3 +171,42 @@ test("missing-ID edit/delete QA scenario runs before the in-app QA suite returns
   const returned = html.indexOf("return results;", wrapper);
   assert.ok(wrapper >= 0 && scenario > wrapper && returned > scenario);
 });
+
+test("purchase invoice UI renders and saves multiple item and warehouse lines", () => {
+  const helperStart = html.indexOf("Views._purchaseLineHtml = function(line = {})");
+  const modalStart = html.indexOf("Views._openPurchaseModal = function(purId = null)");
+  const saveStart = html.indexOf("Views._savePurchase = function(purId)");
+  const helperEnd = html.indexOf("Views._openPurchaseModal =", helperStart);
+  const saveEnd = html.indexOf("Views._deletePurchase =", saveStart);
+  assert.ok(helperStart >= 0 && helperEnd > helperStart && modalStart > helperStart && saveStart > modalStart && saveEnd > saveStart);
+  const helper = html.slice(helperStart, helperEnd);
+  const modal = html.slice(modalStart, saveStart);
+  const saver = html.slice(saveStart, saveEnd);
+  assert.match(helper, /data-pur-item/);
+  assert.match(helper, /data-pur-warehouse/);
+  assert.match(modal, /id="f-pur-items"/);
+  assert.match(modal, /Views\._addPurchaseLine\(\)/);
+  assert.match(modal, /this\._purchaseLineHtml\(line\)/);
+  assert.match(saver, /querySelectorAll\("#f-pur-items \.purchase-line"\)/);
+  assert.match(saver, /items,/);
+});
+
+test("multi-line purchase QA checks item-level stock, MWAC, payment-method replacement and deletion", () => {
+  assert.match(html, /V7\.10 QA: فاتورة شراء متعددة البنود وتعديلها يبدلان المخزون وحركة السداد دون ازدواج/);
+  const qaStart = html.indexOf("V7.10 QA: فاتورة شراء متعددة البنود");
+  const qaEnd = html.indexOf("</script>", qaStart);
+  const scenario = html.slice(qaStart, qaEnd);
+  for (const marker of [
+    'items: [',
+    'itemId: "QA-MULTI-A"',
+    'itemId: "QA-MULTI-B"',
+    'paymentMethod: "نقدي (خزنة)"',
+    'paymentMethod: "تحويل بنكي / محفظة"',
+    'TxService.deletePurchase(first.id, db)'
+  ]) assert.ok(scenario.includes(marker), "missing multi-line purchase QA marker: " + marker);
+});
+
+test("Staging browser smoke selects multi-line purchase QA and expects 40 finance scenarios", () => {
+  assert.match(smokeText, /x\.name\.includes\("فاتورة شراء متعددة البنود وتعديلها يبدلان المخزون وحركة السداد دون ازدواج"\)/);
+  assert.match(smokeText, /expect\(allocationQa\)\.toHaveLength\(40\)/);
+});
