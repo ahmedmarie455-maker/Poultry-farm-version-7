@@ -7302,6 +7302,16 @@ Views._restoreSnap = function(snapId) {
 
 /* --- BUILT-IN V5 AUTOMATED REGRESSION & QA ENGINE --- */
 const QAEngine = {
+  _ensureTestAdmin(db) {
+    if (!Array.isArray(db.users) || db.users.length === 0) {
+      db.users = [{
+        id:"QA-ADMIN", username:"qa-admin", name:"QA Admin", role:"مدير البرنامج",
+        databaseRole:"owner", active:true,
+        permissions:{ view:true, add:true, edit:true, delete:true }
+      }];
+    }
+    return db.users[0];
+  },
   async runAll() {
     const results = [];
     const test = async (name, fn) => {
@@ -7538,7 +7548,7 @@ QAEngine.runAll = async function() {
   try {
     const previousUser = AuthService.currentUser;
     const db = createDefaultDB();
-    AuthService.currentUser = db.users[0];
+    AuthService.currentUser = QAEngine._ensureTestAdmin(db);
     try {
       const protectedId = "QA-ITEM-DELETE-HISTORY";
       const emptyId = "QA-ITEM-DELETE-EMPTY";
@@ -7588,7 +7598,7 @@ QAEngine.runAll = async function() {
   try {
     const previousUser = AuthService.currentUser;
     const db = createDefaultDB();
-    AuthService.currentUser = db.users[0];
+    AuthService.currentUser = QAEngine._ensureTestAdmin(db);
     try {
       const ids = {
         capital: "QA-PARTNER-PTX", loan: "QA-PARTNER-LOAN", expense: "QA-PARTNER-EXP",
@@ -8706,7 +8716,7 @@ QAEngine.runAll = async function() {
     const db = createDefaultDB();
     db.suppliers = [{id:"QA-SUPPLIER",name:"QA Supplier"}];
     db.customers = [{id:"QA-CUSTOMER",name:"QA Customer"}];
-    AuthService.currentUser = db.users[0];
+    AuthService.currentUser = QAEngine._ensureTestAdmin(db);
     try { await fn(db); } finally { AuthService.currentUser = previous; }
   };
 
@@ -9575,7 +9585,7 @@ QAEngine.runAll = async function() {
     const db = createDefaultDB();
     db.suppliers = [{id:"QA-SUPPLIER",name:"QA Supplier"}];
     db.customers = [{id:"QA-CUSTOMER",name:"QA Customer"}];
-    AuthService.currentUser = db.users[0];
+    AuthService.currentUser = QAEngine._ensureTestAdmin(db);
     try { await fn(db); } finally { AuthService.currentUser = priorUser; }
   };
 
@@ -9783,7 +9793,7 @@ QAEngine.runAll = async function() {
     const priorDB = window.DB, priorUser = AuthService.currentUser, originalSave = StorageEngine.save;
     const db = createDefaultDB();
     db.items = [{id:"QA-ROLLBACK-ITEM", name:"QA Rollback Item", qty:0, unitCost:0, warehouseId:"WH-1", unit:"كيلو"}];
-    AuthService.currentUser = db.users[0];
+    AuthService.currentUser = QAEngine._ensureTestAdmin(db);
     window.DB = db;
     try {
       const today = Utils.today();
@@ -9830,7 +9840,7 @@ QAEngine.runAll = async function() {
   await add("V7.2: تعديل فاتورة شراء يستبدل حركة المخزون والسداد", async () => {
     const db = createDefaultDB();
     db.items = [{ id:"QA-ITEM", code:"QA-1", name:"علف اختبار", category:"أعلاف", unit:"كيلو", qty:0, unitCost:0, minQty:0, warehouseId:"WH-1" }];
-    const previousUser = AuthService.currentUser; AuthService.currentUser = db.users[0];
+    const previousUser = AuthService.currentUser; AuthService.currentUser = QAEngine._ensureTestAdmin(db);
     try {
       db.suppliers=[{id:"QA-SUPPLIER",name:"QA Supplier"}];
       const first = TxService.savePurchase({ date:Utils.today(), supplierId:"QA-SUPPLIER", items:[{itemId:"QA-ITEM", warehouseId:"WH-1", qty:100, unitPrice:20}], paid:500, paymentMethod:"نقدي (خزنة)" }, db);
@@ -9846,7 +9856,7 @@ QAEngine.runAll = async function() {
   await add("V7.2: حذف فاتورة شراء يعكس المخزون والخزنة", async () => {
     const db = createDefaultDB();
     db.items = [{ id:"QA-ITEM", code:"QA-1", name:"علف اختبار", category:"أعلاف", unit:"كيلو", qty:0, unitCost:0, minQty:0, warehouseId:"WH-1" }];
-    const previousUser = AuthService.currentUser; AuthService.currentUser = db.users[0];
+    const previousUser = AuthService.currentUser; AuthService.currentUser = QAEngine._ensureTestAdmin(db);
     try {
       db.suppliers=[{id:"QA-SUPPLIER",name:"QA Supplier"}];
       const purchase = TxService.savePurchase({ date:Utils.today(), supplierId:"QA-SUPPLIER", items:[{itemId:"QA-ITEM", warehouseId:"WH-1", qty:75, unitPrice:24}], paid:900, paymentMethod:"نقدي (خزنة)" }, db);
@@ -9861,7 +9871,7 @@ QAEngine.runAll = async function() {
   await add("V7.2: تعديل فاتورة بيع يستبدل التحصيل ولا يكرره", async () => {
     const db = createDefaultDB();
     db.cycles = [{ id:"QA-CYCLE", name:"دورة اختبار", initialCount:100, startDate:Utils.today(), status:"نشطة", locked:false, logs:[] }];
-    const previousUser = AuthService.currentUser; AuthService.currentUser = db.users[0];
+    const previousUser = AuthService.currentUser; AuthService.currentUser = QAEngine._ensureTestAdmin(db);
     try {
       db.customers=[{id:"QA-CUSTOMER",name:"QA Customer"}];
       const first = TxService.saveSale({ date:Utils.today(), customerId:"QA-CUSTOMER", cycleId:"QA-CYCLE", birdsCount:20, totalWeightKg:40, pricePerKg:60, paid:1000, paymentMethod:"نقدي (خزنة)" }, db);
@@ -9876,7 +9886,7 @@ QAEngine.runAll = async function() {
   await add("V7.2: حذف فاتورة بيع يعكس التحصيل", async () => {
     const db = createDefaultDB();
     db.cycles = [{ id:"QA-CYCLE", name:"دورة اختبار", initialCount:100, startDate:Utils.today(), status:"نشطة", locked:false, logs:[] }];
-    const previousUser = AuthService.currentUser; AuthService.currentUser = db.users[0];
+    const previousUser = AuthService.currentUser; AuthService.currentUser = QAEngine._ensureTestAdmin(db);
     try {
       db.customers=[{id:"QA-CUSTOMER",name:"QA Customer"}];
       const sale = TxService.saveSale({ date:Utils.today(), customerId:"QA-CUSTOMER", cycleId:"QA-CYCLE", birdsCount:15, totalWeightKg:30, pricePerKg:65, paid:800, paymentMethod:"نقدي (خزنة)" }, db);
@@ -9890,7 +9900,7 @@ QAEngine.runAll = async function() {
     const db = createDefaultDB();
     db.items = [{ id:"QA-ITEM", code:"QA-1", name:"علف اختبار", category:"أعلاف", unit:"كيلو", qty:0, unitCost:0, minQty:0, warehouseId:"WH-1" }];
     const previousUser = AuthService.currentUser; const previousDB = window.DB; const originalSave = StorageEngine.save;
-    AuthService.currentUser = db.users[0]; window.DB = db;
+    AuthService.currentUser = QAEngine._ensureTestAdmin(db); window.DB = db;
     try {
       StorageEngine.save = () => true; // isolate QA data; never write mock data to real localStorage
       db.suppliers=[{id:"QA-SUPPLIER",name:"QA Supplier"}];
@@ -10266,7 +10276,7 @@ QAEngine.runAll = async function() {
   await add("V7.10: دفعات الأطراف تطبّع المبالغ إلى القرش وتطابق دفاتر الطرف والبنك ورأس المال", async () => {
     const previousUser = AuthService.currentUser;
     const db = createDefaultDB();
-    AuthService.currentUser = db.users[0];
+    AuthService.currentUser = QAEngine._ensureTestAdmin(db);
     try {
       db.customers = [{ id: "QA-CENT-CUSTOMER", name: "QA cent customer", openingBalance: 0 }];
       db.suppliers = [{ id: "QA-CENT-SUPPLIER", name: "QA cent supplier", openingBalance: 0 }];
@@ -11449,7 +11459,7 @@ if (typeof QAEngine !== "undefined") {
     try {
       const db = createDefaultDB();
       const priorUser = AuthService.currentUser;
-      AuthService.currentUser = db.users[0];
+      AuthService.currentUser = QAEngine._ensureTestAdmin(db);
       try {
         db.partners = [{ id: "QA-OH-P", name: "Overhead QA Partner" }];
         db.partnerTx = [{ id: "QA-OH-CAP", partnerId: "QA-OH-P", type: "إيداع رأس مال", capitalClass: "opex", amount: 10000 }];
@@ -11474,7 +11484,7 @@ if (typeof QAEngine !== "undefined") {
       const priorUser = AuthService.currentUser;
       const db = createDefaultDB();
       window.DB = db;
-      AuthService.currentUser = db.users[0];
+      AuthService.currentUser = QAEngine._ensureTestAdmin(db);
       try {
         db.partners = [{ id: "QA-PREVIEW-P", name: "Preview Partner" }];
         db.partnerTx = [{ id: "QA-PREVIEW-TX", partnerId: "QA-PREVIEW-P", type: "إيداع رأس مال", capitalClass: "opex", amount: 10000 }];
@@ -11534,7 +11544,7 @@ QAEngine.runAll = async function() {
   try {
     const db = createDefaultDB();
     const previousUser = AuthService.currentUser;
-    AuthService.currentUser = db.users[0];
+    AuthService.currentUser = QAEngine._ensureTestAdmin(db);
     try {
       const warehouseId = (db.warehouses[0] && db.warehouses[0].id) || "WH-QA";
       db.warehouses = [{ id: warehouseId, name: "QA Warehouse" }];
@@ -11600,7 +11610,7 @@ QAEngine.runAll = async function() {
   try {
     await add("V7.16: فاتورة البيع المرتبطة بدورة ترفض تاريخاً خارج الفترة دون آثار مالية", async () => {
       const db = createDefaultDB();
-      AuthService.currentUser = db.users[0];
+      AuthService.currentUser = QAEngine._ensureTestAdmin(db);
       const cycleId = "QA-SALE-DATE-CYCLE";
       db.cycles = [{
         id: cycleId, startDate: "2026-11-01", endDate: "2026-11-30",
@@ -11624,7 +11634,7 @@ QAEngine.runAll = async function() {
 
     await add("V7.16: تعديل فاتورة البيع يتحقق من الدورة الجديدة قبل استبدال آثار التحصيل", async () => {
       const db = createDefaultDB();
-      AuthService.currentUser = db.users[0];
+      AuthService.currentUser = QAEngine._ensureTestAdmin(db);
       const customerId = "QA-SALE-MOVE-CUSTOMER";
       const oldCycleId = "QA-SALE-OLD-CYCLE";
       const newCycleId = "QA-SALE-NEW-CYCLE";
@@ -11656,7 +11666,7 @@ QAEngine.runAll = async function() {
 
     await add("V7.16: تعديل فاتورة البيع لا يتجاوز قفل الدورة القديمة بتغيير رابط الدورة", async () => {
       const db = createDefaultDB();
-      AuthService.currentUser = db.users[0];
+      AuthService.currentUser = QAEngine._ensureTestAdmin(db);
       const oldCycleId = "QA-SALE-CLOSED-OLD";
       const newCycleId = "QA-SALE-OPEN-NEW";
       db.cycles = [
@@ -11699,7 +11709,7 @@ QAEngine.runAll = async function() {
   try {
     const db = createDefaultDB();
     const previousUser = AuthService.currentUser;
-    AuthService.currentUser = db.users[0];
+    AuthService.currentUser = QAEngine._ensureTestAdmin(db);
     try {
       const partnerId = "QA-DIRECT-PARTNER";
       const supplierId = "QA-DIRECT-SUPPLIER";
@@ -11807,7 +11817,7 @@ QAEngine.runAll = async function() {
   try {
     await add("V7.15: فواتير الشراء المرتبطة بالدورة تحترم فترة التشغيل وقفل الإغلاق", async () => {
       const db = createDefaultDB();
-      AuthService.currentUser = db.users[0];
+      AuthService.currentUser = QAEngine._ensureTestAdmin(db);
       const warehouseId = db.warehouses[0] && db.warehouses[0].id || "QA-CYCLE-WH";
       const cycleId = "QA-PUR-CYCLE";
       db.cycles = [{
