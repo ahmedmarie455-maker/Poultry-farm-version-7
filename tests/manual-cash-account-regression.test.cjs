@@ -129,5 +129,5 @@ test("refundable deposits are cash inflows; only withdrawals and capital returns
   const service = html.slice(start, end);
   assert.match(service, /const isOut = rec\.type\.includes\("سحب"\) \|\| rec\.type === "رد رأس مال"/);
   assert.doesNotMatch(service, /rec\.type\.includes\("رد"\)\s*;/);
-  assert.match(service, /type:"تأمين مسترد"/);
+  assert.match(service, /direction: isOut \? "out" : "in"/);
 });
