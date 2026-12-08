@@ -43,25 +43,23 @@ test("Personal Farm root and cloud Staging intentionally use separate app shells
   }
 });
 
-test("PWA launcher, touch, and browser icons use the signed Mar3y Arabic artwork at their declared dimensions", () => {
-  const dimensions = {
-    "icons/icon-192.png": [192, 192],
-    "icons/icon-512.png": [512, 512],
-    "icons/apple-touch-icon.png": [180, 180],
-    "icons/favicon-32.png": [32, 32]
-  };
-  for (const [path, expected] of Object.entries(dimensions)) {
-    assert.deepEqual(pngDimensions(path), expected, path + " dimensions must match its platform slot");
-  }
+test("PWA launcher and browser icons use the approved Ahmed Marei signature artwork", () => {
   const manifest = JSON.parse(fs.readFileSync("manifest.webmanifest", "utf8"));
-  assert.deepEqual(
-    manifest.icons.map(icon => [icon.src, icon.sizes]),
-    [["./icons/icon-192.png", "192x192"], ["./icons/icon-512.png", "512x512"]]
-  );
+  assert.deepEqual(manifest.icons, [{ src: "./icons/mar3y-logo.svg", sizes: "any", type: "image/svg+xml", purpose: "any" }]);
   const svg = fs.readFileSync("icons/mar3y-logo.svg", "utf8");
-  assert.match(svg, /href="\.\/icon-192\.png"/);
+  assert.match(svg, /href="\\.\\/apple-touch-icon\\.png"/);
+  const apple = fs.readFileSync("icons/apple-touch-icon.png");
+  assert.equal(apple.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+  assert.deepEqual([apple.readUInt32BE(16), apple.readUInt32BE(20)], [180, 180]);
+  const html = fs.readFileSync("index.html", "utf8");
+  assert.ok(html.includes('./icons/mar3y-logo.svg'));
+  assert.ok(html.includes('./icons/apple-touch-icon.png'));
+  assert.doesNotMatch(html, /icons\\/(?:icon-192|icon-512|favicon-32)\\.png/);
   const worker = fs.readFileSync("sw.js", "utf8");
-  assert.match(worker, /CACHE_VERSION\s*=\s*['"]mar3y-erp-v29['"]/);
+  assert.match(worker, /CACHE_VERSION\\s*=\\s*['"]mar3y-erp-v30['"]/);
+  assert.ok(worker.includes("./icons/mar3y-logo.svg"));
+  assert.ok(worker.includes("./icons/apple-touch-icon.png"));
+  assert.doesNotMatch(worker, /icons\\/(?:icon-192|icon-512|favicon-32)\\.png/);
 });
 
 test("Staging PWA manifest and service worker remain isolated from Production cache", () => {
@@ -70,7 +68,7 @@ test("Staging PWA manifest and service worker remain isolated from Production ca
   assert.equal(manifest.scope, "./");
 
   const worker = fs.readFileSync("staging/sw.js", "utf8");
-  assert.match(worker, /CACHE_VERSION\s*=\s*['"]mar3y-staging-erp-v5['"]/);
+  assert.match(worker, /CACHE_VERSION\s*=\s*['"]mar3y-staging-erp-v6['"]/);
   assert.match(worker, /key\.startsWith\(['"]mar3y-staging-erp-['"]\)/);
   assert.doesNotMatch(worker, /mar3y-erp-v25/);
 

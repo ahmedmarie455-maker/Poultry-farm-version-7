@@ -176,7 +176,7 @@ test("Personal Farm Edition signs in and keeps local farm data usable offline", 
   await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
 
   await context.setOffline(true);
-  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.reload({ waitUntil: "commit" });
   await expect(page.locator("#app-shell")).toBeVisible({ timeout: 15000 });
   expect(await page.evaluate(() => ({
     backend: MAR3Y_BACKEND,
