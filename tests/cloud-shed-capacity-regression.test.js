@@ -4,13 +4,14 @@ const fs = require("node:fs");
 
 const html = fs.readFileSync("index.html", "utf8");
 const migration = fs.readFileSync(
-  "supabase/migrations/20261208134550_allow_actual_cycle_count_within_current_shed_capacity.sql",
+  "supabase/migrations/20261208135039_require_registered_shed_capacity_for_cycle_start.sql",
   "utf8"
 );
 
 test("cycle start uses current shed capacity, not planned flock size", () => {
   assert.match(migration, /select capacity_birds into v_capacity[\s\S]*from public\.sheds/i);
   assert.match(migration, /p_actual_initial_birds > v_capacity/);
+  assert.match(migration, /v_capacity is null or v_capacity <= 0/);
   assert.doesNotMatch(migration, /p_actual_initial_birds > v_cycle\.planned_birds/);
   assert.match(migration, /planned_start_date[\s\S]*p_started_on < v_cycle\.planned_start_date/);
   assert.match(migration, /set search_path = pg_catalog, auth, pg_temp/);
