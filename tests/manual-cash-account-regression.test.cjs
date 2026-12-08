@@ -129,6 +129,16 @@ test("exported management P&L declares that it is not a final accrual statement"
   assert.match(report, /ليس قائمة استحقاق نهائية/);
 });
 
+
+test("party opening balance form explains positive and negative balance signs", () => {
+  const start = html.indexOf("Views._openPartyModal = function(kind)");
+  const end = html.indexOf("Views._saveParty = function(kind)", start);
+  assert.ok(start >= 0 && end > start, "party opening balance form must exist");
+  const form = html.slice(start, end);
+  assert.match(form, /الرصيد الموجب: العميل مدين للشركة \/ الشركة مدينة للمورد/);
+  assert.match(form, /الرصيد السالب: دفعة مقدمة من العميل أو دفعة مقدمة للمورد/);
+});
+
 test("party statement discloses that later payments are not allocated to individual invoices", () => {
   const start = html.indexOf("Views._openPartyStatement = function(kind, partyId)");
   const end = html.indexOf("/* === VIEW 9", start);
