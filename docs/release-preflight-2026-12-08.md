@@ -202,3 +202,20 @@ The existing Production cycle and accounting data must be preserved. The stock-m
 5. Produce and restore-test a fresh Production backup before any migration execution.
 
 This is a catalog-level diff, not a migration rehearsal, backup proof, or release approval. Production remains unchanged; no migration was applied.
+## 11. Confirmed live function-body drift — production-cycle start
+
+A further read-only comparison of live PostgreSQL function definitions found a behavioral mismatch not explained by the 17 pending Staging migrations.
+
+- Production and Staging both record migration 20261203214821 (add_actual_cycle_stocking_and_start_workflow), and the stored migration statement in both databases matches the repository file byte-for-byte.
+- Despite that identical applied migration statement, the live public.start_production_cycle(uuid,date,integer) function bodies differ.
+- Production currently enforces the registered shed capacity, but does not enforce planned_start_date or planned_birds.
+- Staging enforces planned_start_date and planned_birds, but does not enforce registered shed capacity.
+- The later pending function-hardening migration only changes search_path; it does not reconcile this body difference. Applying the 17 Staging-only migrations will therefore not, by itself, make this function behavior match.
+
+The current Production cycle is CYCLE 1 / 2026, status planned, planned_start_date 2026-12-03, planned_birds 2,500, assigned to SHED-01 with capacity 10,000. This makes the mismatch operationally relevant: Production's current function could accept an actual flock larger than the planned 2,500 (up to shed capacity), while Staging would reject it; Production also does not enforce the planned start-date lower bound that Staging enforces.
+
+The Staging-only journal-posting function difference is expected: migration 20261204180145 adds successful retry behavior after an already-posted journal. The start-production-cycle body difference is not accounted for by that migration or any of the 17 pending migration files.
+
+**Required resolution:** determine the intended rule for cycle activation before cutover. In particular, decide whether actual birds must be bounded by planned_birds, shed capacity, or both, and whether the actual start date must not precede planned_start_date. Then create a new explicit corrective migration, test all boundary cases in Staging, and include it in the Production-like rehearsal. Do not assume the existing 17 migrations resolve this drift.
+
+This is a confirmed live function-definition drift, not a speculative risk. No function was changed in either environment.
