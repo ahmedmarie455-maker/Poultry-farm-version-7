@@ -3580,7 +3580,8 @@ const TxService = {
           }
         }
       }
-      const isOut = rec.type.includes("سحب") || rec.type.includes("رد");
+      // "تأمين مسترد" is a refundable deposit contribution (cash in), not a capital refund.
+      const isOut = rec.type.includes("سحب") || rec.type === "رد رأس مال";
       if (rec.accountMethod !== "مباشر") {
         this._postCashEffect(d, {
           method: rec.accountMethod, accountId: rec.accountId,

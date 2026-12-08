@@ -121,3 +121,13 @@ test("Staging browser smoke selects refundable deposit routing QA and updates it
   assert.match(smokeText, /x\.name\.includes\("التأمين المسترد يعالج مسار الدفع المباشر والخزنة والبنك دون ازدواج"\)/);
   assert.match(smokeText, /expect\(allocationQa\)\.toHaveLength\(38\)/);
 });
+
+test("refundable deposits are cash inflows; only withdrawals and capital returns are cash outflows", () => {
+  const start = html.indexOf("savePartnerTx(data, db = window.DB)");
+  const end = html.indexOf("deletePartnerTx(id, db = window.DB)", start);
+  assert.ok(start >= 0 && end > start, "partner transaction service must exist");
+  const service = html.slice(start, end);
+  assert.match(service, /const isOut = rec\.type\.includes\("سحب"\) \|\| rec\.type === "رد رأس مال"/);
+  assert.doesNotMatch(service, /rec\.type\.includes\("رد"\)\s*;/);
+  assert.match(service, /type:"تأمين مسترد"/);
+});
