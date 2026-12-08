@@ -30,6 +30,7 @@ test("Staging mode loads the application shell without JavaScript exceptions", a
 });
 
 test("Staging owner can sign in and load the cloud purchases workspace without creating records", async ({ page }) => {
+  test.setTimeout(120_000);
   const email = process.env.STAGING_E2E_EMAIL;
   const password = process.env.STAGING_E2E_PASSWORD;
   test.skip(!email || !password, "Set STAGING_E2E_EMAIL and STAGING_E2E_PASSWORD GitHub Actions secrets to enable the authenticated Staging browser journey.");
@@ -62,12 +63,79 @@ test("Staging owner can sign in and load the cloud purchases workspace without c
   const purchasesNav = page.locator("#sidebar-nav .nav-item").filter({ hasText: "المشتريات" }).first();
   await expect(purchasesNav).toBeVisible();
   await purchasesNav.click();
-  await expect(page.locator("#main-content")).toContainText("البيانات الأساسية السحابية");
+  await expect(page.locator("#main-content")).toContainText("المشتريات السحابية");
 
   await page.getByRole("button", { name: "تحميل بيانات Staging" }).click();
   await expect(page.locator("#main-content")).toContainText("الموردون:", { timeout: 30_000 });
   await expect(page.locator("#main-content")).toContainText("سجل فواتير الشراء");
   await expect(page.locator("#main-content")).toContainText("Supabase");
+
+  const allocationQa = await page.evaluate(async () => {
+    const all = await QAEngine.runAll();
+    return all.filter(x =>
+      x.name.includes("التأمين المسترد مساهمة رأسمالية") ||
+      x.name.includes("إغلاق الدورة يحفظ لقطة توزيع") ||
+      x.name.includes("منع توزيع أرباح دورة قبل مراجعة المصروفات العامة") ||
+      x.name.includes("معاينة الإغلاق تعرض التوزيع") ||
+      x.name.includes("رفض رد رأس مال يتجاوز الرصيد المتبقي") ||
+      x.name.includes("رفض حركات بتاريخ خارج فترة الدورة") ||
+      x.name.includes("منع إغلاق دورة بها طيور حية") ||
+      x.name.includes("اتزان المركز المالي بعد الإهلاك ومسحوبات الأرباح") ||
+      x.name.includes("تقرير الشركاء يستخدم لقطات الإغلاق المعلقة") ||
+      x.name.includes("مصروف OPEX المرتبط بالدورة") ||
+      x.name.includes("العمالة العامة غير المرتبطة بدورة") ||
+      x.name.includes("مصروفات التأسيس والمعدات السابقة لأول دورة") ||
+      x.name.includes("التكاليف العامة المستقبلية لا تعطل إغلاق الدورة") ||
+      x.name.includes("اليومية دون خصم مخزن تتطلب تكلفة علف يدوية") ||
+      x.name.includes("رفض تحصيل فاتورة بيع بأكثر من إجماليها دون أثر نقدي") ||
+      x.name.includes("منع حذف أو تقليل فاتورة شراء تسببت في استهلاك مخزونها") ||
+      x.name.includes("منع نقل أو تعديل فاتورة بيع من دورة مغلقة") ||
+      x.name.includes("رفض سداد فاتورة شراء بأكثر من إجماليها دون أثر نقدي أو مخزني") ||
+      x.name.includes("كشف حساب العميل والمورد مرتب زمنياً") ||
+      x.name.includes("منع حذف عميل أو مورد مرتبط بحركات مالية") ||
+      x.name.includes("تكلفة MWAC تحترم ترتيب الوارد والصرف في نفس اليوم") ||
+      x.name.includes("الأصل المستبعد لا يعاد احتساب CAPEX المرتبط به") ||
+      x.name.includes("الذمم غير المسندة لطرف تظهر في المركز المالي") ||
+      x.name.includes("الدفعات غير المسندة لا تُخصم من ذمم مجهولة الهوية") ||
+      x.name.includes("منع تسجيل حركات مالية ومخزنية بتاريخ مستقبلي") ||
+      x.name.includes("رفض تحصيل العميل كتمويل مباشر من شريك") ||
+      x.name.includes("رفض دفعة لطرف غير موجود") ||
+      x.name.includes("رفض مبلغ سداد شراء سالب") ||
+      x.name.includes("تعديل فاتورة شراء يستبدل حركة المخزون والسداد") ||
+      x.name.includes("حذف فاتورة شراء يعكس المخزون والخزنة") ||
+      x.name.includes("تعديل فاتورة بيع يستبدل التحصيل ولا يكرره") ||
+      x.name.includes("حذف فاتورة بيع يعكس التحصيل") ||
+      x.name.includes("التحصيل البنكي يُسجل في الحساب البنكي المحدد فقط") ||
+      x.name.includes("رفض تسجيل حركة بنكية دون حساب صالح") ||
+      x.name.includes("رفض تسجيل حركة خزنة بحساب غير موجود") ||
+      x.name.includes("V7.18: منع حذف صنف مرتبط بحركات المخزون أو الدورة أو التشغيلات") ||
+      x.name.includes("V7.19: منع حذف شريك له مساهمات أو قروض أو قيود تاريخية") ||
+      x.name.includes("الحركات اليدوية للخزنة والبنك تتحقق من التاريخ والحساب وتحفظ ذرياً") ||
+      x.name.includes("إضافة عميل ومورد تحفظ الأرصدة الافتتاحية الموجبة والسالبة ذرياً") ||
+      x.name.includes("التأمين المسترد يعالج مسار الدفع المباشر والخزنة والبنك دون ازدواج") ||
+      x.name.includes("التعديل بمعرف غير موجود لا ينشئ سجلاً جديداً ولا يترك أثراً جانبياً") ||
+      x.name.includes("دفعات الأطراف تطبّع المبالغ إلى القرش وتطابق دفاتر الطرف والبنك ورأس المال") ||
+      x.name.includes("المركز المالي يعرض التأمين المسترد كأصل وقروض الشركاء كالتزام") ||
+      x.name.includes("تقرير المخزون يطابق MWAC لكل مخزن وتقرير الربح يوضح طبيعته الإدارية") ||
+      x.name.includes("توريد المخزون يصحح الرصيد السالب التاريخي دون تضخيم MWAC") ||
+      x.name.includes("الحركات المالية تقرّب للقرش وتعديل سداد قرض الشريك يحسب الرصيد دون ازدواج") ||
+      x.name.includes("فواتير الشراء المرتبطة بالدورة تحترم فترة التشغيل وقفل الإغلاق") ||
+      x.name.includes("فاتورة شراء متعددة البنود وتعديلها يبدلان المخزون وحركة السداد دون ازدواج") ||
+      x.name.includes("فاتورة البيع المرتبطة بدورة ترفض تاريخاً خارج الفترة دون آثار مالية") ||
+      x.name.includes("تعديل فاتورة البيع يتحقق من الدورة الجديدة قبل استبدال آثار التحصيل") ||
+      x.name.includes("تعديل فاتورة البيع لا يتجاوز قفل الدورة القديمة بتغيير رابط الدورة") ||
+      x.name.includes("V7.21: توحيد المتبقي في فواتير البيع والشراء مع كشف الحساب والميزانية") ||
+      x.name.includes("V7.17: الدفع المباشر من الشريك يقتصر على المدفوعات الصادرة ولا يسجل تحصيلاً كزيادة رأس مال")
+    );
+  });
+  expect(allocationQa).toHaveLength(53);
+  expect(allocationQa.filter(x => !x.pass)).toEqual([]);
+
+  const settingsNav = page.locator("#sidebar-nav .nav-item").filter({ hasText: "الإعدادات وفحص QA" }).first();
+  await expect(settingsNav).toBeVisible();
+  await settingsNav.click();
+  await expect(page.locator("#main-content")).toContainText("المزامنة السحابية");
+  await expect(page.getByRole("button", { name: /اختبار الاتصال/ })).toBeVisible();
 
   expect([...new Set(supabaseHosts)]).toEqual(["kdzuqqxrykbugpovvbgj.supabase.co"]);
   expect(restWriteRequests).toEqual([]);

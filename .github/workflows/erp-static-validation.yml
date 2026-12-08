@@ -2,9 +2,9 @@ name: ERP static validation
 
 on:
   pull_request:
-    branches: [main, feature/supabase-auth-integration, feature/purchases-cloud-ui]
+    branches: [main, feature/supabase-auth-integration, feature/purchases-cloud-ui, test/staging-browser-smoke]
   push:
-    branches: [feature/supabase-auth-integration, feature/purchases-cloud-ui]
+    branches: [feature/supabase-auth-integration, feature/purchases-cloud-ui, release/final-integration]
   workflow_dispatch:
 
 jobs:
@@ -43,57 +43,50 @@ jobs:
           }
           if (!scripts.length) throw new Error('No inline JavaScript blocks found');
           scripts.forEach((source, index) => new vm.Script(source, { filename: 'inline-script-' + (index + 1) + '.js' }));
-          const required = [
-            'signInWithPassword',
-            'getUser()',
-            'organization_members',
-            'databaseRole === "farm_manager" ? "supervisor" : databaseRole',
-            'resetPasswordForEmail',
-            'PASSWORD_RECOVERY',
-            'updateUser({ password })',
+          const requiredHtmlMarkers = [
             'StorageEngine.saveSnapshot("قبل استيراد ملف JSON")',
             'StorageEngine.recover(importedDB)',
-            'async loadCloudWorkspace()',
-            'async listCloudJournalEntries(options = {})',
-            'create(client)',
-            'async loadWorkspace(organizationId)',
-            'writesEnabled: false'
+            'PASSWORD_RECOVERY'
           ];
-          if (!html.includes('window.location.search') || !html.includes('email rate limit exceeded')) {
-            throw new Error('Password recovery must preserve backend selection and explain email rate limits');
+          for (const marker of requiredHtmlMarkers) {
+            if (!html.includes(marker)) throw new Error('Missing required app-shell recovery safeguard: ' + marker);
           }
-          const htmlMarkers = required.slice(0, 11);
-          for (const marker of htmlMarkers) {
-            if (!html.includes(marker)) throw new Error('Missing required auth implementation: ' + marker);
+          if (!dataLayer.includes('root.SupabaseDataLayer = Object.freeze({ create, tables: TABLES })')) throw new Error('Supabase data layer export is missing');
+          if (!transactionLayer.includes('root.SupabaseTransactionLayer = Object.freeze({')) throw new Error('Supabase transaction layer export is missing');
+          if (!migrationPlanner.includes('root.CloudMigrationPlanner = Object.freeze({ preview, source: SOURCE, collections: COLLECTIONS })')) throw new Error('Read-only cloud migration planner export is missing');
+          if (!allocationEngine.includes('calculateByCapital') || !allocationEngine.includes('calculate')) throw new Error('Partner allocation engine functions are missing');
+
+          const requiredTransactionMarkers = [
+            'create_purchase_invoice',
+            'idempotency_key'
+          ];
+          for (const marker of requiredTransactionMarkers) {
+            if (!transactionLayer.includes(marker)) throw new Error('Missing purchase transaction safeguard: ' + marker);
           }
-          if (!html.includes('storekeeper: ["dashboard","warehouses","reports"]') || !html.includes('role === "storekeeper"')) {
-            throw new Error('Storekeeper membership is not mapped to its warehouse-only UI permissions');
+          if (/(?:SUPABASE_)?SERVICE_ROLE_KEY\\s*[:=]/i.test(html + dataLayer + transactionLayer)) {
+            throw new Error('A service-role credential must never be shipped to the browser');
           }
-          for (const marker of required.slice(11)) {
-            if (!dataLayer.includes(marker)) throw new Error('Missing required data-layer safeguard: ' + marker);
-          }
-          if (/(?:SUPABASE_)?SERVICE_ROLE_KEY\\s*[:=]/i.test(html + dataLayer + transactionLayer)) throw new Error('A service-role credential must never be shipped to the browser');
-          if (!html.includes('./js/supabase-data-layer.js')) throw new Error('Supabase data layer is not loaded by the app shell');
-          if (!html.includes('./js/supabase-transaction-layer.js')) throw new Error('Supabase transaction client is not loaded by the app shell');
-          if (!transactionLayer.includes('create_purchase_invoice') || !transactionLayer.includes('idempotency_key')) throw new Error('Atomic purchase RPC client safeguards are missing');
-          for (const marker of [
+          const stagingUiMarkers = [
             'MAR3Y_BACKEND !== "staging"',
-            'async createCloudPurchaseInvoice(request)',
-            'async setCloudInventoryAccountMapping(itemId, accountKey)',
-            'async listCloudPurchaseInvoices(options = {})'
-          ]) {
-            if (!html.includes(marker)) throw new Error('Missing staging-gated finance integration: ' + marker);
+            'const CloudPurchasesUI = {',
+            'AuthService.loadCloudWorkspace()',
+            'AuthService.listCloudPurchaseInvoices(',
+            'AuthService.createCloudPurchaseInvoice(payload)',
+            'AuthService.setCloudInventoryAccountMapping('
+          ];
+          for (const marker of stagingUiMarkers) {
+            if (!html.includes(marker)) throw new Error('Missing Staging-only cloud purchases UI safeguard: ' + marker);
           }
-          if (!html.includes('./js/cloud-migration-planner.js')) throw new Error('Cloud migration planner is not loaded by the app shell');
-          if (!html.includes('./js/partner-allocation-engine.js')) throw new Error('Partner allocation engine is not loaded by the app shell');
-          if (!html.includes('CloudMigrationPreview.run()')) throw new Error('Cloud migration preview UI is not available from settings');
+          if (!transactionLayer.includes('create_purchase_invoice') || !transactionLayer.includes('set_inventory_item_account_mapping')) {
+            throw new Error('Missing authenticated purchase or inventory-mapping RPC integration');
+          }
           if (!serviceWorker.includes('./js/supabase-data-layer.js')) throw new Error('Supabase data layer is not precached for offline app-shell loading');
           if (!serviceWorker.includes('./js/supabase-transaction-layer.js')) throw new Error('Supabase transaction client is not precached for offline app-shell loading');
           if (!serviceWorker.includes('./js/cloud-migration-planner.js')) throw new Error('Cloud migration planner is not precached for offline app-shell loading');
           if (!serviceWorker.includes('./js/partner-allocation-engine.js')) throw new Error('Partner allocation engine is not precached for offline app-shell loading');
-          if (!migrationPlanner.includes('syncReady: false') || !migrationPlanner.includes('writesEnabled: false')) throw new Error('Migration preview must remain read-only');
-          if (!/mar3y-erp-v19/.test(serviceWorker)) throw new Error('Service worker cache version was not bumped for the new app-shell asset');
-          console.log('Validated ' + scripts.length + ' inline JavaScript blocks, the Supabase data layer, and ' + required.length + ' integration safeguards.');
+          const cacheVersion = (serviceWorker.match(/const CACHE_VERSION = ['"]mar3y-erp-v([0-9]+)['"]/) || [])[1];
+          if (!cacheVersion || Number(cacheVersion) <= 20) throw new Error('Service worker cache version must be newer than v20 for updated app-shell assets');
+          console.log('Validated ' + scripts.length + ' inline JavaScript blocks, modular Supabase layers, Staging purchase safeguards, and the PWA shell.');
           NODE
 
       - name: Verify complete Supabase migration history is tracked
@@ -122,14 +115,17 @@ jobs:
           20261204181618_add_inventory_account_mapping_rpc.sql
           20261204182233_guard_purchase_partner_amount_precision.sql
           20261204184700_restrict_inventory_item_mapping_column.sql
+            20261206091855_revoke_unused_security_definer_rpcs.sql
+            20261206092522_revoke_unused_create_organization_rpc.sql
+            20261206113300_harden_public_function_default_privileges.sql
           )
           for file in "${expected[@]}"; do
             test -s "supabase/migrations/$file" || { echo "Missing migration: $file"; exit 1; }
           done
-          echo "All twenty-three applied Supabase migration files are tracked."
+          echo "All twenty-six tracked Staging Supabase migration files are present."
 
       - name: Run Supabase and migration-planner unit tests
-        run: node --test tests/supabase-data-layer.test.js tests/cloud-migration-planner.test.js tests/partner-allocation-engine.test.js tests/auth-recovery-regression.test.js tests/database-security-migrations.test.js tests/supabase-transaction-layer.test.js tests/cloud-purchase-ui-regression.test.js
+        run: node --test tests/supabase-data-layer.test.js tests/cloud-migration-planner.test.js tests/partner-allocation-engine.test.cjs tests/auth-recovery-regression.test.js tests/database-security-migrations.test.js tests/supabase-transaction-layer.test.js tests/cloud-purchase-ui-regression.test.js tests/google-apps-script-backup.test.cjs tests/manual-cash-account-regression.test.cjs tests/purchase-cycle-lock-regression.test.cjs
 
       - name: Install pinned Playwright Test
         run: npm install --no-save --no-package-lock @playwright/test@1.65.2

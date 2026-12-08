@@ -197,3 +197,53 @@ Supported journal:
 This does not represent a company cash/bank payment. The cloud treasury account mapping and payment allocation model are not ready, so cash/bank-funded purchases are not supported by this RPC. Partner-funded portion plus supplier-credit portion must equal the invoice total. The same idempotency key and same payload replay the original document; a changed payload with the same key is rejected.
 
 The purchase RPC, inventory mapping RPC, and supporting indexes are Staging-only. The legacy Purchases screen has not been wired to this RPC, so normal app entries still remain local. Never use this narrow slice as evidence that the full financial posting policy is approved or live in Production.
+
+
+## 11. Legacy customer/supplier ledger boundary — invoice allocation not implemented
+
+The current local customer/supplier ledger supports party-level balances and chronological statements. Initial amounts paid on an invoice are stored on that invoice; later receipts/payments are stored as separate `partyPayments` rows linked to the customer or supplier, and their cash/bank/partner funding effects are linked to the payment record.
+
+**This is not invoice-level payment allocation.** A later payment reduces the party's aggregate balance, but the app does not store an allocation from that payment to one or more specific invoices. It therefore cannot reliably report which invoice a later payment settled or each invoice's remaining balance after later payments. The statement shows the invoice and payment as separate account-level movements. Users should put a relevant invoice reference in the payment notes, but that note is not an allocation or proof of settlement of that invoice.
+
+The current party-payment screen also has no dedicated edit/void workflow. Review the amount, date, party, method and cash/bank account before saving.
+
+Party-payment amounts are normalized to two decimal places before the party row and its linked cash/bank/partner funding effect are persisted. Amounts that round to zero are rejected, preventing a sub-cent entry from appearing as zero in reports while leaving a hidden ledger movement. Regression coverage checks that customer receipts, supplier bank payments and supplier payments funded directly by a partner reconcile to the corresponding party balance, bank balance and partner capital without creating a fictitious cash movement. Do not represent the legacy party-payment ledger as a full receivables/payables subledger with invoice settlement.
+
+A future invoice-allocation implementation needs an explicit allocation record per payment/invoice pair, validation against the party and invoice, protections for edits/deletions of invoices that have allocations, and a reviewed correction/reversal workflow. It must preserve the existing account-level opening balances and advances, and must not double-count amounts already stored in an invoice's `paid` field. Do not silently invent FIFO allocation or automatically distribute a payment across invoices without an approved rule.
+
+
+## 12. Refundable partner deposits — correct cash path
+
+Under the confirmed policy, a refundable company deposit funded by a partner is an identifiable company asset and a partner capital contribution. There are two valid cash paths:
+
+- **Partner pays the landlord directly:** record the refundable deposit with `accountMethod = مباشر`. This records the deposit asset and partner capital; do not create a fictitious company cash/bank receipt or a second outgoing company movement.
+- **The partner first transfers the money into company custody:** record the refundable-deposit contribution against the actual treasury or bank account, then record one separate outgoing cash/bank movement when the company pays the landlord. The outgoing movement should include a clear note/reference such as the landlord, deposit purpose and receipt number. Do not leave the incoming money recorded as available company cash after it has been paid away, and do not record the outgoing payment twice.
+
+The partner transaction screen displays this distinction when `تأمين مسترد` is selected. The in-app QA covers the direct route and both treasury and bank two-step routes, including the resulting cash/bank balances, partner capital, deposit asset and Balance Sheet variance. This is a local-ledger control; it does not create a formal cloud journal or a landlord sub-ledger.
+
+
+## 13. Missing-target edit/delete guards
+
+Financial transaction services must not turn an edit request with an unknown record ID into a new record under edit permission. Purchase, sales, expense, other-revenue, daily-labor, partner-transaction and partner-loan edit paths now reject missing targets before writing linked cash, stock or audit records. Sale deletion likewise rejects a missing invoice rather than recording a successful no-op deletion. These checks prevent mislabeled audit events and accidental duplicate financial documents. An isolated in-app QA scenario verifies rejection and a byte-for-byte unchanged set of affected records and linked ledgers.
+
+
+## 14. Multi-line local purchase invoices
+
+The local purchase editor now supports one or more invoice lines. Each line carries its own item, warehouse, quantity and unit price; the invoice total is recalculated from the line totals. Editing an existing invoice reopens all saved lines. The existing transaction service remains the single write path, recalculating MWAC and replacing the invoice's linked cash/bank/partner settlement rather than posting a duplicate.
+
+The in-app QA scenario creates a two-line invoice, checks each item's quantity and unit cost, edits both lines and changes settlement from treasury to bank, then deletes the invoice and verifies linked stock and bank movements are reversed. This improves the local invoice editor; it does not by itself constitute real-company Staging acceptance, cloud purchase invoice posting, or formal COGS.
+
+The local Balance Sheet presentation shows refundable company deposits funded by partners under assets (`refundableDepositsAsset`) and outstanding partner loans under liabilities (`partnerLoansLiability`).
+
+The customer/supplier opening-balance form explains its sign convention: positive means a customer receivable or supplier payable; negative means a customer advance or supplier prepayment. The active payables view must not present refundable partner-funded deposits as liabilities. Its third KPI now reports customer advances (including unassigned advances) instead. Partner capital transactions, expenses, other revenues, partner loans and linked cash effects are normalized to two decimal places before saving; values that round to zero are rejected. Editing a partner-loan repayment checks the outstanding amount excluding the repayment row being replaced, then replaces the old linked bank/cash effect. This avoids false rejection of a valid increase and avoids duplicate funding movements. Chronological MWAC receipts first offset any pre-existing negative quantity in that warehouse; only the receipt quantity remaining after covering the negative balance contributes to the value of positive on-hand stock. This prevents a historical shortage from inflating the unit cost of the physical stock that remains. The historical negative-stock warning is retained for review. This is an inventory-valuation correction only; it does not post formal COGS or resolve the still-open COGS/accounting policy. Inventory exports now emit one row per item/warehouse using that warehouse's chronological MWAC quantity, average cost and value; legacy items without warehouse movement history retain their recorded item quantity/cost in a fallback row. The exported management P&L explicitly labels itself as an estimate, not a final accrual statement or audited accounts. Under the confirmed policy, a refundable deposit remains a company asset funded by partner capital; it is not recorded as a company liability solely because it is refundable to the landlord. The visible statement component rows include both balances so users can reconcile the displayed totals.
+
+## Cycle-linked local purchase controls — 8 December 2026
+
+A purchase invoice assigned to a production cycle must now reference an existing cycle that is open and unlocked, and its invoice date must fall within that cycle's permitted operating dates. Editing a previously cycle-linked purchase checks the original cycle before removing or replacing any invoice-linked stock or cash effects; an invoice from a closed/locked cycle cannot be edited even if the submitted replacement payload attempts to remove or change the cycle link. Deletion likewise checks the invoice's cycle before removing the invoice, linked stock movements, or settlement effects. Purchases left unassigned to a cycle remain valid for whole-farm purchases such as equipment and pre-opening purchases; those records are not forced into Cycle 1.
+
+The in-app V7.15 QA scenario covers out-of-period rejection, a valid in-period invoice, rejection of new/edit/delete operations after cycle closure, and preservation of the original invoice and inventory value after rejected operations. The authenticated Staging browser smoke selects this scenario as part of the 46 Finance QA checks. This is a local purchase-ledger control and does not change the separate Staging cloud-purchase RPC workflow or create formal COGS postings.
+
+
+## Direct partner settlement direction — V7.17
+
+A direct partner payment records that the partner paid a company obligation on the company's behalf. It is therefore an outgoing funding/settlement path only (for example, a supplier payment or company expense) and increases the partner's contributed capital without inventing a company cash or bank receipt. It must not be used to record a customer collection, sales receipt, other revenue, or any incoming cash-effect transaction. Incoming customer/sales/revenue receipts must use an actual company treasury or bank account; a partner capital contribution is recorded separately when applicable. The transaction helper and the sales/revenue services enforce this boundary atomically.
