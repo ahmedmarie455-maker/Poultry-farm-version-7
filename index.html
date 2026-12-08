@@ -3811,6 +3811,22 @@ const TxService = {
     }, "حذف عمالة يومية", id, db);
   },
 
+  deleteEmployee(id, db = window.DB) {
+    AuthService.assert("delete", "hr");
+    const employeeLabel = String(((db.employees || []).find(x => x.id === id) || {}).name || id);
+    return this.runAtomic(d => {
+      const employee = (d.employees || []).find(x => x.id === id);
+      if (!employee) throw new Error("الموظف غير موجود.");
+      const references = (d.dailyLabor || []).filter(labor =>
+        labor.employeeId === id || labor.workerId === id || labor.employee_id === id
+      );
+      if (references.length) {
+        throw new Error("لا يمكن حذف الموظف لوجود " + references.length + " سجل عمالة يومية مرتبط به. احتفظ بالسجل التاريخي أو صحّح ربطه أولاً.");
+      }
+      d.employees = (d.employees || []).filter(x => x.id !== id);
+      return true;
+    }, "حذف موظف", employeeLabel, db);
+  },
   /* -- MANUAL STOCK ADJUSTMENT -- */
   adjustStock(data, db = window.DB) {
     AuthService.assert("edit", "warehouses");
@@ -6337,7 +6353,7 @@ Views.hr = function() {
             ${DB.employees.map(e => `<tr>
               <td><strong>${Utils.esc(e.name)}</strong></td><td>${Utils.esc(e.role)}</td><td class="num">${Utils.esc(e.phone||"-")}</td>
               <td class="num"><strong>${Utils.fmtMoney(e.monthlySalary)}</strong></td><td>${Utils.esc(e.notes||"-")}</td>
-              <td>${canDel ? `<button class="btn btn-danger btn-xs" onclick="DB.employees=DB.employees.filter(x=>x.id!=='${Utils.esc(e.id)}'); StorageEngine.save(DB); App.render()">حذف</button>` : ""}</td>
+              <td>${canDel ? `<button class="btn btn-danger btn-xs" onclick="Views._deleteEmp('${Utils.esc(e.id)}')">حذف</button>` : ""}</td>
             </tr>`).join("") || `<tr><td colspan="6" style="text-align:center;color:var(--text-muted)">لا يوجد موظفون</td></tr>`}
           </tbody>
         </table>
@@ -6399,6 +6415,17 @@ Views._saveEmp = function() {
   App.render();
 };
 
+Views._deleteEmp = function(id) {
+  UI.confirm("حذف الموظف؟ سيتم منع الحذف إذا كان له سجل عمالة يومية مرتبط.", () => {
+    try {
+      TxService.deleteEmployee(id);
+      UI.toast("تم حذف الموظف", "success");
+      App.render();
+    } catch (e) {
+      UI.toast(e.message || "تعذر حذف الموظف", "danger");
+    }
+  });
+};
 Views._openDailyLaborModal = function() {
   UI.openModal("تسجيل عمالة يومية", `
     <div class="form-row-3">
