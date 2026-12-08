@@ -159,3 +159,46 @@ Production remains untouched. A future cutover requires all of the following in 
 - No Staging purchase invoice or company transaction created.
 - No GitHub Pages publication or PR merge.
 - No accounting policy was invented or newly approved.
+
+## 10. Fresh Production ↔ Staging catalog and privilege diff — 8 December 2026
+
+A new read-only catalog comparison was run against the connected Production (blhdqgzewggpubfxycwj) and Staging (kdzuqqxrykbugpovvbgj) projects. No SQL DDL, DML, Auth, RLS, or migration operation was executed.
+
+### Migration and schema inventory
+
+- Migration ledger: Production 9, Staging 26. The first nine version/name pairs match; 17 later migrations are Staging-only and require ordered Production review.
+- Public tables: Production 19, Staging 21. The only Staging-only tables are purchase_invoices and purchase_invoice_lines.
+- Public columns: Production 235, Staging 269. The only column present in Staging but absent in Production outside the two new purchase tables is nullable inventory_items.inventory_account_key.
+- Constraints: Production 143, Staging 170. The Staging catalog contains all Production constraints plus 27 additional constraints, including the organization-scoped stock_movements(cycle_id, organization_id) foreign key and the purchase document/line constraints.
+- Indexes: Production 90, Staging 118. The Staging catalog contains all Production indexes plus 28 additional indexes for cycle-child references and purchase-document access/foreign keys.
+- All 19 Production public tables and all 21 Staging public tables report RLS enabled.
+
+### RLS policy differences
+
+Staging has 57 public RLS policies versus 55 in Production. Five existing broad member-read policies are replaced in Staging with finance-role-only SELECT policies on partners, accounts, accounting_periods, journal_entries, and journal_lines.
+
+Staging also adds finance-only SELECT policies for the two purchase tables. These are material access-control changes and must be verified against the real Production role matrix before cutover; passing the owner-only browser smoke is not sufficient proof for every role.
+
+### Table and function privilege differences
+
+The live information-schema comparison reports 157 explicit table grants in Production versus 76 in Staging. Production still exposes explicit anon table privileges including REFERENCES, TRIGGER, and TRUNCATE, and authenticated still has REFERENCES, TRIGGER, and TRUNCATE on application tables. Staging revokes all table/sequence privileges from anon and removes TRUNCATE, REFERENCES, and TRIGGER from authenticated.
+
+Production also still grants authenticated execution on create_organization, post_journal_entry, and reverse_journal_entry; its trigger guard functions retain PUBLIC execution. Staging revokes those API grants and trigger-function grants. The Staging application transaction client contains direct RPC calls only for create_purchase_invoice and set_inventory_item_account_mapping; repository app shells and the Supabase data layer contain no direct calls to the three revoked RPCs. create_purchase_invoice invokes journal posting inside its SECURITY DEFINER transaction boundary.
+
+Staging narrows inventory_items INSERT/UPDATE to explicit column-level grants and keeps inventory_account_key finance-controlled through its RPC. Production's current broad table-level INSERT/UPDATE grants on inventory_items remain a cutover hardening item.
+
+### Existing Production data and implications
+
+The catalog row counts confirm Production is not an empty target: it currently has 1 organization, 1 membership, 1 farm, 1 shed, 37 accounts, 1 accounting period, and 1 production cycle. Staging has 1 organization, 1 membership, 37 accounts and 1 accounting period, but no farm/shed/cycle data. Neither environment currently has journal entries, journal lines, stock movements, or purchase invoices in the inspected tables.
+
+The existing Production cycle and accounting data must be preserved. The stock-movement composite-FK migration currently has zero Production stock-movement rows to validate, but this does not replace a complete preflight and migration rehearsal. The 17 migrations are not a single undifferentiated batch: they include new constraints/indexes, broad grant revocations, narrower finance-read RLS policies, SECURITY DEFINER search-path changes, function EXECUTE revocations, new purchase tables/RPCs, and default function-privilege hardening.
+
+### Cutover blockers confirmed by this comparison
+
+1. Rehearse all 17 migrations in exact order against a representative Production-like copy, including existing organization/accounting/cycle data.
+2. Verify the authenticated role matrix for owner, admin, accountant, farm_manager, storekeeper and viewer after the RLS and grant changes. The current browser CI is an owner-only read-only journey.
+3. Confirm any external integrations or operational clients do not rely on the Production grants being revoked, especially inventory_items table-level writes or the three RPCs being withdrawn.
+4. Verify function ownership and effective EXECUTE privileges after migration, including the SECURITY DEFINER purchase RPC's internal call to journal posting.
+5. Produce and restore-test a fresh Production backup before any migration execution.
+
+This is a catalog-level diff, not a migration rehearsal, backup proof, or release approval. Production remains unchanged; no migration was applied.
