@@ -11295,7 +11295,7 @@ QAEngine.runAll = async function() {
 
 <script>
 /* Progressive Web App installation and offline app-shell support. */
-if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(err => console.warn('Mar3y PWA service worker registration failed:', err));
   });
