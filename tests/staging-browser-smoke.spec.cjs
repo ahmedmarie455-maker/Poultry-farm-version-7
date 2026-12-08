@@ -122,7 +122,54 @@ test("Staging owner can sign in and load the cloud purchases workspace without c
   expect(modalFixture.plannedIsInformational).toBe(true);
   expect(modalFixture.actualInputMin).toBe("1");
   await expect(page.locator("#cloud-cycle-actual-birds")).toBeVisible();
-  await page.evaluate(() => UI.closeModal());
+
+  // Exercise both save callbacks with mocked service methods. This verifies
+  // form values and refresh/invalidation behavior without issuing REST writes.
+  const saveFlow = await page.evaluate(async () => {
+    const shedId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const cycleId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+    const originalCapacityUpdate = AuthService.updateCloudShedCapacity;
+    const originalCycleStart = AuthService.startCloudProductionCycle;
+    const originalReload = Views._loadCloudPurchases;
+    const captured = { capacity: null, cycle: null, refreshes: 0 };
+    AuthService.updateCloudShedCapacity = async (...args) => { captured.capacity = args; return { id: shedId }; };
+    AuthService.startCloudProductionCycle = async (...args) => { captured.cycle = args; return { id: cycleId, status: "active" }; };
+    Views._loadCloudPurchases = async () => { captured.refreshes += 1; };
+    try {
+      CloudPurchasesUI.workspace = {
+        ...CloudPurchasesUI.workspace,
+        sheds: [{ id: shedId, farm_id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", code: "QA-SHED", name: "QA Shed", capacity_birds: 10000, is_active: true }],
+        cycles: [{ id: cycleId, shed_id: shedId, cycle_code: "QA-CYCLE", breed: "Cobb", status: "planned", planned_start_date: "2026-12-08", initial_birds: 2500, planned_birds: 2500, actual_initial_birds: null }]
+      };
+      Views._openCloudShedCapacityModal(shedId);
+      document.getElementById("cloud-shed-capacity").value = "12000";
+      await Views._saveCloudShedCapacity(shedId);
+      const invalidatedAfterCapacity = CloudPurchasesUI.loaded === false && CloudPurchasesUI.workspace === null;
+
+      CloudPurchasesUI.workspace = {
+        ...CloudPurchasesUI.workspace,
+        sheds: [{ id: shedId, farm_id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", code: "QA-SHED", name: "QA Shed", capacity_birds: 12000, is_active: true }],
+        cycles: [{ id: cycleId, shed_id: shedId, cycle_code: "QA-CYCLE", breed: "Cobb", status: "planned", planned_start_date: "2026-12-08", initial_birds: 2500, planned_birds: 2500, actual_initial_birds: null }]
+      };
+      Views._openCloudCycleStartModal(cycleId);
+      document.getElementById("cloud-cycle-start-date").value = "2026-12-08";
+      document.getElementById("cloud-cycle-actual-birds").value = "3000";
+      await Views._saveCloudCycleStart(cycleId);
+      const invalidatedAfterCycle = CloudPurchasesUI.loaded === false && CloudPurchasesUI.workspace === null;
+      return { ...captured, invalidatedAfterCapacity, invalidatedAfterCycle };
+    } finally {
+      AuthService.updateCloudShedCapacity = originalCapacityUpdate;
+      AuthService.startCloudProductionCycle = originalCycleStart;
+      Views._loadCloudPurchases = originalReload;
+      UI.closeModal();
+    }
+  });
+  expect(saveFlow.capacity).toEqual(["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", 12000]);
+  expect(saveFlow.cycle).toEqual(["bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "2026-12-08", 3000]);
+  expect(saveFlow.refreshes).toBe(2);
+  expect(saveFlow.invalidatedAfterCapacity).toBe(true);
+  expect(saveFlow.invalidatedAfterCycle).toBe(true);
+  expect(restWriteRequests).toEqual([]);
 
   const allocationQa = await page.evaluate(async () => {
     const all = await QAEngine.runAll();
