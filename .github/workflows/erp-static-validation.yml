@@ -128,7 +128,7 @@ jobs:
           echo "All twenty-nine tracked Staging Supabase migration files are present."
 
       - name: Run Supabase and migration-planner unit tests
-        run: node --test tests/supabase-data-layer.test.js tests/cloud-migration-planner.test.js tests/partner-allocation-engine.test.cjs tests/auth-recovery-regression.test.js tests/database-security-migrations.test.js tests/supabase-transaction-layer.test.js tests/cloud-purchase-ui-regression.test.js tests/google-apps-script-backup.test.cjs tests/manual-cash-account-regression.test.cjs tests/purchase-cycle-lock-regression.test.cjs tests/pwa-path-integrity.test.cjs tests/cloud-shed-capacity-regression.test.js
+        run: node --test tests/supabase-data-layer.test.js tests/cloud-migration-planner.test.js tests/partner-allocation-engine.test.cjs tests/auth-recovery-regression.test.js tests/database-security-migrations.test.js tests/supabase-transaction-layer.test.js tests/cloud-purchase-ui-regression.test.js tests/google-apps-script-backup.test.cjs tests/manual-cash-account-regression.test.cjs tests/purchase-cycle-lock-regression.test.cjs tests/pwa-path-integrity.test.cjs tests/cloud-shed-capacity-regression.test.js tests/personal-farm-manual-backup-regression.test.cjs
 
       - name: Install pinned Playwright Test
         run: npm install --no-save --no-package-lock @playwright/test@1.65.2
