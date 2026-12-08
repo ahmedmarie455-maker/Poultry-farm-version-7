@@ -7897,7 +7897,7 @@ App.renderNav = function() {
       <button type="button" class="nav-group-title" onclick="App.toggleNavGroup(${gi})" aria-expanded="${!collapsed}"><span>${Utils.esc(g.title)}</span><span class="nav-chevron">⌄</span></button>
       <div class="nav-group-items">${visible.map(it => `
         <button type="button" class="nav-item ${this.currentView === it.id ? 'active' : ''}" onclick="App.go('${it.id}')" ${this.currentView === it.id ? 'aria-current="page"' : ''}>
-          <span class="nav-ic">${V6Icons.svg(it.id)}</span><span>${Utils.esc(it.label)}</span>
+          <span class="nav-ic">${V6Icons.svg(it.id)}</span><span>${Utils.esc(it.id === "purchases" && MAR3Y_BACKEND === "staging" && String(AuthService.currentUser?.databaseRole || "").toLowerCase() === "farm_manager" ? "إدارة الدورات السحابية" : it.label)}</span>
           ${it.id === 'warehouses' && lowCount > 0 ? `<span class="nav-badge">${lowCount}</span>` : ''}
         </button>`).join('')}</div>
     </section>`;
