@@ -1324,8 +1324,6 @@ html[lang="ar"] .sidebar, html[lang="ar"] .bottom-nav { direction:rtl; }
 <!-- TOASTS -->
 <div id="toast-wrap"></div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2">
-</script>
 <script src="./js/supabase-data-layer.js"></script>
 <script src="./js/supabase-transaction-layer.js"></script>
 <script src="./js/cloud-migration-planner.js"></script>
@@ -1334,12 +1332,8 @@ html[lang="ar"] .sidebar, html[lang="ar"] .bottom-nav { direction:rtl; }
 "use strict";
 
 // Explicit staging opt-in: production remains the default for every existing install.
-const REQUESTED_BACKEND = new URLSearchParams(window.location.search).get("backend");
-const MAR3Y_BACKEND = REQUESTED_BACKEND === "staging"
-  ? "staging"
-  : REQUESTED_BACKEND === "production"
-    ? "production"
-    : "local";
+// The root deployment is the owner-operated Personal Farm Edition.
+const MAR3Y_BACKEND = "local";
 const SUPABASE_CONFIG = MAR3Y_BACKEND === "staging"
   ? {
       url: "https://kdzuqqxrykbugpovvbgj.supabase.co",
