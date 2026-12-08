@@ -119,6 +119,20 @@ test("inventory export reports each warehouse's own MWAC balance and value", () 
   assert.match(report, /w\.totalValue/);
 });
 
+
+test("MWAC receipts offset prior negative quantity before valuing the remaining on-hand stock", () => {
+  const start = html.indexOf("recalculateMWAC(db = window.DB, commit = false)");
+  const end = html.indexOf("assertNoNewNegativeStock(db, previousState)", start);
+  assert.ok(start >= 0 && end > start, "chronological MWAC engine must exist");
+  const engine = html.slice(start, end);
+  assert.match(engine, /recoveredNegativeQty = Math\.min\(ev\.qty, Math\.max\(0, -priorQty\)\)/);
+  assert.match(engine, /remainingReceiptQty = Math\.max\(0, ev\.qty - recoveredNegativeQty\)/);
+  assert.match(engine, /remainingReceiptQty \* cost/);
+  assert.match(html, /V7\.13: توريد المخزون يصحح الرصيد السالب التاريخي دون تضخيم MWAC/);
+  assert.match(smokeText, /x\.name\.includes\("توريد المخزون يصحح الرصيد السالب التاريخي دون تضخيم MWAC"\)/);
+  assert.match(smokeText, /expect\(allocationQa\)\.toHaveLength\(44\)/);
+});
+
 test("exported management P&L declares that it is not a final accrual statement", () => {
   const start = html.indexOf('if (repId === "pnl")');
   const end = html.indexOf('if (repId === "partners")', start);
@@ -177,7 +191,7 @@ test("refundable deposit QA covers direct, treasury and bank paths before the in
 
 test("Staging browser smoke selects refundable deposit routing QA and updates its expected scenario count", () => {
   assert.match(smokeText, /x\.name\.includes\("التأمين المسترد يعالج مسار الدفع المباشر والخزنة والبنك دون ازدواج"\)/);
-  assert.match(smokeText, /expect\(allocationQa\)\.toHaveLength\(43\)/);
+  assert.match(smokeText, /expect\(allocationQa\)\.toHaveLength\(44\)/);
 });
 
 test("refundable deposits are cash inflows; only withdrawals and capital returns are cash outflows", () => {
@@ -271,12 +285,12 @@ test("Balance Sheet QA verifies refundable deposit asset and partner loan liabil
 });
 
 
-test("Staging browser smoke selects warehouse MWAC and management P&L disclaimer QA", () => {
+test("Staging browser smoke selects warehouse and negative-stock recovery QA", () => {
   assert.match(smokeText, /x\.name\.includes\("تقرير المخزون يطابق MWAC لكل مخزن وتقرير الربح يوضح طبيعته الإدارية"\)/);
-  assert.match(smokeText, /expect\(allocationQa\)\.toHaveLength\(43\)/);
+  assert.match(smokeText, /expect\(allocationQa\)\.toHaveLength\(44\)/);
 });
 
-test("Staging browser smoke selects multi-line purchase QA and expects 43 finance scenarios", () => {
+test("Staging browser smoke selects multi-line purchase QA and expects 44 finance scenarios", () => {
   assert.match(smokeText, /x\.name\.includes\("فاتورة شراء متعددة البنود وتعديلها يبدلان المخزون وحركة السداد دون ازدواج"\)/);
-  assert.match(smokeText, /expect\(allocationQa\)\.toHaveLength\(43\)/);
+  assert.match(smokeText, /expect\(allocationQa\)\.toHaveLength\(44\)/);
 });
