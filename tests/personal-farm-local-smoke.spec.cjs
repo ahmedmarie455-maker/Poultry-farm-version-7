@@ -82,6 +82,30 @@ test("Personal Farm Edition signs in and keeps local farm data usable offline", 
   expect(localQa.total).toBeGreaterThanOrEqual(53);
   expect(localQa.failed).toEqual([]);
 
+  const restoreQa = await page.evaluate(() => {
+    const local = Object.assign({}, AuthService.currentUser, {
+      id:"LOCAL-OWNER-ID", username:"admin", passwordHash:"local-hash",
+      passwordSalt:"local-salt", passwordAlgo:"pbkdf2-sha256", mustChangePassword:false
+    });
+    const matching = CloudSync.mergeRestoredUsers([
+      { id:"REMOTE-OWNER-ID", username:"admin", name:"Backup Owner", role:"مدير البرنامج", active:true }
+    ], [local]);
+    const differentName = CloudSync.mergeRestoredUsers([
+      { id:"REMOTE-OLD-OWNER", username:"oldowner", name:"Old Owner", role:"مدير البرنامج", active:true }
+    ], [Object.assign({}, local, { id:"LOCAL-NEW-OWNER", username:"newowner" })]);
+    return {
+      matchedId: matching[0]?.id,
+      matchedHash: matching[0]?.passwordHash,
+      matchedActive: matching[0]?.active,
+      unmatchedRemoteActive: differentName.find(user => user.username === "oldowner")?.active,
+      localOwnerPreserved: differentName.some(user => user.id === "LOCAL-NEW-OWNER" && user.username === "newowner" && user.active)
+    };
+  });
+  expect(restoreQa).toEqual({
+    matchedId:"LOCAL-OWNER-ID", matchedHash:"local-hash", matchedActive:true,
+    unmatchedRemoteActive:false, localOwnerPreserved:true
+  });
+
   const capacityQa = await page.evaluate(() => {
     const previousUser = AuthService.currentUser;
     if (!previousUser || !AuthService.can("add", "cycles")) {
