@@ -3069,7 +3069,7 @@ const TxService = {
   },
 
   _postCashEffect(db, { method, accountId, direction, amount, date, refType, refId, notes, partnerId, capitalClass }) {
-    const amt = Utils.num(amount, 0);
+    const amt = Utils.round(Math.max(0, Utils.num(amount, 0)), 2);
     if (amt <= 0) return;
     if (method === "نقدي (خزنة)" || method === "خزنة") {
       const trId = accountId || (db.treasuries && db.treasuries[0] && db.treasuries[0].id);
@@ -3449,7 +3449,7 @@ const TxService = {
         this.assertCycleOpen(prior.cycleId, d);
       }
       const id = data.id || Utils.uid("EXP");
-      const amount = Math.max(0, Utils.num(data.amount, 0));
+      const amount = Utils.round(Math.max(0, Utils.num(data.amount, 0)), 2);
       if (amount <= 0) throw new Error("أدخل مبلغاً أكبر من صفر");
       if (isEdit) this._removeLinkedEffects(d, id);
 
@@ -3523,7 +3523,7 @@ const TxService = {
         this.assertCycleOpen(prior.cycleId, d);
       }
       const id = data.id || Utils.uid("REV");
-      const amount = Math.max(0, Utils.num(data.amount, 0));
+      const amount = Utils.round(Math.max(0, Utils.num(data.amount, 0)), 2);
       if (amount <= 0) throw new Error("أدخل مبلغاً أكبر من صفر");
       if (isEdit) this._removeLinkedEffects(d, id);
       const revenueDate = this.assertTransactionDate(data.date, "تاريخ الإيراد");
@@ -3570,7 +3570,7 @@ const TxService = {
       const previousCapitalByPartner = new Map(PartnerEngine.getSummary(d).rows.map(row => [row.partner.id, row.netCapital]));
       const partnerId = data.partnerId || (priorTransaction && priorTransaction.partnerId);
       if (!partnerId || !(d.partners || []).some(partner => partner.id === partnerId)) throw new Error("اختَر شريكاً مسجلاً للحركة.");
-      const amount = Math.max(0, Utils.num(data.amount, 0));
+      const amount = Utils.round(Math.max(0, Utils.num(data.amount, 0)), 2);
       if (amount <= 0) throw new Error("أدخل مبلغاً أكبر من صفر");
       if (isEdit) this._removeLinkedEffects(d, id);
       const rec = {
@@ -3799,7 +3799,7 @@ const TxService = {
       if (isEdit && !(d.partnerLoans || []).some(loan => loan.id === data.id)) throw new Error("حركة القرض المطلوب تعديلها غير موجودة.");
       const partner = d.partners.find(p => p.id === data.partnerId);
       if (!partner) throw new Error("اختر شريكاً صحيحاً للقرض");
-      const amount = Utils.num(data.amount,0);
+      const amount = Utils.round(Math.max(0, Utils.num(data.amount, 0)), 2);
       const type = data.type || "استلام قرض من شريك";
       const loanDate = this.assertTransactionDate(data.date, "تاريخ حركة القرض");
       if (!(amount > 0) || !Number.isFinite(amount)) throw new Error("أدخل مبلغ قرض صحيحاً أكبر من صفر");
@@ -3808,9 +3808,14 @@ const TxService = {
       const id = data.id || Utils.uid("PLN");
       if (isEdit) this._removeLinkedEffects(d,id);
       if (type === "سداد قرض لشريك") {
-        const summary = PartnerLoanEngine.getSummary(d).rows.find(r => r.partner.id === partner.id);
-        const currentOutstanding = summary ? summary.outstanding : 0;
-        if (amount > currentOutstanding + 0.005) throw new Error(`السداد يتجاوز رصيد القرض القائم (${Utils.fmtMoney(currentOutstanding)})`);
+        // Exclude the row being edited; otherwise its old repayment is counted
+        // against the new repayment amount and valid edits can be rejected.
+        const currentOutstanding = Utils.round((d.partnerLoans || [])
+          .filter(loan => loan.partnerId === partner.id && loan.id !== id)
+          .reduce((sum, loan) => sum + (loan.type === "استلام قرض من شريك"
+            ? Utils.num(loan.amount, 0)
+            : loan.type === "سداد قرض لشريك" ? -Utils.num(loan.amount, 0) : 0), 0), 2);
+        if (amount > currentOutstanding + 0.001) throw new Error(`السداد يتجاوز رصيد القرض القائم (${Utils.fmtMoney(currentOutstanding)})`);
       }
       const rec = { id, date:loanDate, partnerId:partner.id, type, amount:Utils.round(amount,2), paymentMethod:data.paymentMethod || "نقدي (خزنة)", accountId:data.accountId || "", notes:data.notes || "" };
       if (isEdit) { const idx=d.partnerLoans.findIndex(x=>x.id===id); if(idx>=0)d.partnerLoans[idx]=rec; else d.partnerLoans.unshift(rec); }
@@ -6188,7 +6193,7 @@ Views._openChequeModal = function(kind) {
 Views._saveCheque = function(kind) {
   AuthService.assert("add", "cheques");
   const no = document.getElementById("f-ch-no").value.trim();
-  const amt = Utils.num(document.getElementById("f-ch-amt").value, 0);
+  const amt = Utils.round(Math.max(0, Utils.num(document.getElementById("f-ch-amt").value, 0)), 2);
   if (!no || amt <= 0) return UI.toast("أكمل رقم الشيك والمبلغ", "warning");
   const rec = {
     id: Utils.uid("CHQ"), chequeNo: no, date: Utils.today(),
@@ -9874,6 +9879,90 @@ QAEngine.runAll = async function() {
         "يجب أن تظل مؤشرات العجز التاريخي ظاهرة للمراجعة");
     } finally {
       window.DB = previousDB;
+    }
+  });
+
+  await add("V7.14: الحركات المالية تقرّب للقرش وتعديل سداد قرض الشريك يحسب الرصيد دون ازدواج", async () => {
+    const previousDB = window.DB;
+    const previousUser = AuthService.currentUser;
+    const db = createDefaultDB();
+    db.partners = [{ id: "QA-CENT-PARTNER", name: "QA Cent Partner" }];
+    db.banks = [{ id: "QA-CENT-BANK", name: "QA Cent Bank", openingBalance: 0 }];
+    db.bankTx = [];
+    db.treasuryTx = [];
+    db.partnerTx = [];
+    db.partnerLoans = [];
+    db.expenses = [];
+    db.revenues = [];
+    try {
+      window.DB = db;
+      AuthService.currentUser = db.users[0] || previousUser;
+      const rejectCent = (label, fn) => {
+        let rejected = false;
+        try { fn(); } catch (_) { rejected = true; }
+        assert(rejected, label + " قبل مبلغاً يقل عن قرش بعد التقريب");
+      };
+      rejectCent("رأس مال الشريك", () => TxService.savePartnerTx({
+        partnerId: "QA-CENT-PARTNER", date: Utils.today(), type: "إيداع رأس مال",
+        capitalClass: "opex", amount: 0.004, accountMethod: "تحويل بنكي / محفظة", accountId: "QA-CENT-BANK"
+      }, db));
+      rejectCent("مصروف الشركة", () => TxService.saveExpense({
+        date: Utils.today(), category: "QA", description: "Sub-cent expense",
+        amount: 0.004, paymentMethod: "تحويل بنكي / محفظة", accountId: "QA-CENT-BANK"
+      }, db));
+      rejectCent("الإيراد الآخر", () => TxService.saveRevenue({
+        date: Utils.today(), category: "QA", description: "Sub-cent revenue",
+        amount: 0.004, paymentMethod: "تحويل بنكي / محفظة", accountId: "QA-CENT-BANK"
+      }, db));
+      rejectCent("قرض الشريك", () => TxService.savePartnerLoan({
+        partnerId: "QA-CENT-PARTNER", date: Utils.today(), type: "استلام قرض من شريك",
+        amount: 0.004, paymentMethod: "تحويل بنكي / محفظة", accountId: "QA-CENT-BANK"
+      }, db));
+      assert(db.partnerTx.length === 0 && db.expenses.length === 0 && db.revenues.length === 0 &&
+        db.partnerLoans.length === 0 && db.bankTx.length === 0,
+        "تركت محاولة بمبلغ أقل من قرش سجلاً مالياً أو حركة بنكية");
+
+      const capital = TxService.savePartnerTx({
+        partnerId: "QA-CENT-PARTNER", date: Utils.today(), type: "إيداع رأس مال",
+        capitalClass: "opex", amount: 25.126, accountMethod: "تحويل بنكي / محفظة", accountId: "QA-CENT-BANK"
+      }, db);
+      const expense = TxService.saveExpense({
+        date: Utils.today(), category: "QA", description: "Rounded company expense",
+        amount: 10.126, paymentMethod: "تحويل بنكي / محفظة", accountId: "QA-CENT-BANK"
+      }, db);
+      const revenue = TxService.saveRevenue({
+        date: Utils.today(), category: "QA", description: "Rounded other revenue",
+        amount: 5.126, paymentMethod: "تحويل بنكي / محفظة", accountId: "QA-CENT-BANK"
+      }, db);
+      assert(capital.amount === 25.13 && expense.amount === 10.13 && revenue.amount === 5.13,
+        "لم تُوحّد مساهمة الشريك والمصروف والإيراد إلى منزلتين");
+
+      const principal = TxService.savePartnerLoan({
+        partnerId: "QA-CENT-PARTNER", date: Utils.today(), type: "استلام قرض من شريك",
+        amount: 200.126, paymentMethod: "تحويل بنكي / محفظة", accountId: "QA-CENT-BANK"
+      }, db);
+      const repayment = TxService.savePartnerLoan({
+        partnerId: "QA-CENT-PARTNER", date: Utils.today(), type: "سداد قرض لشريك",
+        amount: 50.126, paymentMethod: "تحويل بنكي / محفظة", accountId: "QA-CENT-BANK"
+      }, db);
+      assert(principal.amount === 200.13 && repayment.amount === 50.13,
+        "لم تُوحّد حركات القرض والسداد إلى منزلتين");
+      const editedRepayment = TxService.savePartnerLoan({
+        id: repayment.id, partnerId: "QA-CENT-PARTNER", date: Utils.today(), type: "سداد قرض لشريك",
+        amount: 160.126, paymentMethod: "تحويل بنكي / محفظة", accountId: "QA-CENT-BANK"
+      }, db);
+      assert(editedRepayment.amount === 160.13,
+        "رفض تعديل سداد صحيح لأن رصيد السداد القديم لم يُستبعد من الحساب");
+      const linkedRepaymentEffects = db.bankTx.filter(tx => tx.refId === repayment.id);
+      assert(linkedRepaymentEffects.length === 1 && linkedRepaymentEffects[0].type === "صادر" && linkedRepaymentEffects[0].amount === 160.13,
+        "تعديل سداد القرض لم يستبدل حركة البنك القديمة بحركة واحدة مطابقة");
+      near(PartnerLoanEngine.getSummary(db).totalOutstanding, 40, "رصيد قرض الشريك بعد تعديل السداد");
+      near(PartnerEngine.getSummary(db).totalNetCapital, 25.13, "رأس مال الشريك بعد التطبيع");
+      near(FinanceEngine.getBankBalance("QA-CENT-BANK", db), 60.13, "رصيد البنك بعد الحركات المالية");
+      near(FinanceEngine.getBalanceSheet(db).variance, 0, "اتزان المركز المالي بعد الحركات المالية");
+    } finally {
+      window.DB = previousDB;
+      AuthService.currentUser = previousUser;
     }
   });
 
