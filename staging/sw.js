@@ -1,11 +1,28 @@
-/* Mar3y ERP isolated Staging service worker. Never clears Production caches. */
-const CACHE_VERSION = 'mar3y-staging-erp-v1';
-const APP_SHELL = ['./', './index.html', './manifest.webmanifest', './js/supabase-data-layer.js', './js/supabase-transaction-layer.js', './js/cloud-migration-planner.js', './js/partner-allocation-engine.js', './icons/icon-192.png', './icons/icon-512.png'];
+/* Isolated Staging PWA worker. Never clears the Production cache namespace. */
+const CACHE_VERSION = 'mar3y-staging-erp-v2';
+const APP_SHELL = [
+  './',
+  './index.html',
+  './manifest.webmanifest',
+  './js/supabase-data-layer.js',
+  './js/supabase-transaction-layer.js',
+  './js/cloud-migration-planner.js',
+  './js/partner-allocation-engine.js',
+  './icons/icon-192.png',
+  './icons/icon-512.png',
+  './icons/mar3y-logo.svg',
+  './icons/apple-touch-icon.png',
+  './icons/favicon-32.png'
+];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_VERSION).then(cache => cache.addAll(APP_SHELL)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', event => {
-  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith('mar3y-staging-erp-') && key !== CACHE_VERSION).map(key => caches.delete(key)))).then(() => self.clients.claim()));
+  event.waitUntil(
+    caches.keys()
+      .then(keys => Promise.all(keys.filter(key => key.startsWith('mar3y-staging-erp-') && key !== CACHE_VERSION).map(key => caches.delete(key))))
+      .then(() => self.clients.claim())
+  );
 });
 self.addEventListener('fetch', event => {
   const req = event.request;

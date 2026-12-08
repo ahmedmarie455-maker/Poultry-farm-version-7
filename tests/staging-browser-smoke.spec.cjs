@@ -50,7 +50,15 @@ test("Staging owner can sign in and load the cloud purchases workspace without c
     } catch (_) {}
   });
 
-  await page.goto("/?backend=staging", { waitUntil: "domcontentloaded" });
+  await page.goto("/staging/?backend=staging", { waitUntil: "domcontentloaded" });
+  await expect(page).toHaveTitle(/^\\[STAGING\\]/);
+  await page.waitForFunction(async () => {
+    const registrations = await navigator.serviceWorker.getRegistrations();
+    return registrations.some(reg =>
+      reg.scope.endsWith("/staging/") &&
+      (reg.active?.scriptURL || reg.installing?.scriptURL || "").endsWith("/staging/sw.js")
+    );
+  });
   await expect(page.locator("#environment-banner")).toBeVisible();
   await page.locator("#login-user").fill(email);
   await page.locator("#login-pass").fill(password);
