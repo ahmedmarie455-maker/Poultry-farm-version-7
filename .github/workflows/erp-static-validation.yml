@@ -1,0 +1,151 @@
+name: ERP static validation
+
+on:
+  pull_request:
+    branches: [main, feature/supabase-auth-integration, feature/purchases-cloud-ui, test/staging-browser-smoke]
+  push:
+    branches: [feature/supabase-auth-integration, feature/purchases-cloud-ui, release/final-integration]
+  workflow_dispatch:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Parse inline JavaScript and check auth safeguards
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const vm = require('node:vm');
+          const html = fs.readFileSync('index.html', 'utf8');
+          const dataLayer = fs.readFileSync('js/supabase-data-layer.js', 'utf8');
+          const transactionLayer = fs.readFileSync('js/supabase-transaction-layer.js', 'utf8');
+          const migrationPlanner = fs.readFileSync('js/cloud-migration-planner.js', 'utf8');
+          const allocationEngine = fs.readFileSync('js/partner-allocation-engine.js', 'utf8');
+          const serviceWorker = fs.readFileSync('sw.js', 'utf8');
+          new vm.Script(dataLayer, { filename: 'supabase-data-layer.js' });
+          new vm.Script(transactionLayer, { filename: 'supabase-transaction-layer.js' });
+          new vm.Script(migrationPlanner, { filename: 'cloud-migration-planner.js' });
+          new vm.Script(allocationEngine, { filename: 'partner-allocation-engine.js' });
+          const openTags = [...html.matchAll(/<script\b[^>]*>/gi)];
+          const scripts = [];
+          for (const tag of openTags) {
+            if (/\bsrc\s*=/.test(tag[0])) continue;
+            const start = tag.index + tag[0].length;
+            const end = html.indexOf('</script>', start);
+            if (end < 0) throw new Error('Unclosed inline script tag');
+            scripts.push(html.slice(start, end));
+          }
+          if (!scripts.length) throw new Error('No inline JavaScript blocks found');
+          scripts.forEach((source, index) => new vm.Script(source, { filename: 'inline-script-' + (index + 1) + '.js' }));
+          const requiredHtmlMarkers = [
+            'StorageEngine.saveSnapshot("قبل استيراد ملف JSON")',
+            'StorageEngine.recover(importedDB)',
+            'PASSWORD_RECOVERY'
+          ];
+          for (const marker of requiredHtmlMarkers) {
+            if (!html.includes(marker)) throw new Error('Missing required app-shell recovery safeguard: ' + marker);
+          }
+          if (!dataLayer.includes('root.SupabaseDataLayer = Object.freeze({ create, tables: TABLES })')) throw new Error('Supabase data layer export is missing');
+          if (!transactionLayer.includes('root.SupabaseTransactionLayer = Object.freeze({')) throw new Error('Supabase transaction layer export is missing');
+          if (!migrationPlanner.includes('root.CloudMigrationPlanner = Object.freeze({ preview, source: SOURCE, collections: COLLECTIONS })')) throw new Error('Read-only cloud migration planner export is missing');
+          if (!allocationEngine.includes('calculateByCapital') || !allocationEngine.includes('calculate')) throw new Error('Partner allocation engine functions are missing');
+
+          const requiredTransactionMarkers = [
+            'create_purchase_invoice',
+            'idempotency_key'
+          ];
+          for (const marker of requiredTransactionMarkers) {
+            if (!transactionLayer.includes(marker)) throw new Error('Missing purchase transaction safeguard: ' + marker);
+          }
+          if (/(?:SUPABASE_)?SERVICE_ROLE_KEY\\s*[:=]/i.test(html + dataLayer + transactionLayer)) {
+            throw new Error('A service-role credential must never be shipped to the browser');
+          }
+          const stagingUiMarkers = [
+            'MAR3Y_BACKEND !== "staging"',
+            'const CloudPurchasesUI = {',
+            'AuthService.loadCloudWorkspace()',
+            'AuthService.listCloudPurchaseInvoices(',
+            'AuthService.createCloudPurchaseInvoice(payload)',
+            'AuthService.setCloudInventoryAccountMapping('
+          ];
+          for (const marker of stagingUiMarkers) {
+            if (!html.includes(marker)) throw new Error('Missing Staging-only cloud purchases UI safeguard: ' + marker);
+          }
+          if (!transactionLayer.includes('create_purchase_invoice') || !transactionLayer.includes('set_inventory_item_account_mapping')) {
+            throw new Error('Missing authenticated purchase or inventory-mapping RPC integration');
+          }
+          if (!serviceWorker.includes('./js/supabase-data-layer.js')) throw new Error('Supabase data layer is not precached for offline app-shell loading');
+          if (!serviceWorker.includes('./js/supabase-transaction-layer.js')) throw new Error('Supabase transaction client is not precached for offline app-shell loading');
+          if (!serviceWorker.includes('./js/cloud-migration-planner.js')) throw new Error('Cloud migration planner is not precached for offline app-shell loading');
+          if (!serviceWorker.includes('./js/partner-allocation-engine.js')) throw new Error('Partner allocation engine is not precached for offline app-shell loading');
+          const cacheVersion = (serviceWorker.match(/const CACHE_VERSION = ['"]mar3y-erp-v([0-9]+)['"]/) || [])[1];
+          if (!cacheVersion || Number(cacheVersion) <= 20) throw new Error('Service worker cache version must be newer than v20 for updated app-shell assets');
+          console.log('Validated ' + scripts.length + ' inline JavaScript blocks, modular Supabase layers, Staging purchase safeguards, and the PWA shell.');
+          NODE
+
+      - name: Verify complete Supabase migration history is tracked
+        run: |
+          expected=(
+            20261203174002_initial_foundation.sql
+            20261203174507_move_security_helpers_private.sql
+            20261203174725_policy_and_foreign_key_indexes.sql
+            20261203174809_grant_membership_helper_for_rls.sql
+            20261203210221_create_production_cycle_management.sql
+            20261203210229_tighten_planned_cycle_date_rule.sql
+            20261203214821_add_actual_cycle_stocking_and_start_workflow.sql
+            20261204144129_add_master_data_and_inventory_ledger.sql
+            20261204144248_index_master_data_foreign_keys.sql
+            20261204164341_enforce_cycle_scope_and_index_foreign_keys.sql
+            20261204171240_harden_public_table_grants.sql
+            20261204173317_harden_security_definer_search_path.sql
+            20261204173545_harden_remaining_function_search_paths.sql
+            20261204173622_harden_private_function_search_paths.sql
+            20261204173731_restrict_trigger_function_execution.sql
+            20261204175231_restrict_partner_financial_visibility.sql
+            20261204175330_restrict_financial_read_visibility.sql
+            20261204180145_make_journal_posting_idempotent.sql
+          20261204180834_create_atomic_purchase_invoice.sql
+          20261204181433_index_purchase_invoice_foreign_keys.sql
+          20261204181618_add_inventory_account_mapping_rpc.sql
+          20261204182233_guard_purchase_partner_amount_precision.sql
+          20261204184700_restrict_inventory_item_mapping_column.sql
+            20261206091855_revoke_unused_security_definer_rpcs.sql
+            20261206092522_revoke_unused_create_organization_rpc.sql
+            20261206113300_harden_public_function_default_privileges.sql
+          )
+          for file in "${expected[@]}"; do
+            test -s "supabase/migrations/$file" || { echo "Missing migration: $file"; exit 1; }
+          done
+          echo "All twenty-six tracked Staging Supabase migration files are present."
+
+      - name: Run Supabase and migration-planner unit tests
+        run: node --test tests/supabase-data-layer.test.js tests/cloud-migration-planner.test.js tests/partner-allocation-engine.test.cjs tests/auth-recovery-regression.test.js tests/database-security-migrations.test.js tests/supabase-transaction-layer.test.js tests/cloud-purchase-ui-regression.test.js tests/google-apps-script-backup.test.cjs tests/manual-cash-account-regression.test.cjs tests/purchase-cycle-lock-regression.test.cjs
+
+      - name: Install pinned Playwright Test
+        run: npm install --no-save --no-package-lock @playwright/test@1.65.2
+
+      - name: Install Chromium and system dependencies
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Staging browser smoke tests
+        env:
+          STAGING_E2E_EMAIL: ${{ secrets.STAGING_E2E_EMAIL }}
+          STAGING_E2E_PASSWORD: ${{ secrets.STAGING_E2E_PASSWORD }}
+        run: npx playwright test --config=playwright.config.cjs
+
+      - name: Upload browser traces and results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: staging-browser-smoke-results
+          path: |
+            test-results/
+            playwright-report/
+          if-no-files-found: ignore
+          retention-days: 7
