@@ -25,6 +25,7 @@ test("Staging UI exposes a role-gated positive-integer shed capacity editor", ()
   assert.match(html, /العدد المخطط لا يقيّدك/);
   assert.match(html, /p_actual_initial_birds: birds/);
   assert.match(html, /async updateCloudShedCapacity\(shedId, capacityBirds\)/);
+  assert.match(html, /invalidate\(\)\s*\{\s*this\.loaded = false;\s*this\.workspace = null;\s*this\.invoices = \[\];/);
   assert.match(html, /\["owner","admin","farm_manager"\]/);
   assert.match(html, /update\(\{ capacity_birds: capacity \}\)/);
   assert.match(html, /سعات العنابر/);
