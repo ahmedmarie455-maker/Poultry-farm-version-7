@@ -37,7 +37,7 @@ test("purchase deletion rejects closed-cycle invoices before changing stock or l
 });
 
 test("Staging finance smoke executes the cycle-linked purchase lock scenario and requires 46 passing scenarios", () => {
-  assert.match(html, /V7\.15 QA: فواتير الشراء المرتبطة بالدورة تحترم فترة التشغيل وقفل الإغلاق/);
+  assert.match(html, /V7\.15: فواتير الشراء المرتبطة بالدورة تحترم فترة التشغيل وقفل الإغلاق/);
   assert.match(smoke, /x\.name\.includes\("فواتير الشراء المرتبطة بالدورة تحترم فترة التشغيل وقفل الإغلاق"\)/);
   assert.match(smoke, /expect\(allocationQa\)\.toHaveLength\(46\)/);
 });
