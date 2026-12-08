@@ -338,3 +338,8 @@ The authenticated read-only Staging browser journey now executes the new manual 
 Creating a customer or supplier now uses an atomic transaction service instead of directly mutating the master-data arrays and calling local storage separately. The service preserves the signed opening-balance convention (positive receivable/payable, negative customer/supplier advance), validates numeric input, and records the creation in the audit log. Save failure rolls back both the party and its audit record.
 
 The in-app QA suite and authenticated read-only Staging browser journey add a selected scenario for customer advances, supplier payables, statement presentation, overpayment classification as customer/supplier advances, cash effects, P&L non-duplication, invalid input rejection, and simulated local-save rollback. The selected finance QA suite now expects **40** scenarios. A new isolated multi-line purchase scenario checks two item lines, item-level quantities and MWAC, editing the same invoice while switching settlement from treasury to bank, and deleting the invoice with all linked stock and bank effects reversed. No live Staging company records are created or changed.
+
+
+## Current finance smoke selection — direct partner posting guard
+
+The selected finance QA set now contains 50 scenarios. V7.17 verifies that direct partner funding is permitted for outgoing company settlements (such as a supplier payment), but cannot be reused as an incoming customer collection or other-revenue receipt. The browser journey continues to use the Staging backend in read-only mode and must issue zero Supabase REST write requests. This selected-QA count is a local browser regression gate, not live transaction acceptance.

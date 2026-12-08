@@ -3072,6 +3072,10 @@ const TxService = {
   _postCashEffect(db, { method, accountId, direction, amount, date, refType, refId, notes, partnerId, capitalClass }) {
     const amt = Utils.round(Math.max(0, Utils.num(amount, 0)), 2);
     if (amt <= 0) return;
+    if (direction !== "in" && direction !== "out") throw new Error("اتجاه الحركة المالية غير صالح.");
+    if ((method === "دفع مباشر من شريك" || method === "شريك") && direction !== "out") {
+      throw new Error("الدفع المباشر من الشريك يُستخدم للمدفوعات الصادرة عن الشركة فقط؛ لا تسجل به تحصيلاً أو إيراداً وارداً.");
+    }
     if (method === "نقدي (خزنة)" || method === "خزنة") {
       const trId = accountId || (db.treasuries && db.treasuries[0] && db.treasuries[0].id);
       if (!trId || !(db.treasuries || []).some(x => x.id === trId)) throw new Error("لا يمكن تسجيل الحركة: اختر خزنة موجودة وصالحة");
@@ -3386,6 +3390,10 @@ const TxService = {
     AuthService.assert(isEdit ? "edit" : "add", "sales");
     return this.runAtomic(d => {
       const id = data.id || Utils.uid("SAL");
+      const paymentMethod = data.paymentMethod || "نقدي (خزنة)";
+      if (paymentMethod === "دفع مباشر من شريك" || paymentMethod === "شريك") {
+        throw new Error("لا يمكن تسجيل تحصيل فاتورة البيع كتمويل مباشر من شريك؛ سجّل التحصيل من خزنة أو بنك، وسجّل مساهمة الشريك بصورة مستقلة.");
+      }
       if (isEdit) {
         const previousSale = (d.sales || []).find(sale => sale.id === id);
         if (!previousSale) throw new Error("فاتورة البيع المطلوب تعديلها غير موجودة.");
@@ -3422,7 +3430,7 @@ const TxService = {
       if (customerId && !(d.customers || []).some(customer => customer.id === customerId)) throw new Error("العميل المحدد غير موجود؛ راجع سجل العملاء.");
       const avgWeightKg = birdsCount > 0 ? Utils.round(totalWeightKg / birdsCount, 3) : 0;
       if (isEdit) this._removeLinkedEffects(d, id);
-      const rec = { id, invNo, date: saleDate, customerId, cycleId: data.cycleId || "", birdsCount, totalWeightKg, avgWeightKg, pricePerKg, total, paid, remaining, paymentMethod: data.paymentMethod || "نقدي (خزنة)", accountId: data.accountId || "", notes: data.notes || "" };
+      const rec = { id, invNo, date: saleDate, customerId, cycleId: data.cycleId || "", birdsCount, totalWeightKg, avgWeightKg, pricePerKg, total, paid, remaining, paymentMethod, accountId: data.accountId || "", notes: data.notes || "" };
       if (isEdit) {
         const idx = d.sales.findIndex(x => x.id === id);
         if (idx >= 0) d.sales[idx] = rec; else d.sales.unshift(rec);
@@ -3531,12 +3539,16 @@ const TxService = {
       const id = data.id || Utils.uid("REV");
       const amount = Utils.round(Math.max(0, Utils.num(data.amount, 0)), 2);
       if (amount <= 0) throw new Error("أدخل مبلغاً أكبر من صفر");
+      const paymentMethod = data.paymentMethod || "نقدي (خزنة)";
+      if (paymentMethod === "دفع مباشر من شريك" || paymentMethod === "شريك") {
+        throw new Error("لا يمكن تسجيل الإيراد كتمويل مباشر من شريك؛ سجّل الإيراد من خزنة أو بنك، وسجّل مساهمة الشريك بصورة مستقلة.");
+      }
       if (isEdit) this._removeLinkedEffects(d, id);
       const revenueDate = this.assertTransactionDate(data.date, "تاريخ الإيراد");
       const rec = {
         id, date: revenueDate, cycleId: data.cycleId || "",
         category: data.category || "إيرادات أخرى", description: data.description || "",
-        amount, paymentMethod: data.paymentMethod || "نقدي (خزنة)", accountId: data.accountId || ""
+        amount, paymentMethod, accountId: data.accountId || ""
       };
       this.assertCycleDate(rec.cycleId, rec.date, d);
       if (isEdit) {
@@ -11117,6 +11129,109 @@ QAEngine.runAll = async function() {
     });
   } finally {
     AuthService.currentUser = previousUser;
+  }
+  return results;
+};
+
+/* V7.17 QA: direct partner funding is valid only for company outflows. */
+const _partnerDirectDirectionRunAll = QAEngine.runAll.bind(QAEngine);
+QAEngine.runAll = async function() {
+  const results = await _partnerDirectDirectionRunAll();
+  const name = "V7.17: الدفع المباشر من الشريك يقتصر على المدفوعات الصادرة ولا يسجل تحصيلاً كزيادة رأس مال";
+  try {
+    const db = createDefaultDB();
+    const previousUser = AuthService.currentUser;
+    AuthService.currentUser = db.users[0];
+    try {
+      const partnerId = "QA-DIRECT-PARTNER";
+      const supplierId = "QA-DIRECT-SUPPLIER";
+      const warehouseId = db.warehouses[0] && db.warehouses[0].id || "QA-DIRECT-WH";
+      const itemId = "QA-DIRECT-ITEM";
+      db.partners = [{ id: partnerId, name: "QA Direct Partner" }];
+      db.partnerTx = [];
+      db.suppliers = [{ id: supplierId, name: "QA Direct Supplier", openingBalance: 0 }];
+      db.purchases = [];
+      db.sales = [];
+      db.revenues = [];
+      db.stockTx = [];
+      db.treasuryTx = [];
+      db.bankTx = [];
+      db.items = [{
+        id: itemId, code: itemId, name: "QA Direct Purchase Item",
+        category: "أعلاف", unit: "كجم", qty: 0, unitCost: 0,
+        openingQty: 0, openingUnitCost: 0, minQty: 0, warehouseId
+      }];
+
+      const purchase = TxService.savePurchase({
+        date: Utils.today(), invNo: "QA-DIRECT-PUR-001", supplierId,
+        paid: 20, paymentMethod: "دفع مباشر من شريك", partnerId,
+        items: [{ itemId, warehouseId, qty: 2, unitPrice: 10 }]
+      }, db);
+      if (db.partnerTx.length !== 1 || db.partnerTx[0].refId !== purchase.id) {
+        throw new Error("لم يُسجل تمويل الشريك المباشر لفاتورة المورد مرة واحدة.");
+      }
+      if (FinanceEngine.getSupplierBalance(supplierId, db) !== 0) {
+        throw new Error("لم تتم تسوية رصيد المورد بعد السداد المباشر من الشريك.");
+      }
+      if (PartnerEngine.getSummary(db).totalNetCapital !== 20) {
+        throw new Error("لم ينعكس سداد الشريك المباشر على رأس المال بصورة صحيحة.");
+      }
+      if (db.treasuryTx.length || db.bankTx.length) {
+        throw new Error("تم إنشاء حركة نقدية أو بنكية وهمية لمسار دفع الشريك المباشر.");
+      }
+      const stock = InventoryEngine.recalculateMWAC(db, false)[itemId];
+      if (!stock || stock.qty !== 2 || stock.totalValue !== 20) {
+        throw new Error("لم يُحفظ مخزون فاتورة المورد الممولة مباشرة من الشريك.");
+      }
+
+      const partnerBefore = JSON.stringify(db.partnerTx);
+      let incomingRejected = false;
+      try {
+        TxService._postCashEffect(db, {
+          method: "دفع مباشر من شريك", partnerId, direction: "in",
+          amount: 15, date: Utils.today(), refType: "sale", refId: "QA-DIRECT-IN"
+        });
+      } catch (_) { incomingRejected = true; }
+      if (!incomingRejected || JSON.stringify(db.partnerTx) !== partnerBefore) {
+        throw new Error("قُبل تحويل تحصيل وارد إلى مساهمة رأسمالية للشريك.");
+      }
+
+      const snapshot = JSON.stringify({
+        sales: db.sales, revenues: db.revenues, partnerTx: db.partnerTx,
+        treasuryTx: db.treasuryTx, bankTx: db.bankTx
+      });
+      let saleRejected = false;
+      try {
+        TxService.saveSale({
+          date: Utils.today(), birdsCount: 1, totalWeightKg: 2,
+          pricePerKg: 10, paid: 20, paymentMethod: "دفع مباشر من شريك"
+        }, db);
+      } catch (_) { saleRejected = true; }
+      if (!saleRejected) throw new Error("قُبلت فاتورة بيع ممولة بطريقة دفع مباشر من شريك.");
+      if (JSON.stringify({
+        sales: db.sales, revenues: db.revenues, partnerTx: db.partnerTx,
+        treasuryTx: db.treasuryTx, bankTx: db.bankTx
+      }) !== snapshot) throw new Error("تغيرت السجلات أو أرصدة الشريك بعد رفض تحصيل البيع.");
+
+      let revenueRejected = false;
+      try {
+        TxService.saveRevenue({
+          date: Utils.today(), category: "إيرادات أخرى", amount: 15,
+          paymentMethod: "دفع مباشر من شريك"
+        }, db);
+      } catch (_) { revenueRejected = true; }
+      if (!revenueRejected) throw new Error("قُبل إيراد وارد ممول كدفع مباشر من شريك.");
+      if (JSON.stringify({
+        sales: db.sales, revenues: db.revenues, partnerTx: db.partnerTx,
+        treasuryTx: db.treasuryTx, bankTx: db.bankTx
+      }) !== snapshot) throw new Error("تغيرت السجلات أو أرصدة الشريك بعد رفض الإيراد الوارد.");
+
+      results.push({ name, pass: true, detail: "نجح الاختبار" });
+    } finally {
+      AuthService.currentUser = previousUser;
+    }
+  } catch (e) {
+    results.push({ name, pass: false, detail: e.message || String(e) });
   }
   return results;
 };

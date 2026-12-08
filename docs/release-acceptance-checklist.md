@@ -139,7 +139,7 @@ The CI evidence is automated validation only. It does not replace live company-d
 
 ## V7.16 — sales cycle-date and closed-cycle edit regression
 
-The local sales transaction service validates the invoice date before cycle-period validation. For a cycle-linked sales invoice, the date must be within the selected cycle and not in the future. Three in-app QA regressions cover: (1) rejecting a sale outside the cycle without an invoice or cash effect, (2) rejecting a cycle move when the original invoice date is outside the target cycle without changing its existing receipt, and (3) rejecting edits of an invoice from a closed cycle even when the edit attempts to move it to an open cycle. The Staging browser smoke requires all three named scenarios and 49 selected finance QA scenarios to pass.
+The local sales transaction service validates the invoice date before cycle-period validation. For a cycle-linked sales invoice, the date must be within the selected cycle and not in the future. Three in-app QA regressions cover: (1) rejecting a sale outside the cycle without an invoice or cash effect, (2) rejecting a cycle move when the original invoice date is outside the target cycle without changing its existing receipt, and (3) rejecting edits of an invoice from a closed cycle even when the edit attempts to move it to an open cycle. The Staging browser smoke requires all three named scenarios and 50 selected finance QA scenarios to pass.
 
 This is automated local-ledger regression coverage only. It does not constitute a live Staging sale, inventory COGS approval, or Production acceptance.
 
@@ -148,8 +148,13 @@ This is automated local-ledger regression coverage only. It does not constitute 
 
 - Sales invoice dates are validated as transaction dates before cycle-period validation; cycle-linked sales must fall inside the selected cycle period.
 - Editing a sale from a closed cycle remains blocked even when the edit attempts to move it to another open cycle.
-- The V7.16 in-app QA scenarios cover out-of-period sales, moving a sale to a different cycle with a mismatched date, and closed-cycle edit bypass attempts. The Staging browser smoke requires all 49 selected finance QA scenarios, including these three sales scenarios.
+- The V7.16 in-app QA scenarios cover out-of-period sales, moving a sale to a different cycle with a mismatched date, and closed-cycle edit bypass attempts. The Staging browser smoke requires all 50 selected finance QA scenarios, including these three sales scenarios.
 - Verified against commit `21671facf576847830b32a9452f95f459ab6f389`: Push run #765 and PR run #766 completed successfully. The static/Node suite passed 79/79, migration tracking confirmed all 26 Staging migration files were present, and the Chromium Staging browser smoke passed.
 - The authenticated browser journey remains read-only: it verifies the Staging workspace and checks that no Supabase REST write requests are emitted. It is not a live purchase transaction test and does not approve COGS or inventory valuation policy.
 
 Outstanding release gates remain unchanged: two-device Google Drive backup/restore and stale-version conflict, live password recovery, approved-data Staging purchase create/edit/delete and ledger reconciliation, real-device PWA installation/update check, manual leaked-password protection review, accounting-policy decisions for COGS/WIP/mortality/depreciation/shared costs/loss allocation, and migration-history reconciliation plus backup/cutover rehearsal before any Production release.
+
+
+## V7.17 — direct-partner payment direction guard
+
+The direct-partner payment method is an outgoing funding route only. It remains valid when a partner pays a company supplier or company expense directly, with the partner contribution linked to that company outflow and without a fictitious treasury/bank movement. It is rejected for incoming sales collections, other revenue receipts, or any generic cash-effect transaction with direction `in`; those receipts must be recorded through an actual company treasury/bank account. Regression coverage verifies the allowed supplier-payment path, inventory and supplier-balance effects, partner-capital movement, and atomic rejection of invalid incoming uses. The authenticated Staging smoke now requires 50 selected finance QA scenarios.
