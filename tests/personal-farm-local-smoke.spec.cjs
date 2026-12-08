@@ -19,17 +19,20 @@ test("Personal Farm Edition signs in and keeps local farm data usable offline", 
 
   await expect(page.locator("#login-screen")).toBeVisible();
   await expect(page.locator("#environment-banner")).toBeHidden();
-  await expect(page.locator("#login-user")).toHaveAttribute("type", "text");
+  await expect(page.locator("#local-owner-setup")).toBeVisible();
+  await expect(page.locator("#login-form")).toBeHidden();
   await expect(page.locator("#btn-forgot-password")).toBeHidden();
   expect(await page.evaluate(() => MAR3Y_BACKEND)).toBe("local");
   expect(await page.evaluate(() => supabaseClient === null)).toBe(true);
+  expect(await page.evaluate(() => DB.users.length)).toBe(0);
 
-  await page.locator("#login-user").fill("admin");
-  await page.locator("#login-pass").fill("1234");
-  await page.locator("#btn-login-submit").click();
-  await expect(page.locator("#v5-new-password")).toBeVisible();
-  await page.locator("#v5-new-password").fill("Mar3yFarm#2026");
-  await page.locator("#v5-confirm-password").fill("Mar3yFarm#2026");
+  await page.locator("#local-owner-name").fill("Personal Farm Owner");
+  await page.locator("#local-owner-username").fill("admin");
+  await page.locator("#local-owner-password").fill("Mar3yFarm#2026");
+  await page.locator("#local-owner-confirm").fill("Mar3yFarm#2026");
+  await page.locator("#btn-create-local-owner").click();
+  await expect(page.locator("#v5-new-pin")).toBeVisible();
+  await page.locator("#v5-new-pin").fill("FarmPIN#2026");
   await page.locator("#v5-save-security").click();
 
   await expect(page.locator("#app-shell")).toBeVisible();
@@ -38,16 +41,34 @@ test("Personal Farm Edition signs in and keeps local farm data usable offline", 
     user: AuthService.currentUser?.username,
     passwordHashPresent: Boolean(DB.users.find(user => user.username === "admin")?.passwordHash),
     plaintextPasswordCleared: DB.users.find(user => user.username === "admin")?.password === "",
+    passwordIterations: DB.users.find(user => user.username === "admin")?.passwordIterations,
     mustChangePassword: DB.users.find(user => user.username === "admin")?.mustChangePassword,
+    ownerSetupCompleted: DB.settings.ownerSetupCompleted,
+    managerPinMustChange: DB.settings.managerPinMustChange,
     sessionId: localStorage.getItem(SESSION_KEY),
-    supabaseClientIsNull: supabaseClient === null
+    supabaseClientIsNull: supabaseClient === null,
+    usersCount: DB.users.length
   }));
   expect(localState.user).toBe("admin");
   expect(localState.passwordHashPresent).toBe(true);
   expect(localState.plaintextPasswordCleared).toBe(true);
+  expect(localState.passwordIterations).toBe(600000);
   expect(localState.mustChangePassword).toBe(false);
+  expect(localState.ownerSetupCompleted).toBe(true);
+  expect(localState.managerPinMustChange).toBe(false);
   expect(localState.sessionId).toBeTruthy();
   expect(localState.supabaseClientIsNull).toBe(true);
+  expect(localState.usersCount).toBe(1);
+
+  await page.locator("#btn-logout").click();
+  await expect(page.locator("#login-screen")).toBeVisible();
+  await expect(page.locator("#local-owner-setup")).toBeHidden();
+  await expect(page.locator("#login-form")).toBeVisible();
+  await page.locator("#login-user").fill("admin");
+  await page.locator("#login-pass").fill("Mar3yFarm#2026");
+  await page.locator("#btn-login-submit").click();
+  await expect(page.locator("#app-shell")).toBeVisible();
+  await expect(page.locator("#modal-overlay")).toBeHidden();
 
   const capacityQa = await page.evaluate(() => {
     const previousUser = AuthService.currentUser;
