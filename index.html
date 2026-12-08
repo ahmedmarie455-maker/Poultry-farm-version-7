@@ -6466,7 +6466,7 @@ Views._buildReportData = function(repId) {
         ["مبيعات الدواجن", p.sales],["إيرادات أخرى", p.otherRev],["إجمالي الإيرادات", p.totalRevenue],
         ["تكلفة الكتاكيت", p.chicks],["الأعلاف المستهلكة (MWAC)", p.feedConsumed],["الإيجار المحمّل", p.allocatedRent],
         ["المصروفات التشغيلية", p.opexExpenses],["العمالة اليومية", p.labor],["إجمالي التكاليف التشغيلية", p.totalOpex],
-        ["صافي الربح التشغيلي", p.netProfit],["مصروفات التأسيس والأصول (CAPEX)", p.capexExpenses]
+        ["طبيعة التقرير","تقدير إداري تشغيلي — ليس قائمة استحقاق نهائية أو حسابات مدققة"],["صافي الربح التشغيلي", p.netProfit],["مصروفات التأسيس والأصول (CAPEX)", p.capexExpenses]
       ]
     };
   }
@@ -6486,7 +6486,19 @@ Views._buildReportData = function(repId) {
   if (repId === "inventory") {
     return {
       headers: ["الكود","الصنف","المخزن","التصنيف","الرصيد","الوحدة","متوسط MWAC","القيمة الإجمالية"],
-      rows: DB.items.map(i => [i.code, i.name, UI.getNameById(DB.warehouses, i.warehouseId), i.category, i.qty, i.unit, i.unitCost, Utils.round(Math.max(0,i.qty)*i.unitCost, 2)])
+      rows: DB.items.flatMap(i => {
+        const balances = InventoryEngine.getWarehouseBalances(i.id, DB);
+        const rows = balances.length ? balances : [{
+          warehouseId: i.warehouseId || "WH-UNASSIGNED",
+          qty: Utils.num(i.qty, 0),
+          avgCost: Utils.num(i.unitCost, 0),
+          totalValue: Utils.round(Math.max(0, Utils.num(i.qty, 0)) * Utils.num(i.unitCost, 0), 2)
+        }];
+        return rows.map(w => [
+          i.code, i.name, UI.getNameById(DB.warehouses, w.warehouseId, "مخزن غير مسند"),
+          i.category, w.qty, i.unit, w.avgCost, w.totalValue
+        ]);
+      })
     };
   }
   if (repId === "expenses") {
@@ -8874,11 +8886,11 @@ Views.accounts=function(){
   if(tab==="overview") content=`<div class="v71-stat-grid">${V71.stat("إجمالي السيولة",Utils.fmtMoney(bs.cash+bs.bank),`خزنة ${Utils.fmtMoney(bs.cash)} · بنوك ${Utils.fmtMoney(bs.bank)}`,"wallet","teal")}${V71.stat("العملاء / الذمم المدينة",Utils.fmtMoney(bs.totalReceivables),`${customers.length} عميل + غير مسند ${Utils.fmtMoney(bs.unassignedReceivables)}`,"users")}${V71.stat("الموردون / الذمم الدائنة",Utils.fmtMoney(bs.totalPayables),`${suppliers.length} مورد + غير مسند ${Utils.fmtMoney(bs.unassignedPayables)}`,"truck")}${V71.stat("قروض الشركاء",Utils.fmtMoney(bs.partnerLoansLiability),"التزام لا يدخل رأس المال","partners")}${V71.stat("قيمة المخزون",Utils.fmtMoney(bs.inventory),"وفق سجل المخزون MWAC","package")}${V71.stat("صافي القيمة الدفترية للأصول",Utils.fmtMoney(bs.capexAssets),`${assets.rows.length} أصل مسجل بعد الإهلاك التقديري`,"building")}</div><div class="v71-two-col v71-top-gap"><div class="v71-panel"><div class="v71-panel-heading"><div><b>ملخص قائمة الدخل الإدارية</b><small>الإيرادات والتكلفة المسجلة حسب المحرك الحالي</small></div><button class="btn btn-ghost btn-xs" onclick="V71.financeTab='statements';App.render()">عرض القائمة</button></div><div class="v71-finance-lines"><div><span>مبيعات</span><b>${Utils.fmtMoney(pnl.sales)}</b></div><div><span>إيرادات أخرى</span><b>${Utils.fmtMoney(pnl.otherRev)}</b></div><div><span>تكلفة الكتاكيت</span><b>${Utils.fmtMoney(pnl.chicks)}</b></div><div><span>العلف المستهلك</span><b>${Utils.fmtMoney(pnl.feedConsumed)}</b></div><div><span>إيجار محمل</span><b>${Utils.fmtMoney(pnl.allocatedRent)}</b></div><div><span>مصروفات تشغيلية</span><b>${Utils.fmtMoney(pnl.opexExpenses)}</b></div><div class="total"><span>صافي الربح التشغيلي التقديري</span><b>${Utils.fmtMoney(pnl.netProfit)}</b></div></div></div><div class="v71-panel"><div class="v71-panel-heading"><div><b>التدفقات والحركات بحسب المصدر</b><small>آخر 6 مستندات مالية مسجلة</small></div><button class="btn btn-ghost btn-xs" onclick="V71.financeTab='transactions';App.render()">كل المعاملات</button></div>${V71.table(["التاريخ","النوع","البيان","القيمة"],rows.slice(0,6).map(x=>`<tr><td>${Utils.esc(x.date)}</td><td>${Utils.esc(x.type)}</td><td>${Utils.esc(x.description)}</td><td>${Utils.fmtMoney(x.amount)}</td></tr>`).join(""),"لا توجد معاملات.")}</div></div><div class="v71-note">هذه لوحة مالية إدارية تجمع المستندات والدفاتر الفرعية الموجودة في V7. القوائم الحالية ليست دفتر أستاذ مزدوج القيد؛ لذلك لا تُعامل كميزان مراجعة أو قوائم مدققة.</div>`;
   if(tab==="transactions") content=`<div class="v71-panel"><div class="v71-panel-heading"><div><b>سجل المعاملات الموحّد</b><small>المستندات والحركات المجمعة من الوحدات الأصلية؛ إجمالي القيمة ليس تدفقاً نقدياً موحداً</small></div><span class="v71-count-pill">${rows.length} سجل</span></div><div class="v71-filter-row">${V71.rangeControl("financeRange")}<input class="form-control" placeholder="بحث بالنوع أو المرجع أو البيان" value="${Utils.esc(V71.financeSearch)}" onchange="V71.financeSearch=this.value;App.render()"></div>${V71.table(["التاريخ","نوع المستند","المرجع","البيان / الطرف","القيمة","الحالة","المصدر"],rows.map(x=>`<tr><td>${Utils.esc(x.date)}</td><td>${Utils.esc(x.type)}</td><td>${Utils.esc(x.reference)}</td><td>${Utils.esc(x.description)}</td><td><b>${Utils.fmtMoney(x.amount)}</b></td><td>${Utils.esc(x.status)}</td><td><button class="btn btn-secondary btn-xs" onclick="Views._openFinanceSource('${x.view}','${Utils.esc(x.id||"")}')">فتح المصدر</button></td></tr>`).join(""),"لا توجد معاملات في النطاق المحدد.")}</div>`;
   if(tab==="receivables") content=`<div class="v71-stat-grid compact">${V71.stat("إجمالي الذمم المدينة",Utils.fmtMoney(bs.totalReceivables),"يشمل الفواتير غير المسندة لطرف","users")}${V71.stat("عدد العملاء المدينة أرصدتهم",customers.length,"أرصدة أكبر من صفر","users")}</div><div class="v71-panel v71-top-gap"><div class="v71-panel-heading"><div><b>أرصدة العملاء المستحقة</b><small>رصيد افتتاحي + فواتير بيع آجلة − تحصيلات</small></div><button class="btn btn-secondary btn-sm" onclick="App.go('customers')">إدارة العملاء</button></div>${(bs.unassignedReceivables>0.005||bs.unassignedCustomerAdvances>0.005)?`<div class="v71-note">أرصدة أطراف غير مسندة: ذمم مدينة ${Utils.fmtMoney(bs.unassignedReceivables)} · دفعات مقدمة ${Utils.fmtMoney(bs.unassignedCustomerAdvances)}. راجع الفواتير والإيصالات قبل اعتماد المطابقة.</div>`:""}${V71.table(["العميل","الهاتف","الرصيد المستحق","إجراء"],customers.map(x=>`<tr><td><b>${Utils.esc(x.p.name)}</b></td><td>${Utils.esc(x.p.phone||"—")}</td><td><b>${Utils.fmtMoney(x.b)}</b></td><td><button class="btn btn-secondary btn-xs" onclick="App.go('customers');setTimeout(()=>Views._openPartyStatement('customer','${Utils.esc(x.p.id)}'),50)">كشف حساب</button></td></tr>`).join(""),"لا توجد ذمم مدينة مسجلة.")}</div>`;
-  if(tab==="payables") content=`<div class="v71-stat-grid compact">${V71.stat("الموردون / الذمم الدائنة",Utils.fmtMoney(bs.totalPayables),"يشمل الفواتير غير المسندة لمورد","truck")}${V71.stat("قروض الشركاء",Utils.fmtMoney(bs.partnerLoansLiability),"التزامات منفصلة عن رأس المال","partners")}${V71.stat("تأمينات الشركاء",Utils.fmtMoney(bs.depositsLiability),"تأمينات مستردة حسب سجل الشركاء","shield")}</div><div class="v71-panel v71-top-gap"><div class="v71-panel-heading"><div><b>أرصدة الموردين المستحقة</b><small>رصيد افتتاحي + مشتريات آجلة − سداد</small></div><button class="btn btn-secondary btn-sm" onclick="App.go('suppliers')">إدارة الموردين</button></div>${(bs.unassignedPayables>0.005||bs.unassignedSupplierAdvances>0.005)?`<div class="v71-note">أرصدة موردين غير مسندة: ذمم دائنة ${Utils.fmtMoney(bs.unassignedPayables)} · دفعات مقدمة ${Utils.fmtMoney(bs.unassignedSupplierAdvances)}. راجع الفواتير والسدادات قبل اعتماد المطابقة.</div>`:""}${V71.table(["المورد","الهاتف","الرصيد المستحق","إجراء"],suppliers.map(x=>`<tr><td><b>${Utils.esc(x.p.name)}</b></td><td>${Utils.esc(x.p.phone||"—")}</td><td><b>${Utils.fmtMoney(x.b)}</b></td><td><button class="btn btn-secondary btn-xs" onclick="App.go('suppliers');setTimeout(()=>Views._openPartyStatement('supplier','${Utils.esc(x.p.id)}'),50)">كشف حساب</button></td></tr>`).join(""),"لا توجد ذمم دائنة مسجلة.")}</div>`;
+  if(tab==="payables") content=`<div class="v71-stat-grid compact">${V71.stat("الموردون / الذمم الدائنة",Utils.fmtMoney(bs.totalPayables),"يشمل الفواتير غير المسندة لمورد","truck")}${V71.stat("قروض الشركاء",Utils.fmtMoney(bs.partnerLoansLiability),"التزامات منفصلة عن رأس المال","partners")}${V71.stat("دفعات مقدمة من العملاء",Utils.fmtMoney(bs.customerAdvances+bs.unassignedCustomerAdvances),"التزام حتى تسوية الفواتير","wallet")}</div><div class="v71-panel v71-top-gap"><div class="v71-panel-heading"><div><b>أرصدة الموردين المستحقة</b><small>رصيد افتتاحي + مشتريات آجلة − سداد</small></div><button class="btn btn-secondary btn-sm" onclick="App.go('suppliers')">إدارة الموردين</button></div>${(bs.unassignedPayables>0.005||bs.unassignedSupplierAdvances>0.005)?`<div class="v71-note">أرصدة موردين غير مسندة: ذمم دائنة ${Utils.fmtMoney(bs.unassignedPayables)} · دفعات مقدمة ${Utils.fmtMoney(bs.unassignedSupplierAdvances)}. راجع الفواتير والسدادات قبل اعتماد المطابقة.</div>`:""}${V71.table(["المورد","الهاتف","الرصيد المستحق","إجراء"],suppliers.map(x=>`<tr><td><b>${Utils.esc(x.p.name)}</b></td><td>${Utils.esc(x.p.phone||"—")}</td><td><b>${Utils.fmtMoney(x.b)}</b></td><td><button class="btn btn-secondary btn-xs" onclick="App.go('suppliers');setTimeout(()=>Views._openPartyStatement('supplier','${Utils.esc(x.p.id)}'),50)">كشف حساب</button></td></tr>`).join(""),"لا توجد ذمم دائنة مسجلة.")}</div>`;
   if(tab==="assets") content=`<div class="v71-stat-grid compact">${V71.stat("إجمالي التكلفة",Utils.fmtMoney(assets.grossCost),"الأصول المسجلة + CAPEX قديم غير مربوط","building")}${V71.stat("مجمع الإهلاك",Utils.fmtMoney(assets.accumulatedDepreciation),"حساب خط مستقيم تقديري","trending-down")}${V71.stat("صافي القيمة الدفترية",Utils.fmtMoney(assets.netBookValue),"حتى تاريخ اليوم","wallet")}${V71.stat("CAPEX غير مربوط",Utils.fmtMoney(assets.legacyUnregisteredCapex),"لم يسجل كأصل تفصيلي","alert")}</div><div class="v71-panel v71-top-gap"><div class="v71-panel-heading"><div><b>سجل الأصول والإهلاك</b><small>العمر الإنتاجي والقيمة التخريدية وتاريخ الاقتناء</small></div>${AuthService.can("add","accounts")?`<button class="btn btn-primary btn-sm" onclick="Views._openAssetModal()">＋ إضافة أصل</button>`:""}</div>${V71.table(["الأصل","الاقتناء","التكلفة","الإهلاك المتراكم","صافي القيمة","العمر","ملاحظات"],assets.rows.map(r=>`<tr><td><b>${Utils.esc(r.asset.name)}</b></td><td>${Utils.esc(r.asset.acquisitionDate)}</td><td>${Utils.fmtMoney(r.cost)}</td><td>${Utils.fmtMoney(r.accumulatedDepreciation)}</td><td><b>${Utils.fmtMoney(r.netBookValue)}</b></td><td>${r.monthsDepreciated}/${r.usefulLifeMonths} شهر</td><td>${Utils.esc(r.asset.notes||"—")}</td></tr>`).join(""),"لا توجد أصول تفصيلية؛ يظهر CAPEX القديم كقيمة غير مرتبطة في الأعلى.")}</div>`;
   if(tab==="statements") {
     const lines=[ ["الأصول","النقدية بالخزنة",bs.cash],["الأصول","الأرصدة البنكية",bs.bank],["الأصول","المخزون",bs.inventory],["الأصول","ذمم العملاء المسجلون",bs.receivables],["الأصول","ذمم مبيعات غير مسندة لطرف",bs.unassignedReceivables],["الأصول","دفعات مقدمة لمورد غير مسجل",bs.unassignedSupplierAdvances],["الأصول","دفعات مقدمة للموردين المسجلين",bs.supplierAdvances],["الأصول","صافي الأصول الثابتة",bs.capexAssets],["الأصول","تأمينات مستردة ممولة من الشركاء",bs.refundableDepositsAsset],["الالتزامات","ذمم الموردين المسجلين",bs.payables],["الالتزامات","ذمم مشتريات غير مسندة لمورد",bs.unassignedPayables],["الالتزامات","دفعات مقدمة من عميل غير مسجل",bs.unassignedCustomerAdvances],["الالتزامات","دفعات مقدمة من العملاء المسجلين",bs.customerAdvances],["الالتزامات","قروض الشركاء",bs.partnerLoansLiability],["حقوق الشركاء","صافي رأس المال",bs.partnerEquity],["حقوق الشركاء","النتيجة المتراكمة بعد الإهلاك ومسحوبات الأرباح",bs.retainedEarnings] ];
-    content=`<div class="v71-panel"><div class="v71-panel-heading"><div><b>قائمة الدخل الإدارية</b><small>جميع الدورات والسجلات المتاحة</small></div></div><div class="v71-stat-grid compact">${V71.stat("إجمالي الإيرادات",Utils.fmtMoney(pnl.totalRevenue),`مبيعات ${Utils.fmtMoney(pnl.sales)} + أخرى ${Utils.fmtMoney(pnl.otherRev)}`,"trending-up")}${V71.stat("إجمالي التشغيل",Utils.fmtMoney(pnl.totalOpex),"كتاكيت + علف + إيجار + OPEX + عمالة","wallet")}${V71.stat("CAPEX المسجل",Utils.fmtMoney(pnl.capexExpenses),"منفصل عن OPEX","building")}${V71.stat("صافي الربح",Utils.fmtMoney(pnl.netProfit),`هامش ${pnl.marginPct}%`,"chart")}</div><div class="v71-finance-lines v71-top-gap"><div><span>مبيعات الدواجن</span><b>${Utils.fmtMoney(pnl.sales)}</b></div><div><span>إيرادات أخرى</span><b>${Utils.fmtMoney(pnl.otherRev)}</b></div><div><span>تكلفة الكتاكيت</span><b>${Utils.fmtMoney(pnl.chicks)}</b></div><div><span>العلف المستهلك</span><b>${Utils.fmtMoney(pnl.feedConsumed)}</b></div><div><span>الإيجار المحمل</span><b>${Utils.fmtMoney(pnl.allocatedRent)}</b></div><div><span>مصروفات تشغيلية</span><b>${Utils.fmtMoney(pnl.opexExpenses)}</b></div><div><span>العمالة</span><b>${Utils.fmtMoney(pnl.labor)}</b></div><div class="total"><span>صافي الربح التشغيلي التقديري</span><b>${Utils.fmtMoney(pnl.netProfit)}</b></div></div></div><div class="v71-panel v71-top-gap"><div class="v71-panel-heading"><div><b>ملخص المركز المالي</b><small>أرصدة مشتقة من الوحدات الفرعية الحالية</small></div></div>${V71.table(["التصنيف","الحساب","القيمة"],lines.map(x=>`<tr><td>${x[0]}</td><td>${x[1]}</td><td>${Utils.fmtMoney(x[2])}</td></tr>`).join(""),"لا توجد بيانات مالية.")}<div class="v71-note">فرق الاتزان الحالي: ${Utils.fmtMoney(bs.variance)}. هذا ملخص إداري مشتق وليس ميزان مراجعة؛ قد يظهر فرق بسبب عدم وجود دفتر أستاذ مزدوج القيد والتسويات الافتتاحية.</div></div>`;
+    content=`<div class="v71-panel"><div class="v71-panel-heading"><div><b>قائمة الدخل الإدارية</b><small>جميع الدورات والسجلات المتاحة</small></div></div><div class="v71-stat-grid compact">${V71.stat("إجمالي الإيرادات",Utils.fmtMoney(pnl.totalRevenue),`مبيعات ${Utils.fmtMoney(pnl.sales)} + أخرى ${Utils.fmtMoney(pnl.otherRev)}`,"trending-up")}${V71.stat("إجمالي التشغيل",Utils.fmtMoney(pnl.totalOpex),"كتاكيت + علف + إيجار + OPEX + عمالة","wallet")}${V71.stat("CAPEX المسجل",Utils.fmtMoney(pnl.capexExpenses),"منفصل عن OPEX","building")}${V71.stat("صافي الربح",Utils.fmtMoney(pnl.netProfit),`هامش ${pnl.marginPct}%`,"chart")}</div><div class="v71-finance-lines v71-top-gap"><div><span>مبيعات الدواجن</span><b>${Utils.fmtMoney(pnl.sales)}</b></div><div><span>إيرادات أخرى</span><b>${Utils.fmtMoney(pnl.otherRev)}</b></div><div><span>تكلفة الكتاكيت</span><b>${Utils.fmtMoney(pnl.chicks)}</b></div><div><span>العلف المستهلك</span><b>${Utils.fmtMoney(pnl.feedConsumed)}</b></div><div><span>الإيجار المحمل</span><b>${Utils.fmtMoney(pnl.allocatedRent)}</b></div><div><span>مصروفات تشغيلية</span><b>${Utils.fmtMoney(pnl.opexExpenses)}</b></div><div><span>العمالة</span><b>${Utils.fmtMoney(pnl.labor)}</b></div><div class="total"><span>صافي الربح التشغيلي التقديري</span><b>${Utils.fmtMoney(pnl.netProfit)}</b></div></div></div><div class="v71-panel v71-top-gap"><div class="v71-panel-heading"><div><b>ملخص المركز المالي</b><small>أرصدة مشتقة من الوحدات الفرعية الحالية</small></div></div>${V71.table(["التصنيف","الحساب","القيمة"],lines.map(x=>`<tr><td>${x[0]}</td><td>${x[1]}</td><td>${Utils.fmtMoney(x[2])}</td></tr>`).join(""),"لا توجد بيانات مالية.")}<div class="v71-note">صافي الربح المعروض تقدير إداري تشغيلي وليس قائمة استحقاق نهائية أو حسابات مدققة. فرق الاتزان الحالي: ${Utils.fmtMoney(bs.variance)}. هذا ملخص إداري مشتق وليس ميزان مراجعة؛ قد يظهر فرق بسبب عدم وجود دفتر أستاذ مزدوج القيد والتسويات الافتتاحية.</div></div>`;
   }
   return `<div class="v71-workspace v71-finance">${V71.head("MAR3Y / FINANCIAL CONTROL CENTER","المركز المالي والتحكم النقدي","مساحة موحدة للسيولة والذمم والمعاملات والأصول والقوائم الإدارية.",`<span class="v71-live-chip">${Utils.fmtMoney(bs.cash+bs.bank)} سيولة مسجلة</span>`)}<div class="v71-finance-hero"><div><span class="v71-overline">AVAILABLE LIQUIDITY</span><strong>${Utils.fmtMoney(bs.cash+bs.bank)}</strong><small>الخزنة ${Utils.fmtMoney(bs.cash)} · البنوك ${Utils.fmtMoney(bs.bank)}</small></div><div class="v71-finance-hero-side"><span>صافي الربح التشغيلي التقديري</span><b>${Utils.fmtMoney(pnl.netProfit)}</b><small>وفق البيانات والسجلات المسجلة</small></div></div>${V71.tabs(tabs,tab,"V71.setFinanceTab")}<div class="v71-workspace-content">${content}</div></div>`;
 };
@@ -9728,6 +9740,7 @@ QAEngine.runAll = async function() {
   await add("V7.11: المركز المالي يعرض التأمين المسترد كأصل وقروض الشركاء كالتزام", async () => {
     const previousDB = window.DB;
     const previousCycleFilter = Views._accCycleId;
+    const previousFinanceTab = V71.financeTab;
     const db = createDefaultDB();
     db.items = [];
     db.stockTx = [];
@@ -9757,6 +9770,7 @@ QAEngine.runAll = async function() {
     try {
       window.DB = db;
       Views._accCycleId = "";
+      V71.financeTab = "statements";
       const balanceSheet = FinanceEngine.getBalanceSheet(db);
       const statement = Views.accounts();
       near(balanceSheet.refundableDepositsAsset, 5000, "أصل التأمين المسترد");
@@ -9765,15 +9779,55 @@ QAEngine.runAll = async function() {
       near(balanceSheet.totalAssets, 7000, "إجمالي الأصول");
       near(balanceSheet.totalLiabAndEquity, 7000, "إجمالي الالتزامات وحقوق الملكية");
       near(balanceSheet.variance, 0, "فرق اتزان المركز المالي");
-      assert(statement.includes("تأمينات مستردة قابلة للاسترداد (أصل)") && statement.includes(Utils.fmtMoney(5000)),
-        "المركز المالي لا يعرض التأمين المسترد ضمن الأصول");
-      assert(statement.includes("قروض الشركاء المستحقة") && statement.includes(Utils.fmtMoney(2000)),
-        "المركز المالي لا يعرض قروض الشركاء ضمن الالتزامات");
-      assert(!statement.includes("تأمينات مستردة للشركاء"),
-        "ما زال التأمين المسترد معروضاً كالتزام بدلاً من أصل");
+      assert(statement.includes("تأمينات مستردة ممولة من الشركاء") && statement.includes(Utils.fmtMoney(5000)),
+        "القائمة الفعلية لا تعرض التأمين المسترد كأصل");
+      assert(statement.includes("قروض الشركاء") && statement.includes(Utils.fmtMoney(2000)),
+        "القائمة الفعلية لا تعرض قرض الشريك ضمن الالتزامات");
+      V71.financeTab = "payables";
+      const payablesScreen = Views.accounts();
+      assert(payablesScreen.includes("دفعات مقدمة من العملاء") && !payablesScreen.includes("تأمينات الشركاء"),
+        "تبويب الموردين ما زال يعرض التأمين المسترد كالتزام بدلاً من عرض دفعات العملاء المقدمة");
     } finally {
       window.DB = previousDB;
       Views._accCycleId = previousCycleFilter;
+      V71.financeTab = previousFinanceTab;
+    }
+  });
+
+  await add("V7.12: تقرير المخزون يطابق MWAC لكل مخزن وتقرير الربح يوضح طبيعته الإدارية", async () => {
+    const previousDB = window.DB;
+    const db = createDefaultDB();
+    db.warehouses = [
+      { id: "QA-INV-WH-A", name: "QA Warehouse A" },
+      { id: "QA-INV-WH-B", name: "QA Warehouse B" }
+    ];
+    db.items = [{
+      id: "QA-INV-MULTI", code: "QA-INV-MULTI", name: "QA Multi Warehouse Feed",
+      category: "أعلاف", unit: "كجم", qty: 15, unitCost: 13.33,
+      openingQty: 10, openingUnitCost: 10, warehouseId: "QA-INV-WH-A"
+    }];
+    db.stockTx = [{
+      id: "QA-INV-WH-B-IN", date: Utils.today(), timestamp: 2,
+      itemId: "QA-INV-MULTI", warehouseId: "QA-INV-WH-B",
+      direction: "in", type: "وارد", qty: 5, unitCost: 20
+    }];
+    try {
+      window.DB = db;
+      const inventoryReport = Views._buildReportData("inventory");
+      const rows = inventoryReport.rows.filter(row => row[0] === "QA-INV-MULTI");
+      assert(rows.length === 2, "تقرير المخزون لم ينشئ صفاً مستقلاً لكل مخزن");
+      const warehouseA = rows.find(row => row[2] === "QA Warehouse A");
+      const warehouseB = rows.find(row => row[2] === "QA Warehouse B");
+      assert(warehouseA && warehouseA[4] === 10 && warehouseA[6] === 10 && warehouseA[7] === 100,
+        "رصيد أو تكلفة أو قيمة المخزن A لا تطابق MWAC");
+      assert(warehouseB && warehouseB[4] === 5 && warehouseB[6] === 20 && warehouseB[7] === 100,
+        "رصيد أو تكلفة أو قيمة المخزن B لا تطابق MWAC");
+      const pnlReport = Views._buildReportData("pnl");
+      const disclaimer = pnlReport.rows.find(row => row[0] === "طبيعة التقرير");
+      assert(disclaimer && disclaimer[1].includes("تقدير إداري") && disclaimer[1].includes("ليس قائمة استحقاق"),
+        "تقرير الربح المصدر لا يوضح أنه تقدير إداري وليس قائمة استحقاق نهائية");
+    } finally {
+      window.DB = previousDB;
     }
   });
 
