@@ -339,3 +339,26 @@ Integration head `cec36045a0945c0d8774a025f690f706b36bd2f5` passed:
 The earlier Push/PR CI #954/#955 on the preceding head failed only at the first farm-manager navigation assertion. The test fixture was corrected to use the real `_userFromMembership` role-mapping path; exact-head runs #966/#967 then passed.
 
 Production remains unchanged. Staging retains 29 migration entries; Production retains 9. PR #7 remains Draft/Open/Unmerged. Persistent Staging acceptance with real farm/shed/cycle data, Production migration rehearsal, verified restorable backup, and formal release approval remain open.
+
+
+## 15. Farm-manager Staging cycle workspace and navigation regression — 8 December 2026
+
+The database role `farm_manager` is presented in the legacy UI as `supervisor`. The Staging-only purchases navigation entry now appears to this role as **إدارة الدورات السحابية**. The role can see the operational shed-capacity and planned/active cycle workspace without receiving the finance-only purchase-invoice list. Production navigation remains unchanged.
+
+A Chromium regression initially failed because the app has a later active `App.renderNav` override that superseded the earlier object method; the first edit had updated only the inactive definition. The active override was corrected and the root app shell was synchronized to `/staging/index.html`.
+
+The browser test was strengthened to use `AuthService._userFromMembership(... role: "farm_manager")` rather than manually mocking the permission object. It verifies the real role mapping, Staging-only navigation visibility/label, cycle and shed workspace access, and absence of finance invoice totals.
+
+### Exact-head validation
+
+Latest test head: `cec36045a0945c0d8774a025f690f706b36bd2f5`.
+
+- Push CI #966: https://github.com/ahmedmarie455-maker/Poultry-farm-version-7/actions/runs/48077436194 — passed.
+- PR CI #967: https://github.com/ahmedmarie455-maker/Poultry-farm-version-7/actions/runs/48077451998 — passed.
+- Both: 96/96 Node tests, 0 failures or skips; 2/2 Chromium browser tests; all 29 Staging migration files tracked; JavaScript/Auth safeguards passed.
+- The browser test confirms farm-manager role mapping and navigation, operational workspace rendering, no finance invoice totals, and zero Supabase REST writes.
+- Artifact upload found no report files, so no trace archive was retained.
+
+The earlier failed browser runs #954/#955 correctly exposed the duplicate-renderNav issue; the active override was fixed in commit `4c97761d5ef28b0bac5e7b230ea0b47fa93a6509`. Corrected exact-head Push/PR runs #959/#961 then passed, followed by the stronger role-mapping regression on #966/#967.
+
+Production remains unchanged. PR #7 remains Draft/Open/Unmerged. Persistent Staging farm/shed/cycle records and actual authenticated write acceptance remain separate open gates.
