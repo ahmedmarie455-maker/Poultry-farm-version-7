@@ -1254,6 +1254,16 @@ html[lang="ar"] .sidebar, html[lang="ar"] .bottom-nav { direction:rtl; }
       </div>
       <button type="submit" class="btn btn-primary" style="width:100%;padding:11px" id="btn-login-submit">تسجيل الدخول</button>
     </form>
+    <div id="local-owner-setup" style="display:none">
+      <div class="alert alert-info">أول تشغيل على هذا الجهاز: أنشئ حساب مالك المزرعة. لا توجد كلمة مرور افتراضية. إذا كنت ستستعيد نسخة احتياطية قديمة، استخدم نفس اسم المستخدم الذي كان على الجهاز السابق.</div>
+      <form id="local-owner-setup-form" autocomplete="on">
+        <div class="form-group"><label class="form-label" for="local-owner-name">اسم المالك</label><input id="local-owner-name" class="form-control" type="text" maxlength="80" required autocomplete="name" placeholder="اسمك أو اسم مدير المزرعة"></div>
+        <div class="form-group"><label class="form-label" for="local-owner-username">اسم المستخدم</label><input id="local-owner-username" class="form-control" type="text" minlength="3" maxlength="32" pattern="[A-Za-z0-9._-]{3,32}" value="admin" required autocomplete="username" dir="ltr"><div class="form-hint">استخدم نفس الاسم الموجود في النسخة الاحتياطية إذا كنت ستستعيد بيانات جهاز سابق.</div></div>
+        <div class="form-group"><label class="form-label" for="local-owner-password">كلمة مرور قوية (12 حرفاً على الأقل)</label><input id="local-owner-password" class="form-control" type="password" minlength="12" required autocomplete="new-password"></div>
+        <div class="form-group"><label class="form-label" for="local-owner-confirm">تأكيد كلمة المرور</label><input id="local-owner-confirm" class="form-control" type="password" minlength="12" required autocomplete="new-password"></div>
+        <button type="submit" class="btn btn-primary" id="btn-create-local-owner" style="width:100%;padding:11px">إنشاء حساب المالك</button>
+      </form>
+    </div>
     <div id="login-mode-note" style="margin-top:16px;padding-top:13px;border-top:1px solid var(--border);font-size:11px;color:var(--text-muted);text-align:center;line-height:1.8">
       تسجيل دخول محلي على هذا الجهاز.
     </div>
@@ -7655,7 +7665,11 @@ const App = {
     if (existing) {
       this.enterApp();
     } else {
+      const needsOwnerSetup = MAR3Y_BACKEND === "local" && !StorageEngine.loadError
+        && !DB.settings.ownerSetupCompleted && (DB.users || []).length === 0;
       document.getElementById("login-farm-name").textContent = DB.settings.farmName || "Mar3y Poultry Farm";
+      document.getElementById("login-form").style.display = needsOwnerSetup ? "none" : "";
+      document.getElementById("local-owner-setup").style.display = needsOwnerSetup ? "block" : "none";
       document.getElementById("login-screen").style.display = "flex";
       document.getElementById("app-shell").style.display = "none";
     }
@@ -7716,6 +7730,31 @@ const App = {
       const note = document.getElementById("login-mode-note");
       if (note) note.textContent = "تسجيل دخول محلي على هذا الجهاز — لا يحتاج إلى اتصال بالإنترنت.";
     }
+    const ownerSetupForm = document.getElementById("local-owner-setup-form");
+    if (ownerSetupForm) ownerSetupForm.addEventListener("submit", async ev => {
+      ev.preventDefault();
+      const button = document.getElementById("btn-create-local-owner");
+      const password = document.getElementById("local-owner-password").value;
+      const confirmation = document.getElementById("local-owner-confirm").value;
+      if (password !== confirmation) return UI.toast("تأكيد كلمة المرور غير مطابق.", "warning");
+      if (button) button.disabled = true;
+      try {
+        const result = await AuthService.createLocalOwner(
+          document.getElementById("local-owner-name").value,
+          document.getElementById("local-owner-username").value,
+          password
+        );
+        if (!result.ok) throw new Error(result.error);
+        document.getElementById("local-owner-password").value = "";
+        document.getElementById("local-owner-confirm").value = "";
+        this.enterApp();
+      } catch (error) {
+        UI.toast(error.message || "تعذر إنشاء حساب المالك.", "danger");
+      } finally {
+        if (button) button.disabled = false;
+      }
+    });
+
     // Resilient Login Form Handler (no page reload, supports Arabic digits & Enter key)
     const form = document.getElementById("login-form");
     form.addEventListener("submit", async ev => {
@@ -7820,13 +7859,13 @@ const App = {
     document.getElementById("app-shell").style.display = "block";
     this.refreshUI();
     const user = AuthService.currentUser;
-    if (MAR3Y_BACKEND === "local" && user && user.mustChangePassword) {
-      this.openFirstRunSecuritySetup(true, false);
+    if (MAR3Y_BACKEND === "local" && user && (user.mustChangePassword || DB.settings.managerPinMustChange)) {
+      this.openFirstRunSecuritySetup(Boolean(user.mustChangePassword), Boolean(DB.settings.managerPinMustChange));
     }
   },
   openFirstRunSecuritySetup(changePassword, changePin) {
     const rows = [];
-    if (changePassword) rows.push(`<div class="form-group"><label class="form-label">كلمة مرور جديدة (8 أحرف على الأقل)</label><input id="v5-new-password" type="password" class="form-control" autocomplete="new-password" minlength="8" /></div><div class="form-group"><label class="form-label">تأكيد كلمة المرور الجديدة</label><input id="v5-confirm-password" type="password" class="form-control" autocomplete="new-password" minlength="8" /></div>`);
+    if (changePassword) rows.push(`<div class="form-group"><label class="form-label">كلمة مرور جديدة (12 حرفاً على الأقل)</label><input id="v5-new-password" type="password" class="form-control" autocomplete="new-password" minlength="12" /></div><div class="form-group"><label class="form-label">تأكيد كلمة المرور الجديدة</label><input id="v5-confirm-password" type="password" class="form-control" autocomplete="new-password" minlength="8" /></div>`);
     if (changePin) rows.push(`<div class="form-group"><label class="form-label">رمز استعادة جديد (6 أرقام/أحرف على الأقل)</label><input id="v5-new-pin" type="password" class="form-control" inputmode="numeric" minlength="6" /></div><div class="form-hint">هذا الرمز يُستخدم فقط لاستعادة حساب المدير. احتفظ به في مكان آمن.</div>`);
     UI.openModal("تأمين حساب المزرعة — خطوة أولى", `<div class="alert alert-warning">${changePassword ? "كلمة المرور الحالية افتراضية أو مؤقتة ويجب تغييرها." : ""} ${changePin ? "رمز الاستعادة الافتراضي يجب تغييره أيضاً." : ""}</div>${rows.join("")}<div class="v5-inline-note">هذا التطبيق يعمل محلياً داخل المتصفح. قفل الدخول يحمي الاستخدام العرضي فقط؛ لا يُعد بديلاً عن صلاحيات خادم أو تشفير قاعدة البيانات.</div>`, `<button type="button" class="btn btn-primary" id="v5-save-security">حفظ ومتابعة</button>`, false);
     document.getElementById("v5-save-security").onclick = async () => {
@@ -7834,7 +7873,7 @@ const App = {
         if (changePassword) {
           const a = document.getElementById("v5-new-password").value;
           const b = document.getElementById("v5-confirm-password").value;
-          if (a.length < 8) return UI.toast("كلمة المرور يجب ألا تقل عن 8 أحرف", "warning");
+          if (a.trim().length < 12) return UI.toast("كلمة المرور يجب ألا تقل عن 12 حرفاً", "warning");
           if (a !== b) return UI.toast("تأكيد كلمة المرور غير مطابق", "warning");
           const hash = await CryptoHelper.hashPassword(a);
           AuthService.currentUser.passwordHash = hash.hash;
