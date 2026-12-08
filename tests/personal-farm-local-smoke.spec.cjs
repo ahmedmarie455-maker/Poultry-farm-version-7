@@ -31,10 +31,6 @@ test("Personal Farm Edition signs in and keeps local farm data usable offline", 
   await page.locator("#local-owner-password").fill("Mar3yFarm#2026");
   await page.locator("#local-owner-confirm").fill("Mar3yFarm#2026");
   await page.locator("#btn-create-local-owner").click();
-  await expect(page.locator("#v5-new-pin")).toBeVisible();
-  await page.locator("#v5-new-pin").fill("FarmPIN#2026");
-  await page.locator("#v5-save-security").click();
-
   await expect(page.locator("#app-shell")).toBeVisible();
   await expect(page.locator("#modal-overlay")).toBeHidden();
   const localState = await page.evaluate(() => ({
