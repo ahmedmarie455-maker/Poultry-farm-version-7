@@ -2388,6 +2388,27 @@ const AuthService = {
     if (error) throw error;
     return data;
   },
+  async startCloudProductionCycle(cycleId, startedOn, actualInitialBirds) {
+    if (MAR3Y_BACKEND !== "staging") throw new Error("بدء الدورات السحابية متاح على Staging فقط.");
+    const user = this.currentUser;
+    if (!user || !user.organizationId || !supabaseClient) throw new Error("يجب تسجيل الدخول إلى مؤسسة Staging أولاً.");
+    const operationsRoles = ["owner","admin","farm_manager"];
+    const role = String(user.databaseRole || "").toLowerCase();
+    if (!operationsRoles.includes(role)) throw new Error("بدء الدورة متاح للمالك والمدير ومدير المزرعة فقط.");
+    const id = String(cycleId || "").trim();
+    if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Error("معرّف الدورة غير صالح.");
+    const date = String(startedOn || "").trim();
+    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) throw new Error("أدخل تاريخ التسكين الفعلي.");
+    const birds = Number(actualInitialBirds);
+    if (!Number.isSafeInteger(birds) || birds <= 0) throw new Error("عدد الطيور الفعلي يجب أن يكون عدداً صحيحاً أكبر من صفر.");
+    const { data, error } = await supabaseClient.rpc("start_production_cycle", {
+      p_cycle_id: id,
+      p_started_on: date,
+      p_actual_initial_birds: birds
+    });
+    if (error) throw error;
+    return data;
+  },
   async updateCloudShedCapacity(shedId, capacityBirds) {
     if (MAR3Y_BACKEND !== "staging") throw new Error("تعديل سعة العنابر السحابية متاح على Staging فقط.");
     const user = this.currentUser;
@@ -5108,6 +5129,10 @@ const CloudPurchasesUI = {
         <div class="card-header"><div><div class="card-title">سعات العنابر</div><div class="form-hint">السعة الحالية قابلة للتعديل بعد إضافة بطاريات أو إجراء توسعة. عدد الطيور المخطط لا يفرض سقفاً عند بدء الدورة.</div></div></div>
         <div class="table-wrap"><table><thead><tr><th>العنبر</th><th>السعة الحالية (طائر)</th><th>الإجراء</th></tr></thead><tbody>${sheds.length?sheds.map(shed=>`<tr><td><strong>${Utils.esc(shed.name)}</strong><small>${Utils.esc(shed.code||"")} · ${Utils.esc(shed.id)}</small></td><td class="num">${shed.capacity_birds==null?"غير محددة":Utils.fmtNum(shed.capacity_birds,0)}</td><td>${["owner","admin","farm_manager"].includes(String(AuthService.currentUser?.databaseRole||"").toLowerCase())?`<button type="button" class="btn btn-secondary btn-xs" onclick="Views._openCloudShedCapacityModal('${Utils.esc(shed.id)}')">تعديل السعة</button>`:"للمالك / المدير / مدير المزرعة فقط"}</td></tr>`).join(""):`<tr><td colspan="3" style="text-align:center;padding:16px;color:var(--text-muted)">لا توجد عنابر مسجلة في مؤسسة Staging حالياً.</td></tr>`}</tbody></table></div>
       </div>
+      <div class="card">
+        <div class="card-header"><div><div class="card-title">دورات الإنتاج السحابية</div><div class="form-hint">عدد الطيور المخطط للمقارنة والتخطيط فقط؛ عند البدء أدخل العدد الفعلي، والحد التشغيلي هو سعة العنبر الحالية.</div></div></div>
+        <div class="table-wrap"><table><thead><tr><th>الدورة</th><th>العنبر</th><th>المخطط</th><th>الفعلي</th><th>الحالة</th><th>الإجراء</th></tr></thead><tbody>${cycles.length?cycles.map(cycle=>{const shed=(ws.sheds||[]).find(x=>x.id===cycle.shed_id);return `<tr><td><strong>${Utils.esc(cycle.cycle_code)}</strong><small>${Utils.esc(cycle.breed||"")}</small></td><td>${Utils.esc(shed?.name||"—")}</td><td class="num">${Utils.fmtNum(cycle.planned_birds||cycle.initial_birds||0,0)}</td><td class="num">${cycle.actual_initial_birds==null?"—":Utils.fmtNum(cycle.actual_initial_birds,0)}</td><td><span class="badge ${cycle.status==="active"?"badge-success":"badge-muted"}">${Utils.esc(cycle.status)}</span></td><td>${cycle.status==="planned"&&["owner","admin","farm_manager"].includes(String(AuthService.currentUser?.databaseRole||"").toLowerCase())?`<button type="button" class="btn btn-primary btn-xs" onclick="Views._openCloudCycleStartModal('${Utils.esc(cycle.id)}')">بدء الدورة</button>`:"—"}</td></tr>`}).join(""):`<tr><td colspan="6" style="text-align:center;padding:16px;color:var(--text-muted)">لا توجد دورات سحابية مسجلة في Staging حالياً.</td></tr>`}</tbody></table></div>
+      </div>
       <div class="grid grid-3" style="margin-bottom:14px">
         <div class="kpi-card"><div class="kpi-label">إجمالي الفواتير المعروضة</div><div class="kpi-value num">${this.money(total)}</div><div class="kpi-sub">${invoices.length} فاتورة · حد العرض 100</div></div>
         <div class="kpi-card success"><div class="kpi-label">تمويل الشركاء</div><div class="kpi-value num">${this.money(partner)}</div><div class="kpi-sub">مساهمات مباشرة ممثلة في القيود</div></div>
@@ -5146,6 +5171,38 @@ Views._saveCloudMaster = async function(kind) {
     UI.closeModal();UI.toast("تمت إضافة البيانات الأساسية إلى Staging.","success");
     CloudPurchasesUI.invalidate();await Views._loadCloudPurchases();
   }catch(error){if(button)button.disabled=false;UI.toast(error.message||"تعذر حفظ البيانات الأساسية.","danger");}
+};
+Views._openCloudCycleStartModal = function(cycleId) {
+  const role=String(AuthService.currentUser?.databaseRole||"").toLowerCase();
+  if(!["owner","admin","farm_manager"].includes(role))return UI.toast("بدء الدورة متاح للمالك والمدير ومدير المزرعة فقط.","danger");
+  const cycle=(CloudPurchasesUI.workspace?.cycles||[]).find(x=>x.id===cycleId);
+  if(!cycle||cycle.status!=="planned")return UI.toast("الدورة غير موجودة أو ليست في حالة التخطيط.","danger");
+  const shed=(CloudPurchasesUI.workspace?.sheds||[]).find(x=>x.id===cycle.shed_id);
+  UI.openModal("بدء دورة الإنتاج",`
+    <div class="form-group"><label class="form-label">الدورة</label><input class="form-control" value="${Utils.esc(cycle.cycle_code)}" disabled></div>
+    <div class="form-row">
+      <div class="form-group"><label class="form-label">العدد المخطط (للمعلومة فقط)</label><input class="form-control" value="${Utils.fmtNum(cycle.planned_birds||cycle.initial_birds||0,0)}" disabled></div>
+      <div class="form-group"><label class="form-label">سعة العنبر الحالية</label><input class="form-control" value="${shed?.capacity_birds==null?"غير محددة":Utils.fmtNum(shed.capacity_birds,0)}" disabled></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label class="form-label">تاريخ التسكين الفعلي *</label><input id="cloud-cycle-start-date" class="form-control" type="date" min="${Utils.esc(cycle.planned_start_date||"")}" max="${Utils.today()}" value="${Utils.today()}" required></div>
+      <div class="form-group"><label class="form-label">عدد الطيور الفعلي *</label><input id="cloud-cycle-actual-birds" class="form-control" type="number" min="1" step="1" inputmode="numeric" placeholder="أدخل العدد الذي ستستلمه فعلياً" required></div>
+    </div>
+    <div class="alert alert-info">العدد المخطط لا يقيّدك. النظام يقارن العدد الفعلي بسعة العنبر الحالية؛ لو حصلت توسعة، حدّث السعة أولاً من قسم سعات العنابر.</div>`,
+    `<button class="btn btn-secondary" type="button" onclick="UI.closeModal()">إلغاء</button><button id="cloud-cycle-start-save" class="btn btn-primary" type="button" onclick="Views._saveCloudCycleStart('${Utils.esc(cycle.id)}')">تأكيد بدء الدورة</button>`);
+};
+Views._saveCloudCycleStart = async function(cycleId) {
+  const date=document.getElementById("cloud-cycle-start-date")?.value;
+  const input=document.getElementById("cloud-cycle-actual-birds");
+  const birds=Number(input?.value);
+  const button=document.getElementById("cloud-cycle-start-save");
+  if(!date||!input?.value.trim()||!Number.isSafeInteger(birds)||birds<=0)return UI.toast("أدخل تاريخ التسكين وعدد طيور فعلي صحيح أكبر من صفر.","danger");
+  if(button)button.disabled=true;
+  try{
+    await AuthService.startCloudProductionCycle(cycleId,date,birds);
+    UI.closeModal();UI.toast("تم بدء الدورة وتسجيل عدد الطيور الفعلي.","success");
+    CloudPurchasesUI.invalidate();await Views._loadCloudPurchases();
+  }catch(error){if(button)button.disabled=false;UI.toast(error.message||"تعذر بدء الدورة.","danger");}
 };
 Views._openCloudShedCapacityModal = function(shedId) {
   const role=String(AuthService.currentUser?.databaseRole||"").toLowerCase();
