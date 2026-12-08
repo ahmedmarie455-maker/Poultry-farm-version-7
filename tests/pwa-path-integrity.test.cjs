@@ -16,6 +16,12 @@ const mirrors = [
   ["icons/mar3y-logo.svg", "staging/icons/mar3y-logo.svg"]
 ];
 
+function pngDimensions(path) {
+  const bytes = fs.readFileSync(path);
+  assert.equal(bytes.subarray(0, 8).toString("hex"), "89504e470d0a1a0a", path + " must be a valid PNG");
+  return [bytes.readUInt32BE(16), bytes.readUInt32BE(20)];
+}
+
 test("Personal Farm root and cloud Staging intentionally use separate app shells", () => {
   const rootHtml = fs.readFileSync("index.html", "utf8");
   const stagingHtml = fs.readFileSync("staging/index.html", "utf8");
@@ -37,13 +43,34 @@ test("Personal Farm root and cloud Staging intentionally use separate app shells
   }
 });
 
+test("PWA launcher, touch, and browser icons use the signed Mar3y Arabic artwork at their declared dimensions", () => {
+  const dimensions = {
+    "icons/icon-192.png": [192, 192],
+    "icons/icon-512.png": [512, 512],
+    "icons/apple-touch-icon.png": [180, 180],
+    "icons/favicon-32.png": [32, 32]
+  };
+  for (const [path, expected] of Object.entries(dimensions)) {
+    assert.deepEqual(pngDimensions(path), expected, path + " dimensions must match its platform slot");
+  }
+  const manifest = JSON.parse(fs.readFileSync("manifest.webmanifest", "utf8"));
+  assert.deepEqual(
+    manifest.icons.map(icon => [icon.src, icon.sizes]),
+    [["./icons/icon-192.png", "192x192"], ["./icons/icon-512.png", "512x512"]]
+  );
+  const svg = fs.readFileSync("icons/mar3y-logo.svg", "utf8");
+  assert.match(svg, /href="\.\/icon-192\.png"/);
+  const worker = fs.readFileSync("sw.js", "utf8");
+  assert.match(worker, /CACHE_VERSION\s*=\s*['"]mar3y-erp-v29['"]/);
+});
+
 test("Staging PWA manifest and service worker remain isolated from Production cache", () => {
   const manifest = JSON.parse(fs.readFileSync("staging/manifest.webmanifest", "utf8"));
   assert.equal(manifest.start_url, "./");
   assert.equal(manifest.scope, "./");
 
   const worker = fs.readFileSync("staging/sw.js", "utf8");
-  assert.match(worker, /CACHE_VERSION\s*=\s*['"]mar3y-staging-erp-v4['"]/);
+  assert.match(worker, /CACHE_VERSION\s*=\s*['"]mar3y-staging-erp-v5['"]/);
   assert.match(worker, /key\.startsWith\(['"]mar3y-staging-erp-['"]\)/);
   assert.doesNotMatch(worker, /mar3y-erp-v25/);
 
@@ -51,7 +78,6 @@ test("Staging PWA manifest and service worker remain isolated from Production ca
     assert.ok(fs.existsSync(stagingPath), `Missing cached Staging asset: ${stagingPath}`);
   }
 });
-
 
 test("fresh Personal Farm install requires owner-created credentials and strong PBKDF2", () => {
   const html = fs.readFileSync("index.html", "utf8");
