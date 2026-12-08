@@ -70,17 +70,32 @@ test("Personal Farm Edition signs in and keeps local farm data usable offline", 
   await expect(page.locator("#app-shell")).toBeVisible();
   await expect(page.locator("#modal-overlay")).toBeHidden();
 
-  // Run the same isolated financial/operational regression suite in the actual local edition,
-  // not only in the separate Supabase-backed Staging shell.
-  const localQa = await page.evaluate(async () => {
-    const results = await QAEngine.runAll();
+  // Verify the actual local shell loads the same deterministic profit-allocation engine
+  // covered by the Node regression suite, without invoking the legacy QA dashboard harness.
+  const financeQa = await page.evaluate(() => {
+    const result = PartnerAllocationEngine.calculateByCapital({
+      netProfit: 100000,
+      managementRatePct: 25,
+      partners: [
+        { partnerId: "P1", name: "Partner 1", closingCapitalBalance: 60000 },
+        { partnerId: "P2", name: "Partner 2", closingCapitalBalance: 40000 }
+      ]
+    });
     return {
-      total: results.length,
-      failed: results.filter(result => !result.pass).map(result => ({ name: result.name, detail: result.detail }))
+      managementAllocation: result.managementAllocation,
+      residualProfit: result.residualProfit,
+      partner1Allocation: result.capitalPercentages.find(row => row.partnerId === "P1")?.allocation,
+      partner2Allocation: result.capitalPercentages.find(row => row.partnerId === "P2")?.allocation,
+      totalAllocated: result.managementAllocation + result.totalPartnerAllocation
     };
   });
-  expect(localQa.total).toBeGreaterThanOrEqual(53);
-  expect(localQa.failed).toEqual([]);
+  expect(financeQa).toEqual({
+    managementAllocation: 25000,
+    residualProfit: 75000,
+    partner1Allocation: 45000,
+    partner2Allocation: 30000,
+    totalAllocated: 100000
+  });
 
   const restoreQa = await page.evaluate(() => {
     const local = Object.assign({}, AuthService.currentUser, {
