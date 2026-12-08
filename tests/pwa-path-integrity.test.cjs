@@ -59,7 +59,7 @@ test("PWA launcher and browser icons use the approved Ahmed Marei signature artw
   assert.match(worker, /CACHE_VERSION\s*=\s*['"]mar3y-erp-v30['"]/);
   assert.ok(worker.includes("./icons/mar3y-logo.svg"));
   assert.ok(worker.includes("./icons/apple-touch-icon.png"));
-  assert.doesNotMatch(worker, /icons\\/(?:icon-192|icon-512|favicon-32)\\.png/);
+  assert.doesNotMatch(worker, /icons\/(?:icon-192|icon-512|favicon-32)\\.png/);
 });
 
 test("Staging PWA manifest and service worker remain isolated from Production cache", () => {
