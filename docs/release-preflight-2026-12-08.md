@@ -233,7 +233,7 @@ The owner confirmed that planned flock size is planning metadata, not a hard lim
 - Added migration `20261208134550_allow_actual_cycle_count_within_current_shed_capacity.sql`; it replaces the divergent Staging function body with a hardened, SECURITY INVOKER implementation using the restricted `pg_catalog, auth, pg_temp` search path. It checks the current shed capacity and no longer compares actual birds with `planned_birds`.
 - Applied this migration to **Staging only**. A fresh read-only catalog check confirms the function now uses the restricted search path, keeps authenticated EXECUTE, denies anon and PUBLIC EXECUTE, and compares the entered actual count against `v_capacity`, not `planned_birds`.
 - Added a Staging-only shed-capacity editor to the cloud master-data panel. Only owner, admin, and farm_manager roles can save a positive whole-number capacity. The update is scoped by both shed ID and the signed-in organization ID; the existing RLS update policy remains the database authorization boundary.
-- Synchronized the root and `/staging/` app shells.
+- Synchronized the root and `/staging/` app shells; bumped the root PWA cache to `mar3y-erp-v26` and the isolated Staging cache to `mar3y-staging-erp-v3` so installed clients fetch the updated shell without cross-clearing caches.
 - Added `tests/cloud-shed-capacity-regression.test.js` and added the migration to the CI migration-history allowlist and the new regression test to the Node test command.
 
 ### Acceptance limits / safety
