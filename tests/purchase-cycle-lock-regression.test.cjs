@@ -1,0 +1,43 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+
+const html = fs.readFileSync("index.html", "utf8");
+const smoke = fs.readFileSync("tests/staging-browser-smoke.spec.cjs", "utf8");
+
+test("cycle-linked purchase creation validates the target cycle is open and the invoice date is within its period", () => {
+  const start = html.indexOf("savePurchase(data, db = window.DB)");
+  const end = html.indexOf("deletePurchase(id, db = window.DB)", start);
+  assert.ok(start >= 0 && end > start, "purchase save service must exist");
+  const service = html.slice(start, end);
+  assert.match(service, /if \(previousPurchase\) this\.assertCycleOpen\(previousPurchase\.cycleId, d\)/);
+  assert.match(service, /if \(data\.cycleId\) \{\s*this\.assertCycleOpen\(data\.cycleId, d\);\s*this\.assertCycleDate\(data\.cycleId, purchaseDate, d\);\s*\}/);
+});
+
+test("purchase editing cannot bypass a closed cycle by changing or removing its cycle link", () => {
+  const start = html.indexOf("savePurchase(data, db = window.DB)");
+  const end = html.indexOf("deletePurchase(id, db = window.DB)", start);
+  const service = html.slice(start, end);
+  assert.ok(service.indexOf("if (previousPurchase) this.assertCycleOpen(previousPurchase.cycleId, d)") <
+    service.indexOf("if (isEdit) this._removeLinkedEffects(d, id)"),
+    "prior cycle must be locked before linked ledger effects are removed");
+});
+
+test("purchase deletion rejects closed-cycle invoices before changing stock or linked cash", () => {
+  const start = html.indexOf("deletePurchase(id, db = window.DB)");
+  const end = html.indexOf("/* -- SALES -- */", start);
+  assert.ok(start >= 0 && end > start, "purchase delete service must exist");
+  const service = html.slice(start, end);
+  assert.ok(service.indexOf("this.assertCycleOpen(p.cycleId, d)") <
+    service.indexOf("d.purchases = d.purchases.filter"),
+    "cycle lock must be checked before invoice deletion");
+  assert.ok(service.indexOf("this.assertCycleOpen(p.cycleId, d)") <
+    service.indexOf("this._removeLinkedEffects(d, id)"),
+    "cycle lock must be checked before stock and cash effects are removed");
+});
+
+test("Staging finance smoke executes the cycle-linked purchase lock scenario and requires 46 passing scenarios", () => {
+  assert.match(html, /V7\.15 QA: فواتير الشراء المرتبطة بالدورة تحترم فترة التشغيل وقفل الإغلاق/);
+  assert.match(smoke, /x\.name\.includes\("فواتير الشراء المرتبطة بالدورة تحترم فترة التشغيل وقفل الإغلاق"\)/);
+  assert.match(smoke, /expect\(allocationQa\)\.toHaveLength\(46\)/);
+});
