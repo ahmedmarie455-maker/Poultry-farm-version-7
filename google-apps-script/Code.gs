@@ -66,7 +66,9 @@ function doPost(e) {
 
       const rawCurrentRevision = props.getProperty(MAR3Y_PROP_REVISION);
       const currentRevision = rawCurrentRevision === null ? 0 : Number(rawCurrentRevision);
-      if (!Number.isSafeInteger(currentRevision) || currentRevision < 0) {
+      if (rawCurrentRevision !== null &&
+          (!/^(0|[1-9][0-9]*)$/.test(rawCurrentRevision) ||
+           !Number.isSafeInteger(currentRevision))) {
         return json_({ ok: false, error: "INVALID_STORED_BACKUP_REVISION" });
       }
       if (currentRevision > 0 && incomingRevision < currentRevision) {
