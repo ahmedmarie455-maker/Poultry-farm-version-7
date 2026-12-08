@@ -1,20 +1,20 @@
 # Google Drive backup revision guard — remediation plan
 
-Status: proposal only; not applied to Apps Script source or deployment.
+Status: source remediation implemented on the integration branch; automated CI verification pending. The currently deployed Apps Script version remains untouched.
 Date: 8 December 2026.
 
 ## Current behavior
 
 The current google-apps-script/Code.gs converts the incoming revision using Number(req.backup._lastSavedAt || 0), then only rejects it when currentRevision and incomingRevision are both truthy and incomingRevision is lower. This fails open for missing, zero, negative, or non-finite revisions. A malformed payload can reach Drive file creation and the stored revision may be replaced by server time.
 
-## Required behavior after explicit authorization
+## Implemented source behavior (integration branch)
 
 Validate the revision before getBackupFolder_(), folder.createFile(), or any Script Property update:
 
 1. Read the raw value without an `|| 0` fallback.
 2. Require a numeric value (or a canonical numeric string only if backward compatibility is explicitly approved).
 3. Require Number.isSafeInteger(revision) && revision > 0.
-4. If a current revision exists, require the incoming revision to be greater than or equal to it.
+4. If a current revision exists, reject an incoming revision lower than it. Equal revisions remain accepted for compatibility with existing retry behavior; this can create duplicate backup files until a stable backup ID/idempotency key is introduced.
 5. On invalid or stale input, return an error before any Drive or revision mutation.
 6. Preserve the existing conflict response fields for valid-but-stale revisions so the ERP conflict UI remains compatible.
 7. Never use server time to disguise a missing or malformed client revision.
@@ -30,7 +30,7 @@ Validate the revision before getBackupFolder_(), folder.createFile(), or any Scr
 | positive | missing / null / 0 / negative | reject malformed | none |
 | positive | NaN / Infinity / non-numeric / unsafe integer | reject malformed | none |
 
-The equal-revision case must be explicitly decided before implementation. If duplicate retries are expected, prefer idempotency keyed by a stable backup ID rather than accepting arbitrary equal timestamps.
+Equal revisions are intentionally accepted for backward compatibility. This is not full idempotency: a repeated equal-revision request may create another Drive file. A future protocol version should add a stable backup ID and deduplicate retries.
 
 ## Required automated tests
 
@@ -51,4 +51,4 @@ No live Apps Script change has been made. Before applying this remediation, obta
 4. Send a stale revision and verify conflict with no new Drive file.
 5. Send missing/zero/invalid revisions and verify rejection with no data mutation.
 
-Do not rotate the shared token or change the Web App URL unless separately approved. Do not use actual farm/financial records as test payloads.
+Do not rotate the shared token or change the Web App URL as part of this fix. Do not use actual farm/financial records as test payloads.\n\n## Source implementation notes\n\n- `google-apps-script/Code.gs` validates `_lastSavedAt` as a positive safe-integer JSON number before calling `getBackupFolder_()` or mutating Drive/backup Script Properties.\n- Missing, null, zero, negative, non-numeric, numeric-string, non-finite and unsafe-integer values are rejected with `INVALID_BACKUP_REVISION`.\n- A malformed stored revision is rejected with `INVALID_STORED_BACKUP_REVISION`.\n- Existing `STALE_BACKUP` conflict fields are preserved.\n- Automated tests assert no folder/file/latest-pointer/revision mutation and that restore still returns the prior valid snapshot.\n
