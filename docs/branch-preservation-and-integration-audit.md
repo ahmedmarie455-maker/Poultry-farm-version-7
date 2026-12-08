@@ -76,3 +76,16 @@ This audit-document commit triggers fresh validation. Do not treat #833/#834 as 
 - Resolve or formally accept the Staging Free-plan Leaked Password Protection limitation; do not upgrade the plan without cost approval.
 - Obtain accounting sign-off for shared overhead, feed/chick/WIP valuation, COGS, mortality, depreciation, and loss allocation. Pending cycle-close snapshots are not approvals or payments.
 - Preserve the existing Apps Script URL, token, source, and deployment; no token or project secret is stored in this repository.
+
+
+## PWA and retained path audit
+
+The root `index.html` is the current canonical candidate tested by the CI browser smoke. The workflow opens `/?backend=staging` from a local web server; this exercises the root app configured to use the Staging backend, not the separate `/staging/` directory.
+
+The retained path copies are not equivalent release artifacts:
+
+- Root `index.html`: contains the current Supabase/Auth flow, Staging-only Cloud Purchases UI, password-recovery callback, and the later V7.21 finance functions. It uses the root manifest and service-worker cache `mar3y-erp-v25`.
+- `staging/index.html`: contains Supabase/Auth and Cloud Purchases, and has a separate PWA scope/cache (`mar3y-staging-erp-v1`). However, its app source is an earlier snapshot and is missing nine top-level function/variable declarations present in root, including the V7.21 outstanding-balance and party-balance helpers. It must not be presented as identical to the current root candidate until refreshed and tested independently.
+- `preview/index.html`: an older local-first/offline application snapshot. It does not contain the current Supabase integration, Auth recovery, or Cloud Purchases UI. Keep it only as a legacy preview until its intended use is confirmed; do not use it as the V7 release app.
+
+The live GitHub Pages URLs could not be verified through the available read-only page retrieval, and the repository metadata returned here does not expose the Pages publishing source. Therefore this audit does not claim which of these paths is currently published. Before cutover, verify the actual Pages source and public routes, then either refresh and test the isolated `/staging/` PWA from the approved current source or explicitly retire it. Keep the production root, Staging route, and legacy preview clearly separated; never copy root service-worker cache names across scopes without checking the impact on installed devices.
