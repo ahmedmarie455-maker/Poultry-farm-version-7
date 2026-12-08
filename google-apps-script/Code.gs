@@ -54,10 +54,22 @@ function doPost(e) {
     if (!lock.tryLock(20000)) return json_({ ok: false, error: "Backup is busy; retry shortly" });
 
     try {
-      const folder = getBackupFolder_(props);
-      const incomingRevision = Number(req.backup._lastSavedAt || 0);
-      const currentRevision = Number(props.getProperty(MAR3Y_PROP_REVISION) || 0);
-      if (currentRevision && incomingRevision && incomingRevision < currentRevision) {
+      // Validate the client revision before touching Drive or backup Script Properties.
+      // The ERP sends _lastSavedAt as a JSON number; strings and coercible values fail closed.
+      const rawIncomingRevision = req.backup._lastSavedAt;
+      if (typeof rawIncomingRevision !== "number" ||
+          !Number.isSafeInteger(rawIncomingRevision) ||
+          rawIncomingRevision <= 0) {
+        return json_({ ok: false, error: "INVALID_BACKUP_REVISION" });
+      }
+      const incomingRevision = rawIncomingRevision;
+
+      const rawCurrentRevision = props.getProperty(MAR3Y_PROP_REVISION);
+      const currentRevision = rawCurrentRevision === null ? 0 : Number(rawCurrentRevision);
+      if (!Number.isSafeInteger(currentRevision) || currentRevision < 0) {
+        return json_({ ok: false, error: "INVALID_STORED_BACKUP_REVISION" });
+      }
+      if (currentRevision > 0 && incomingRevision < currentRevision) {
         return json_({
           ok: false,
           conflict: true,
@@ -67,18 +79,21 @@ function doPost(e) {
         });
       }
 
+      // Equal revisions remain accepted for compatibility with existing retry behavior.
+      // A stable backup ID is needed before equal-revision retries can be fully idempotent.
+      const folder = getBackupFolder_(props);
       const stamp = new Date();
       const fileName = "Mar3y_Backup_" + Utilities.formatDate(stamp, Session.getScriptTimeZone(), "yyyyMMdd_HHmmss") + ".json";
       const file = folder.createFile(fileName, serialized, MimeType.PLAIN_TEXT);
       props.setProperty(MAR3Y_PROP_LATEST, file.getId());
-      props.setProperty(MAR3Y_PROP_REVISION, String(incomingRevision || stamp.getTime()));
+      props.setProperty(MAR3Y_PROP_REVISION, String(incomingRevision));
       pruneOldBackups_(folder, file.getId());
 
       return json_({
         ok: true,
         fileId: file.getId(),
         savedAt: stamp.toISOString(),
-        revision: incomingRevision || stamp.getTime()
+        revision: incomingRevision
       });
     } finally {
       lock.releaseLock();
