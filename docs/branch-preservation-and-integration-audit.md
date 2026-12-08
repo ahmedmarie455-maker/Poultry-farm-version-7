@@ -85,7 +85,22 @@ The root `index.html` is the current canonical candidate tested by the CI browse
 The retained path copies are not equivalent release artifacts:
 
 - Root `index.html`: contains the current Supabase/Auth flow, Staging-only Cloud Purchases UI, password-recovery callback, and the later V7.21 finance functions. It uses the root manifest and service-worker cache `mar3y-erp-v25`.
-- `staging/index.html`: contains Supabase/Auth and Cloud Purchases, and has a separate PWA scope/cache (`mar3y-staging-erp-v1`). However, its app source is an earlier snapshot and is missing nine top-level function/variable declarations present in root, including the V7.21 outstanding-balance and party-balance helpers. It must not be presented as identical to the current root candidate until refreshed and tested independently.
+- `staging/index.html`: this initial audit found it was an older snapshot. That issue was corrected in the integration branch: it now mirrors the current root app, manifest, four runtime JS modules, and current logo/icon assets byte-for-byte. Its service worker remains deliberately separate (`mar3y-staging-erp-v2`) and only clears cache keys in the `mar3y-staging-erp-*` namespace.
 - `preview/index.html`: an older local-first/offline application snapshot. It does not contain the current Supabase integration, Auth recovery, or Cloud Purchases UI. Keep it only as a legacy preview until its intended use is confirmed; do not use it as the V7 release app.
 
 The live GitHub Pages URLs could not be verified through the available read-only page retrieval, and the repository metadata returned here does not expose the Pages publishing source. Therefore this audit does not claim which of these paths is currently published. Before cutover, verify the actual Pages source and public routes, then either refresh and test the isolated `/staging/` PWA from the approved current source or explicitly retire it. Keep the production root, Staging route, and legacy preview clearly separated; never copy root service-worker cache names across scopes without checking the impact on installed devices.
+
+
+## Staging PWA synchronization completed
+
+Implementation commit: `82cee3d1f48ca16d2d06b5a2670f816430e58b59`
+Test-correction commit: `c8dd88bd8606e368d43a17d2a571d28c6ee70efb`
+
+- `staging/index.html`, `staging/manifest.webmanifest`, the four runtime modules under `staging/js/`, and all current logo/icon assets mirror the root candidate byte-for-byte.
+- `staging/sw.js` has a separate cache namespace, `mar3y-staging-erp-v2`; activation removes only prior `mar3y-staging-erp-*` caches and never touches the Production cache.
+- The authenticated browser smoke now visits `/staging/?backend=staging`, verifies the Staging title/banner and Staging service-worker scope, loads the Cloud Purchases workspace, runs the 53 selected internal Finance QA scenarios, and asserts no Supabase REST writes or page errors.
+- New Node tests enforce the file parity and cache namespace boundaries.
+- Exact-head CI on `c8dd88bd8606e368d43a17d2a571d28c6ee70efb`: Push #841 and PR #842 both passed. The log confirms 92/92 Node tests (0 failures, 0 skipped) and 2/2 Chromium browser tests passed. The authenticated owner journey requested `/staging/` and completed successfully; it remained read-only.
+- `preview/` remains untouched as a legacy offline snapshot and is not part of the current V7 release app.
+
+This resolves repository file parity and automated Staging-path acceptance. It does not prove which URL GitHub Pages currently publishes, the installed mobile PWA cache/icon state, or live Production cutover. Pages source/public URL and device acceptance remain separate release gates.
