@@ -18,13 +18,13 @@ In ERP Settings → Cloud Backup, keep the current Web App URL and token as they
 
 When no backup exists yet, `hasBackup` is `false` and `latestRevision` is `0`. The ping does not restore, upload, or overwrite backup data.
 
-## Normal operation
+## Normal operation — Personal Farm Edition
 
 - Use **Test connection** to confirm the current URL and token still work.
-- Use **Upload to Cloud Now** to upload a backup.
-- Automatic upload can remain enabled in ERP Settings.
-- On another device, enter the same existing Web App URL and token, then use **Restore Latest Backup**.
-- Keep one primary editing device in this phase. Concurrent independent editing is not merged.
+- Use **Upload to Cloud Now** when you want to create a manual backup.
+- Automatic cloud upload is disabled in Personal Farm Edition. Do not enable or rely on automatic upload for this release.
+- On another device, create the local owner account using the same username as the original device, enter the same existing Web App URL and token, then use **Restore Latest Backup**.
+- Keep one primary editing device. A second device restores a point-in-time snapshot; concurrent independent edits are not merged.
 
 The script stores up to 30 timestamped backup files in the **Mar3y ERP Backups** Drive folder.
 
@@ -32,9 +32,10 @@ The script stores up to 30 timestamped backup files in the **Mar3y ERP Backups**
 
 - Backup payloads exclude local passwords, password hashes/salts, manager recovery PIN, Apps Script URL, and shared token.
 - Restore preserves the current device's local credentials and backup configuration.
-- On a clean device, built-in default accounts require a password change. Custom accounts without local credentials are restored disabled and must be recreated/reset by the administrator.
+- On a clean device, create its local owner account before restoring and use the same username as the source device if you want that local credential to be retained. Custom accounts that have no matching local credential are restored disabled and must be recreated/reset by the administrator.
 - The shared token is stored in the device's local app settings. Anyone with full access to browser/device storage may be able to retrieve it. This bridge is a simple private backup transport, not enterprise-grade identity or concurrent multi-user authorization.
 - A backup is successful only when Apps Script returns a successful JSON response. If the browser blocks access to the Apps Script response, do not treat the upload as successful.
+- Restore should be rehearsed on a clean second device before relying on it for the only copy of farm data.
 
 ## Changes to the Apps Script
 
