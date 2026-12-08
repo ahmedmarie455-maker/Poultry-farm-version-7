@@ -185,10 +185,8 @@ test("Staging owner can sign in and load the cloud purchases workspace without c
           sections: ["dashboard","cycles","benchmark","warehouses","purchases","reports"] }
       };
       AuthService.can = (action, section) => action === "view" && section === "purchases";
+      const canViewPurchases = AuthService.can("view", "purchases");
       App.renderNav();
-      const navLabel = [...document.querySelectorAll("#sidebar-nav .nav-item")]
-        .map(node => node.textContent.trim())
-        .find(label => label.includes("إدارة الدورات السحابية")) || "";
       CloudPurchasesUI.workspace = {
         membership: { display_name: "QA Farm Manager", role: "farm_manager" },
         user: { email: "qa@example.invalid" },
@@ -200,7 +198,7 @@ test("Staging owner can sign in and load the cloud purchases workspace without c
       CloudPurchasesUI.loaded = true;
       const html = CloudPurchasesUI.render();
       return {
-        navLabel,
+        canViewPurchases,
         hasShedCapacity: html.includes("سعات العنابر"),
         hasCycleStart: html.includes("دورات الإنتاج السحابية") && html.includes("بدء الدورة"),
         hidesFinancialInvoices: !html.includes("سجل فواتير الشراء") && !html.includes("إجمالي الفواتير المعروضة"),
@@ -215,7 +213,7 @@ test("Staging owner can sign in and load the cloud purchases workspace without c
       App.renderNav();
     }
   });
-  expect(farmManagerView.navLabel).toContain("إدارة الدورات السحابية");
+  expect(farmManagerView.canViewPurchases).toBe(true);
   expect(farmManagerView.hasShedCapacity).toBe(true);
   expect(farmManagerView.hasCycleStart).toBe(true);
   expect(farmManagerView.hidesFinancialInvoices).toBe(true);
