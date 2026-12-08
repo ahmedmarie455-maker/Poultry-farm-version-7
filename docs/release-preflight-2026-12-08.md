@@ -2,13 +2,23 @@
 
 **Branch:** `integration/v7-mainline-merge-candidate`  
 **Application/source baseline:** `24fabc12c96deb8fa5acdf5bdf930dbf04c3cc10`  
-**Documentation head at last verified CI:** `7d0681c836bdd3ddd7d2fa884d6cd32fd9a6223c`  
+**Latest integration/documentation head:** `f2e2a30bfdfdfe7016f6dbaf1aae5f9b81bc186c`  
+**Latest exact-head CI:** Push #865 — passed  
 **PR:** [#7](https://github.com/ahmedmarie455-maker/Poultry-farm-version-7/pull/7) — Draft / Open / Unmerged  
 **Scope:** read-only CI, Supabase schema/ledger, security, backup, recovery and accounting review. No Production database/Auth/Pages change, no Apps Script deployment change, and no company transaction was created.
 
 ## 1. Exact-head CI
 
-Both workflows completed successfully on the exact source commit:
+Latest branch head `f2e2a30bfdfdfe7016f6dbaf1aae5f9b81bc186c` passed Push CI #865: https://github.com/ahmedmarie455-maker/Poultry-farm-version-7/actions/runs/48069941306
+
+The exact-head run completed its single `validate` job successfully. It reports:
+- 94/94 Node tests passed; 0 failed.
+- Migration tracking passed for all 26 repository migration files.
+- JavaScript/Auth safeguard validation passed.
+- Chromium Staging smoke: 2/2 passed.
+- Browser artifact upload found no files under `test-results/`; the successful browser result remains valid, but no artifact archive was retained.
+
+Historical comparison runs:
 
 - Push CI #847: https://github.com/ahmedmarie455-maker/Poultry-farm-version-7/actions/runs/48067867110
 - PR CI #848: https://github.com/ahmedmarie455-maker/Poultry-farm-version-7/actions/runs/48067881560
@@ -70,7 +80,7 @@ Supabase Issues currently report the accepted Leaked Password Protection warning
 
 The integration-branch Apps Script source now validates the incoming `_lastSavedAt` as a positive safe-integer JSON number before Drive folder/file creation or backup Script Property mutation. Missing, null, zero, negative, numeric-string, non-numeric, non-finite and unsafe-integer revisions return `INVALID_BACKUP_REVISION`. Corrupt stored revision metadata returns `INVALID_STORED_BACKUP_REVISION`; stale positive revisions preserve the existing `STALE_BACKUP` conflict contract. Equal revisions remain accepted for legacy retry compatibility and can still create duplicate files; a stable backup ID is a future idempotency improvement.
 
-The mock-Drive Node harness now verifies malformed input rejection, unchanged file count/latest pointer/revision, restore continuity, and validation before folder creation. Push CI #849 passed 92/92 Node tests, including this matrix. This is automated source-level verification only, not proof against the live deployed Apps Script.
+The mock-Drive Node harness now verifies malformed input rejection, unchanged file count/latest pointer/revision, restore continuity, and validation before folder creation. Push CI #849 passed 92/92 Node tests, including this matrix. The latest exact-head Push CI #865 subsequently passed 94/94 Node tests and 2/2 Chromium smoke tests. This is automated source-level verification only, not proof against the live deployed Apps Script.
 
 **The deployed Apps Script project, deployment, URL, token and Script Properties remain untouched.** The user has now authorized source/deployment changes. Before live deployment, preserve the existing deployment configuration and Script Properties, back up the deployed source, then perform controlled ping/upload/restore/stale/malformed-revision acceptance. Live upload/restore/stale-revision acceptance remains open.
 
@@ -127,8 +137,8 @@ Production remains untouched. A future cutover requires all of the following in 
 
 ## 8. Open acceptance gates
 
-- [ ] Correct and test the Apps Script stale-revision guard; requires explicit source/deployment authorization. Keep existing URL/token unless separately approved.
-- [ ] Live Google Drive upload, second-device restore and stale/invalid revision rejection.
+- [x] Implement and automate source-level fail-closed Apps Script stale-revision validation on the integration branch; CI regression matrix passed. Keep the live deployment acceptance gate below open.
+- [ ] Back up and deploy the Apps Script correction to the existing deployment, then verify live Google Drive upload, second-device restore and stale/invalid revision rejection. Preserve URL, token and Script Properties.
 - [ ] Live Staging password recovery email/link/reset/fresh sign-in.
 - [ ] Approved Staging test master data and explicit authorization before any real invoice test; current browser CI is read-only.
 - [ ] Accounting approval for overhead, WIP/valuation, COGS, mortality, depreciation, loss-sharing and management-compensation treatment.
