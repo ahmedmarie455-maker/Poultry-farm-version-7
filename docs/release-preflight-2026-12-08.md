@@ -240,8 +240,9 @@ The owner confirmed that planned flock size is planning metadata, not a hard lim
 
 ### Acceptance limits / safety
 
-- Staging currently has no farm, shed, or cycle records, so the new capacity editor and cycle-start form can be statically/regression-tested but cannot yet be exercised against real Staging records without approved test master data. No farm, shed, cycle, or company transaction was created for this change.
-- The live function definition and grants were verified after the Staging migration. A full authenticated cycle-start boundary test with an approved Staging fixture remains open.
+- Staging currently has no persistent farm, shed, or cycle records, so the new capacity editor and cycle-start form cannot yet be exercised in the browser against real Staging records without approved test master data.
+- A rollback-only authenticated Staging SQL boundary test passed using temporary QA farm/shed/cycle rows: planned 2,500 allowed actual 3,000; actual 10,001 was rejected at capacity 10,000; after updating capacity to 12,000, actual 11,000 was accepted; and a shed with NULL capacity was rejected. The transaction was rolled back and a post-check confirmed zero QA farm/shed/cycle rows remain.
+- The live function definition and grants were verified after both Staging migrations. Browser end-to-end acceptance with an approved persistent Staging fixture remains open.
 - Production was not changed. Its existing function already checks shed capacity; it remains untouched until the separately approved Production migration rehearsal and cutover.
 - This change does not alter the historical planned flock values or actual bird counts on existing cycles.
 - PR #7 remains Draft/Open/Unmerged. Exact-head CI for the new code and migration must pass before this work is treated as validated.
