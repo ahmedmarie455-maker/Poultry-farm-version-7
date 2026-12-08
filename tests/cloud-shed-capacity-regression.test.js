@@ -7,6 +7,10 @@ const migration = fs.readFileSync(
   "supabase/migrations/20261208135039_require_registered_shed_capacity_for_cycle_start.sql",
   "utf8"
 );
+const grantsMigration = fs.readFileSync(
+  "supabase/migrations/20261208135746_restrict_shed_updates_to_capacity.sql",
+  "utf8"
+);
 
 test("cycle start uses current shed capacity, not planned flock size", () => {
   assert.match(migration, /select capacity_birds into v_capacity[\s\S]*from public\.sheds/i);
@@ -31,4 +35,7 @@ test("Staging UI exposes a role-gated positive-integer shed capacity editor", ()
   assert.match(html, /سعات العنابر/);
   assert.match(html, /_openCloudShedCapacityModal/);
   assert.match(html, /Number\.isSafeInteger\(capacity\).*capacity<=0/);
+  assert.match(grantsMigration, /revoke update on table public\.sheds from authenticated/i);
+  assert.match(grantsMigration, /grant update \(capacity_birds\) on table public\.sheds to authenticated/i);
+  assert.match(grantsMigration, /sheds_update_manager/);
 });
