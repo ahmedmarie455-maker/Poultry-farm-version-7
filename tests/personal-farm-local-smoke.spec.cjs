@@ -70,6 +70,18 @@ test("Personal Farm Edition signs in and keeps local farm data usable offline", 
   await expect(page.locator("#app-shell")).toBeVisible();
   await expect(page.locator("#modal-overlay")).toBeHidden();
 
+  // Run the same isolated financial/operational regression suite in the actual local edition,
+  // not only in the separate Supabase-backed Staging shell.
+  const localQa = await page.evaluate(async () => {
+    const results = await QAEngine.runAll();
+    return {
+      total: results.length,
+      failed: results.filter(result => !result.pass).map(result => ({ name: result.name, detail: result.detail }))
+    };
+  });
+  expect(localQa.total).toBeGreaterThanOrEqual(53);
+  expect(localQa.failed).toEqual([]);
+
   const capacityQa = await page.evaluate(() => {
     const previousUser = AuthService.currentUser;
     if (!previousUser || !AuthService.can("add", "cycles")) {
