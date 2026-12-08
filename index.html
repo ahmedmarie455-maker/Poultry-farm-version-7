@@ -1961,7 +1961,7 @@ const CloudSync = {
     ["managerPin", "cloudWebhookUrl", "cloudBackupToken", "lastCloudSync"].forEach(k => delete backup.settings[k]);
     backup.users = (Array.isArray(backup.users) ? backup.users : []).map(user => {
       const safe = Object.assign({}, user);
-      ["password", "passwordHash", "passwordSalt", "passwordAlgo"].forEach(k => delete safe[k]);
+      ["password", "passwordHash", "passwordSalt", "passwordAlgo", "passwordIterations"].forEach(k => delete safe[k]);
       return safe;
     });
     backup._cloudBackup = { format: 1, createdAt: new Date().toISOString(), appVersion: APP_VERSION };
@@ -1976,7 +1976,7 @@ const CloudSync = {
       const match = localMatch || defaultMatch;
       const merged = Object.assign({}, remoteUser);
       if (match) {
-        ["password", "passwordHash", "passwordSalt", "passwordAlgo"].forEach(k => {
+        ["password", "passwordHash", "passwordSalt", "passwordAlgo", "passwordIterations"].forEach(k => {
           if (Object.prototype.hasOwnProperty.call(match, k)) merged[k] = match[k];
         });
         // On a fresh device, seeded credentials must be changed on first login.
@@ -2237,6 +2237,57 @@ const AuthService = {
       throw membershipError;
     }
   },
+  async createLocalOwner(displayName, username, password) {
+    if (MAR3Y_BACKEND !== "local") return { ok:false, error:"إنشاء المالك المحلي متاح في إصدار المزرعة الشخصي فقط." };
+    if (StorageEngine.loadError) return { ok:false, error:"قاعدة البيانات المحلية تحتاج إلى استعادة قبل إنشاء الحساب." };
+    if ((DB.users || []).length > 0 || DB.settings.ownerSetupCompleted) {
+      return { ok:false, error:"تم إعداد حساب المالك بالفعل. سجّل الدخول بالحساب الموجود." };
+    }
+    const name = String(displayName || "").trim();
+    const identity = String(username || "").trim().toLowerCase();
+    const secret = String(password || "");
+    if (name.length < 2 || name.length > 80) return { ok:false, error:"أدخل اسماً صحيحاً للمالك." };
+    if (!/^[a-z0-9._-]{3,32}$/.test(identity)) return { ok:false, error:"اسم المستخدم يجب أن يكون من 3 إلى 32 حرفاً إنجليزياً أو رقماً، ويمكن استخدام . _ -" };
+    if (secret.trim().length < 12) return { ok:false, error:"اختر كلمة مرور لا تقل عن 12 حرفاً." };
+    if (secret.trim().toLowerCase() === identity) return { ok:false, error:"كلمة المرور يجب ألا تكون مطابقة لاسم المستخدم." };
+    let hash;
+    try { hash = await CryptoHelper.hashPassword(secret); }
+    catch (error) { return { ok:false, error:error.message || "تعذر إنشاء كلمة مرور آمنة على هذا المتصفح." }; }
+    const user = {
+      id: Utils.uid("USR"),
+      name,
+      username: identity,
+      email: "",
+      password: "",
+      passwordHash: hash.hash,
+      passwordSalt: hash.salt,
+      passwordAlgo: hash.algo,
+      passwordIterations: hash.iterations,
+      role: "مدير البرنامج",
+      active: true,
+      mustChangePassword: false,
+      permissions: { view:true, add:true, edit:true, delete:true, sections:[...ALL_SECTIONS] }
+    };
+    const previousUsers = DB.users;
+    const previousSetup = DB.settings.ownerSetupCompleted;
+    DB.users = [user];
+    DB.settings.ownerSetupCompleted = true;
+    try {
+      localStorage.setItem(SESSION_KEY, String(user.id));
+    } catch (error) {
+      DB.users = previousUsers;
+      DB.settings.ownerSetupCompleted = previousSetup;
+      return { ok:false, error:"تعذر حفظ جلسة الدخول محلياً. تحقق من مساحة التخزين." };
+    }
+    if (!StorageEngine.save(DB, { skipCloud:true })) {
+      DB.users = previousUsers;
+      DB.settings.ownerSetupCompleted = previousSetup;
+      try { localStorage.removeItem(SESSION_KEY); } catch (_) {}
+      return { ok:false, error:"تعذر حفظ حساب المالك محلياً. لم يتم إنشاء الحساب." };
+    }
+    this.currentUser = user;
+    return { ok:true, user };
+  },
   async login(usernameOrEmail, password) {
     if (MAR3Y_BACKEND === "local") {
       if (StorageEngine.loadError) {
@@ -2250,13 +2301,21 @@ const AuthService = {
       if (!user || user.active === false || !(await CryptoHelper.verifyPassword(password, user))) {
         return { ok:false, error:"اسم المستخدم أو كلمة المرور غير صحيحة." };
       }
-      // Upgrade old plaintext local credentials after a successful login.
-      if (!user.passwordHash && user.password && !user.mustChangePassword) {
-        const previous = { password:user.password, passwordHash:user.passwordHash, passwordSalt:user.passwordSalt, passwordAlgo:user.passwordAlgo };
+      // Upgrade legacy plaintext, SHA-256 fallback, and old low-iteration PBKDF2 hashes.
+      const storedIterations = Number(user.passwordIterations) || 15000;
+      const needsPasswordUpgrade = !user.passwordHash
+        || user.passwordAlgo !== "pbkdf2"
+        || storedIterations < CryptoHelper.PBKDF2_ITERATIONS;
+      if (needsPasswordUpgrade && !user.mustChangePassword) {
+        const previous = {
+          password:user.password, passwordHash:user.passwordHash, passwordSalt:user.passwordSalt,
+          passwordAlgo:user.passwordAlgo, passwordIterations:user.passwordIterations
+        };
         const hash = await CryptoHelper.hashPassword(password);
         user.passwordHash = hash.hash;
         user.passwordSalt = hash.salt;
         user.passwordAlgo = hash.algo;
+        user.passwordIterations = hash.iterations;
         user.password = "";
         if (!StorageEngine.save(DB, { skipCloud:true })) {
           Object.assign(user, previous);
@@ -6996,6 +7055,7 @@ Views._saveUser = async function(userId) {
       target.passwordHash = h.hash;
       target.passwordSalt = h.salt;
       target.passwordAlgo = h.algo;
+      target.passwordIterations = h.iterations;
       target.password = "";
     }
     TxService.logAudit(userId ? "تعديل مستخدم" : "إضافة مستخدم", username);
@@ -7240,7 +7300,10 @@ const QAEngine = {
     await test("2. فرض صلاحيات المستخدمين (RBAC)", async () => {
       const savedUser = AuthService.currentUser;
       try {
-        const viewer = createDefaultDB().users.find(u => u.username === "partner");
+        const viewer = {
+          id:"QA-VIEWER", name:"اختبار مشاهدة", username:"qa-viewer", role:"مشاهدة فقط", active:true,
+          permissions:{view:true,add:false,edit:false,delete:false,sections:["dashboard","cycles","benchmark","reports"]}
+        };
         AuthService.currentUser = viewer;
         assert(AuthService.can("view", "dashboard") === true, "المشاهد يجب أن يرى لوحة التحكم");
         assert(AuthService.can("delete", "expenses") === false, "المشاهد يجب ألا يحذف المصروفات");
@@ -7777,6 +7840,7 @@ const App = {
           AuthService.currentUser.passwordHash = hash.hash;
           AuthService.currentUser.passwordSalt = hash.salt;
           AuthService.currentUser.passwordAlgo = hash.algo;
+          AuthService.currentUser.passwordIterations = hash.iterations;
           AuthService.currentUser.password = "";
           AuthService.currentUser.mustChangePassword = false;
         }
