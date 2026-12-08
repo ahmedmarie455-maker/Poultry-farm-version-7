@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main, feature/supabase-auth-integration, feature/purchases-cloud-ui, test/staging-browser-smoke]
   push:
-    branches: [feature/supabase-auth-integration, feature/purchases-cloud-ui, release/final-integration]
+    branches: [main, feature/supabase-auth-integration, feature/purchases-cloud-ui, release/final-integration, integration/v7-mainline-merge-candidate]
   workflow_dispatch:
 
 jobs:

@@ -21,3 +21,19 @@ test("expired Supabase recovery links show a clear message and preserve backend 
   assert.match(html, /window\.location\.pathname \+ window\.location\.search/);
   assert.match(html, /انتهت صلاحيته\. اطلب رابطًا جديدًا/);
 });
+
+
+test("Supabase detects recovery links and opens the reset flow only for PASSWORD_RECOVERY", () => {
+  assert.match(html, /detectSessionInUrl:\s*true/);
+  assert.match(html, /supabaseClient\.auth\.onAuthStateChange\(\(event\)\s*=>\s*\{\s*if \(event === "PASSWORD_RECOVERY"\)\s*\{\s*setTimeout\(\(\) => this\.openPasswordRecoveryModal\(\), 0\);/);
+});
+
+test("password reset validates confirmation and clears the recovery session only after a successful update", () => {
+  assert.match(html, /if \(password\.length < 6\)[\s\S]*?if \(password !== confirmation\)/);
+  assert.match(html, /await AuthService\.updatePassword\(password\);\s*await AuthService\.clearSession\(\);/);
+  assert.match(html, /catch \(error\) \{\s*button\.disabled = false;/);
+});
+
+test("forgot-password responses do not disclose whether an email is registered", () => {
+  assert.match(html, /لو البريد مسجل، هيوصلك رابط آمن لإعادة تعيين كلمة المرور/);
+});

@@ -157,3 +157,34 @@ test("future public functions are not executable by public or anonymous roles by
   assert.match(sql, /ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public\s+REVOKE EXECUTE ON FUNCTIONS FROM anon, authenticated/i);
   assert.doesNotMatch(sql, /REVOKE EXECUTE ON ALL FUNCTIONS/i);
 });
+
+
+test("authenticated purchase RPCs are deliberate SECURITY DEFINER gateways with fixed paths and organization-role checks", () => {
+  const purchase = migration("20261204180834_create_atomic_purchase_invoice.sql");
+  const mapping = migration("20261204181618_add_inventory_account_mapping_rpc.sql");
+
+  for (const sql of [purchase, mapping]) {
+    assert.match(sql, /SECURITY DEFINER/);
+    assert.match(sql, /SET search_path = pg_catalog, auth, pg_temp/);
+    assert.match(sql, /REVOKE ALL ON FUNCTION public\./);
+    assert.match(sql, /FROM PUBLIC, anon/);
+    assert.match(sql, /GRANT EXECUTE ON FUNCTION public\./);
+    assert.match(sql, /TO authenticated/);
+    assert.doesNotMatch(sql, /SET search_path\s*=\s*[^;]*\bpublic\b/i);
+  }
+
+  assert.match(purchase, /IF v_user IS NULL THEN\s+RAISE EXCEPTION 'Authentication required'/);
+  assert.match(purchase, /private\.has_org_role\(v_org, ARRAY\['owner','admin','accountant'\]\)/);
+  assert.match(mapping, /IF auth\.uid\(\) IS NULL THEN\s+RAISE EXCEPTION 'Authentication required'/);
+  assert.match(mapping, /private\.has_org_role\(p_organization_id, ARRAY\['owner','admin','accountant'\]/);
+});
+
+test("inventory account mapping column cannot be written directly by authenticated users", () => {
+  const sql = migration("20261204184700_restrict_inventory_item_mapping_column.sql");
+  assert.match(sql, /REVOKE INSERT, UPDATE ON TABLE public\.inventory_items FROM authenticated/);
+  const insertGrant = sql.match(/GRANT INSERT\s*\(([\s\S]*?)\)\s*ON TABLE public\.inventory_items/i);
+  const updateGrant = sql.match(/GRANT UPDATE\s*\(([\s\S]*?)\)\s*ON TABLE public\.inventory_items/i);
+  assert.ok(insertGrant, "column-scoped INSERT grant must exist");
+  assert.ok(updateGrant, "column-scoped UPDATE grant must exist");
+  assert.doesNotMatch(insertGrant[1] + updateGrant[1], /inventory_account_key/i);
+});
