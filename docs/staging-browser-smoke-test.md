@@ -348,3 +348,12 @@ The selected finance QA set now contains 50 scenarios. V7.17 verifies that direc
 ## V7.17 CI evidence — 8 December 2026
 
 Commit `8141be19accd45ed1ad0426b268adcd06e9a5583` passed Push run #769 and PR run #770: Node/Supabase/migration-planner tests 80/80, Chromium browser checks 2/2, all 26 tracked Staging migrations present. The authenticated Staging journey is still read-only and checks for zero Supabase REST writes. V7.17 is one selected in-app finance QA scenario within the 50-case browser assertion. These results do not certify live company transaction acceptance, invoice allocation, COGS, or Production readiness.
+
+
+## V7.18 — inventory item deletion integrity
+
+Inventory item deletion is now a guarded atomic transaction. It is rejected if the item appears in a purchase invoice line, stock movement, warehouse transfer, inventory batch, or any cycle's feed log, or if it has a non-zero current/opening quantity. This preserves stock cost and movement history referenced by reports and production records. An unused zero-quantity item can still be deleted. The service also records the item name in the audit trail, and the UI displays rejection reasons without losing the current view.
+
+The V7.18 in-app QA test creates isolated references across all protected collections, verifies that the deletion is rejected without modifying any source record or audit history, then verifies that a clean unused item can be deleted. The authenticated browser smoke includes this test and now requires **51 selected finance QA scenarios**.
+
+On application commit `496a6e8bc5edc01ea93c220e44121238bc9e65cc`, Push #778 and PR #779 both passed: **82/82** Node tests, **2/2** Chromium Staging browser tests, and **26/26** tracked Staging migrations. The Staging browser journey remains read-only and checks for zero Supabase REST write requests. These checks do not constitute live company-data purchase acceptance or Production release approval.

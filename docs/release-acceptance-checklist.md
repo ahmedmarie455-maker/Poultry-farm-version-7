@@ -161,3 +161,19 @@ The direct-partner payment method is an outgoing funding route only. It remains 
 
 
 Verified V7.17 commit `8141be19accd45ed1ad0426b268adcd06e9a5583` on 8 December 2026: Push CI #769 and PR CI #770 both completed successfully. The static/Node suite passed 80/80 (0 failed, 0 skipped); Chromium browser smoke passed 2/2; all 26 tracked Staging migration files were present. The authenticated Staging browser journey remained read-only and emitted zero REST write requests. This validation confirms automated controls only; it does not replace approved-data purchase create/edit/delete acceptance or Production release approval.
+
+
+## V7.18 — inventory item history protection and deletion UI feedback
+
+- [x] Inventory item deletion now runs through the atomic transaction service with the normal `warehouses` delete permission check.
+- [x] Deletion is blocked when an item is referenced by any purchase invoice line, stock movement, warehouse transfer, inventory batch, or cycle feed log, or has a non-zero current/opening quantity.
+- [x] An unused item with no history and zero quantity can still be deleted.
+- [x] The item name is captured before the atomic mutation and written to the audit record; rejected deletion leaves item, purchase, stock, transfer, batch, cycle and audit data unchanged.
+- [x] Six other protected delete handlers (daily log, purchase, sale, partner transaction, expense and revenue) now catch service errors and show a danger toast instead of leaving an uncaught UI exception.
+- [x] V7.18 in-app QA covers both protected and allowed item deletion. The authenticated read-only Staging browser smoke requires **51** selected finance QA scenarios.
+
+**Validated application head:** `496a6e8bc5edc01ea93c220e44121238bc9e65cc`
+
+**CI on this exact application head:** Push #778 and PR #779 both passed. Node/Supabase/migration-planner suite: **82/82 passed**, 0 failed, 0 skipped; Chromium Staging browser smoke: **2/2 passed**; all **26/26** tracked Staging migration files were present. The authenticated Staging journey stayed read-only.
+
+These automated checks do not replace live Google Drive restore/conflict acceptance, end-to-end password recovery, approved-data Staging purchase acceptance, real-device PWA testing, manual leaked-password protection review, accounting-policy decisions, or Production migration/cutover rehearsal. No Production Supabase, Production Auth, main branch, GitHub Pages, Google Apps Script deployment, or company transaction data was modified.
