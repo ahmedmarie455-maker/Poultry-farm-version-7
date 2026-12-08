@@ -94,6 +94,41 @@ test("financial statements display refundable deposits as assets and partner loa
   assert.doesNotMatch(statement, /تأمينات مستردة للشركاء/);
 });
 
+
+test("active V7.1 finance renderer classifies deposits as assets and does not call them liabilities", () => {
+  const start = html.lastIndexOf("Views.accounts=function(){");
+  assert.ok(start >= 0, "active V7.1 finance renderer must exist");
+  const active = html.slice(start);
+  assert.match(active, /تأمينات مستردة ممولة من الشركاء/);
+  assert.match(active, /bs\.refundableDepositsAsset/);
+  assert.match(active, /bs\.partnerLoansLiability/);
+  assert.match(active, /V71\.stat\("دفعات مقدمة من العملاء",Utils\.fmtMoney\(bs\.customerAdvances\+bs\.unassignedCustomerAdvances\)/);
+  assert.doesNotMatch(active, /V71\.stat\("تأمينات الشركاء"/);
+});
+
+test("inventory export reports each warehouse's own MWAC balance and value", () => {
+  const start = html.indexOf('if (repId === "inventory")');
+  const end = html.indexOf('if (repId === "expenses")', start);
+  assert.ok(start >= 0 && end > start, "inventory report builder must exist");
+  const report = html.slice(start, end);
+  assert.match(report, /DB\.items\.flatMap/);
+  assert.match(report, /InventoryEngine\.getWarehouseBalances\(i\.id, DB\)/);
+  assert.match(report, /w\.warehouseId/);
+  assert.match(report, /w\.qty/);
+  assert.match(report, /w\.avgCost/);
+  assert.match(report, /w\.totalValue/);
+});
+
+test("exported management P&L declares that it is not a final accrual statement", () => {
+  const start = html.indexOf('if (repId === "pnl")');
+  const end = html.indexOf('if (repId === "partners")', start);
+  assert.ok(start >= 0 && end > start, "P&L export builder must exist");
+  const report = html.slice(start, end);
+  assert.match(report, /طبيعة التقرير/);
+  assert.match(report, /تقدير إداري تشغيلي/);
+  assert.match(report, /ليس قائمة استحقاق نهائية/);
+});
+
 test("party statement discloses that later payments are not allocated to individual invoices", () => {
   const start = html.indexOf("Views._openPartyStatement = function(kind, partyId)");
   const end = html.indexOf("/* === VIEW 9", start);
@@ -132,7 +167,7 @@ test("refundable deposit QA covers direct, treasury and bank paths before the in
 
 test("Staging browser smoke selects refundable deposit routing QA and updates its expected scenario count", () => {
   assert.match(smokeText, /x\.name\.includes\("التأمين المسترد يعالج مسار الدفع المباشر والخزنة والبنك دون ازدواج"\)/);
-  assert.match(smokeText, /expect\(allocationQa\)\.toHaveLength\(42\)/);
+  assert.match(smokeText, /expect\(allocationQa\)\.toHaveLength\(43\)/);
 });
 
 test("refundable deposits are cash inflows; only withdrawals and capital returns are cash outflows", () => {
@@ -225,7 +260,13 @@ test("Balance Sheet QA verifies refundable deposit asset and partner loan liabil
   assert.match(smokeText, /x\.name\.includes\("المركز المالي يعرض التأمين المسترد كأصل وقروض الشركاء كالتزام"\)/);
 });
 
-test("Staging browser smoke selects multi-line purchase QA and expects 42 finance scenarios", () => {
+
+test("Staging browser smoke selects warehouse MWAC and management P&L disclaimer QA", () => {
+  assert.match(smokeText, /x\.name\.includes\("تقرير المخزون يطابق MWAC لكل مخزن وتقرير الربح يوضح طبيعته الإدارية"\)/);
+  assert.match(smokeText, /expect\(allocationQa\)\.toHaveLength\(43\)/);
+});
+
+test("Staging browser smoke selects multi-line purchase QA and expects 43 finance scenarios", () => {
   assert.match(smokeText, /x\.name\.includes\("فاتورة شراء متعددة البنود وتعديلها يبدلان المخزون وحركة السداد دون ازدواج"\)/);
-  assert.match(smokeText, /expect\(allocationQa\)\.toHaveLength\(42\)/);
+  assert.match(smokeText, /expect\(allocationQa\)\.toHaveLength\(43\)/);
 });
