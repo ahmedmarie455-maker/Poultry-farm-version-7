@@ -3276,6 +3276,7 @@ const TxService = {
       const id = data.id || Utils.uid("PUR");
       const purchaseDate = this.assertTransactionDate(data.date, "تاريخ فاتورة الشراء");
       const previousPurchase = isEdit ? (d.purchases || []).find(p => p.id === id) : null;
+      if (isEdit && !previousPurchase) throw new Error("فاتورة الشراء المطلوب تعديلها غير موجودة.");
       const previousStockTimestamp = isEdit ? (d.stockTx || []).find(tx => tx.refId === id)?.timestamp : null;
       const movementTimestamp = previousPurchase && previousPurchase.date === purchaseDate && Number(previousStockTimestamp) > 0 ? Number(previousStockTimestamp) : InventoryEngine.nextMovementTimestamp(d);
       const invNo = data.invNo || ("PUR-" + (d.settings.nextPurchaseNum++));
@@ -3375,7 +3376,8 @@ const TxService = {
       const id = data.id || Utils.uid("SAL");
       if (isEdit) {
         const previousSale = (d.sales || []).find(sale => sale.id === id);
-        if (previousSale) this.assertCycleOpen(previousSale.cycleId, d);
+        if (!previousSale) throw new Error("فاتورة البيع المطلوب تعديلها غير موجودة.");
+        this.assertCycleOpen(previousSale.cycleId, d);
       }
       const invNo = data.invNo || ("SAL-" + (d.settings.nextSaleNum++));
       const birdsCount = Utils.num(data.birdsCount, 0);
@@ -3423,7 +3425,8 @@ const TxService = {
     AuthService.assert("delete", "sales");
     return this.runAtomic(d => {
       const sale = d.sales.find(x => x.id === id);
-      if (sale) this.assertCycleOpen(sale.cycleId, d);
+      if (!sale) throw new Error("فاتورة البيع غير موجودة");
+      this.assertCycleOpen(sale.cycleId, d);
       d.sales = d.sales.filter(x => x.id !== id);
       this._removeLinkedEffects(d, id);
     }, "حذف فاتورة بيع", id, db);
@@ -3435,7 +3438,11 @@ const TxService = {
     AuthService.assert(isEdit ? "edit" : "add", "expenses");
     return this.runAtomic(d => {
       if (data.cycleId) this.assertCycleOpen(data.cycleId, d);
-      if (data.id) { const prior = d.expenses.find(x => x.id === data.id); if (prior) this.assertCycleOpen(prior.cycleId, d); }
+      if (data.id) {
+        const prior = d.expenses.find(x => x.id === data.id);
+        if (!prior) throw new Error("المصروف المطلوب تعديله غير موجود.");
+        this.assertCycleOpen(prior.cycleId, d);
+      }
       const id = data.id || Utils.uid("EXP");
       const amount = Math.max(0, Utils.num(data.amount, 0));
       if (amount <= 0) throw new Error("أدخل مبلغاً أكبر من صفر");
@@ -3504,7 +3511,11 @@ const TxService = {
     AuthService.assert(isEdit ? "edit" : "add", "revenues");
     return this.runAtomic(d => {
       if (data.cycleId) this.assertCycleOpen(data.cycleId, d);
-      if (data.id) { const prior = d.revenues.find(x => x.id === data.id); if (prior) this.assertCycleOpen(prior.cycleId, d); }
+      if (data.id) {
+        const prior = d.revenues.find(x => x.id === data.id);
+        if (!prior) throw new Error("الإيراد المطلوب تعديله غير موجود.");
+        this.assertCycleOpen(prior.cycleId, d);
+      }
       const id = data.id || Utils.uid("REV");
       const amount = Math.max(0, Utils.num(data.amount, 0));
       if (amount <= 0) throw new Error("أدخل مبلغاً أكبر من صفر");
@@ -3547,6 +3558,7 @@ const TxService = {
     return this.runAtomic(d => {
       const id = data.id || Utils.uid("PTX");
       const priorTransaction = isEdit ? d.partnerTx.find(x => x.id === id) : null;
+      if (isEdit && !priorTransaction) throw new Error("حركة الشريك المطلوب تعديلها غير موجودة.");
       const affectedPartnerIds = new Set([priorTransaction && priorTransaction.partnerId, data.partnerId].filter(Boolean));
       const previousCapitalByPartner = new Map(PartnerEngine.getSummary(d).rows.map(row => [row.partner.id, row.netCapital]));
       const partnerId = data.partnerId || (priorTransaction && priorTransaction.partnerId);
@@ -3684,7 +3696,11 @@ const TxService = {
     AuthService.assert(isEdit ? "edit" : "add", "hr");
     return this.runAtomic(d => {
       if (data.cycleId) this.assertCycleOpen(data.cycleId, d);
-      if (data.id) { const prior = d.dailyLabor.find(x => x.id === data.id); if (prior) this.assertCycleOpen(prior.cycleId, d); }
+      if (data.id) {
+        const prior = d.dailyLabor.find(x => x.id === data.id);
+        if (!prior) throw new Error("حركة العمالة المطلوب تعديلها غير موجودة.");
+        this.assertCycleOpen(prior.cycleId, d);
+      }
       const id = data.id || Utils.uid("LAB");
       const days = Math.max(0.5, Utils.num(data.days, 1));
       const dailyRate = Math.max(0, Utils.num(data.dailyRate, 0));
@@ -3771,6 +3787,7 @@ const TxService = {
     const isEdit = Boolean(data.id);
     AuthService.assert(isEdit ? "edit" : "add", "partners");
     return this.runAtomic(d => {
+      if (isEdit && !(d.partnerLoans || []).some(loan => loan.id === data.id)) throw new Error("حركة القرض المطلوب تعديلها غير موجودة.");
       const partner = d.partners.find(p => p.id === data.partnerId);
       if (!partner) throw new Error("اختر شريكاً صحيحاً للقرض");
       const amount = Utils.num(data.amount,0);
@@ -8375,6 +8392,32 @@ QAEngine.runAll = async function() {
     near(bs.partnerEquity,10000,"إجمالي مساهمة الشريك");
     near(bs.variance,0,"اتزان الميزانية بعد سداد التأمين من البنك");
     assert(db.partnerTx.length===3&&db.treasuryTx.length===2&&db.bankTx.length===2,"لا يجب تكرار أو فقد حركات مساهمة التأمين أو سدادها");
+  }));
+
+  await test("V7.9 QA: التعديل بمعرف غير موجود لا ينشئ سجلاً جديداً ولا يترك أثراً جانبياً", async()=>withAdmin(async db=>{
+    db.partners=[{id:"QA-EDIT-GUARD-P",name:"QA Edit Guard Partner"}];
+    const item=db.items[0] || {id:"QA-EDIT-GUARD-I",code:"QA-EDIT-GUARD-I",name:"QA Edit Item",category:"أعلاف",unit:"كيلو",qty:0,openingQty:0,unitCost:0,openingUnitCost:0,minQty:0,warehouseId:db.warehouses[0]?.id||""};
+    if(!db.items.some(x=>x.id===item.id)) db.items.push(item);
+    const snapshot=()=>JSON.stringify({
+      purchases:db.purchases,sales:db.sales,stockTx:db.stockTx,expenses:db.expenses,revenues:db.revenues,
+      dailyLabor:db.dailyLabor,partnerTx:db.partnerTx,partnerLoans:db.partnerLoans,
+      treasuryTx:db.treasuryTx,bankTx:db.bankTx,auditLogs:db.auditLogs,settings:db.settings
+    });
+    const before=snapshot();
+    const attempts=[
+      ()=>TxService.savePurchase({id:"QA-MISSING-PUR",date:Utils.today(),items:[{itemId:item.id,qty:1,unitPrice:10}],paid:0},db),
+      ()=>TxService.saveSale({id:"QA-MISSING-SAL",date:Utils.today(),birdsCount:0,totalWeightKg:0,pricePerKg:0,paid:0},db),
+      ()=>TxService.saveExpense({id:"QA-MISSING-EXP",date:Utils.today(),amount:10},db),
+      ()=>TxService.saveRevenue({id:"QA-MISSING-REV",date:Utils.today(),amount:10},db),
+      ()=>TxService.saveDailyLabor({id:"QA-MISSING-LAB",date:Utils.today(),workerName:"QA",days:1,dailyRate:10},db),
+      ()=>TxService.savePartnerTx({id:"QA-MISSING-PTX",partnerId:"QA-EDIT-GUARD-P",type:"إيداع رأس مال",amount:10,accountMethod:"مباشر"},db),
+      ()=>TxService.savePartnerLoan({id:"QA-MISSING-PLN",partnerId:"QA-EDIT-GUARD-P",type:"استلام قرض من شريك",amount:10,paymentMethod:"مباشر"},db),
+      ()=>TxService.deleteSale("QA-MISSING-SAL-DELETE",db)
+    ];
+    let rejected=0;
+    for(const attempt of attempts){try{attempt();}catch(e){rejected++;}}
+    assert(rejected===attempts.length,"تم قبول عملية تعديل أو حذف بمعرف غير موجود");
+    assert(before===snapshot(),"ترك طلب تعديل/حذف غير صالح سجلاً أو حركة نقدية/مخزنية أو سجل مراجعة");
   }));
 
   return results;

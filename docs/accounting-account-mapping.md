@@ -218,3 +218,8 @@ Under the confirmed policy, a refundable company deposit funded by a partner is 
 - **The partner first transfers the money into company custody:** record the refundable-deposit contribution against the actual treasury or bank account, then record one separate outgoing cash/bank movement when the company pays the landlord. The outgoing movement should include a clear note/reference such as the landlord, deposit purpose and receipt number. Do not leave the incoming money recorded as available company cash after it has been paid away, and do not record the outgoing payment twice.
 
 The partner transaction screen displays this distinction when `تأمين مسترد` is selected. The in-app QA covers the direct route and both treasury and bank two-step routes, including the resulting cash/bank balances, partner capital, deposit asset and Balance Sheet variance. This is a local-ledger control; it does not create a formal cloud journal or a landlord sub-ledger.
+
+
+## 13. Missing-target edit/delete guards
+
+Financial transaction services must not turn an edit request with an unknown record ID into a new record under edit permission. Purchase, sales, expense, other-revenue, daily-labor, partner-transaction and partner-loan edit paths now reject missing targets before writing linked cash, stock or audit records. Sale deletion likewise rejects a missing invoice rather than recording a successful no-op deletion. These checks prevent mislabeled audit events and accidental duplicate financial documents. An isolated in-app QA scenario verifies rejection and a byte-for-byte unchanged set of affected records and linked ledgers.

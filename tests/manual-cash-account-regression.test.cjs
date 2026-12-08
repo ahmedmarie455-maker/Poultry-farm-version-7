@@ -131,3 +131,32 @@ test("refundable deposits are cash inflows; only withdrawals and capital returns
   assert.doesNotMatch(service, /rec\.type\.includes\("رد"\)\s*;/);
   assert.match(service, /direction: isOut \? "out" : "in"/);
 });
+
+test("financial edit services reject missing target IDs instead of creating new records", () => {
+  const cases = [
+    ["savePurchase(data, db = window.DB)", "فاتورة الشراء المطلوب تعديلها غير موجودة."],
+    ["saveSale(data, db = window.DB)", "فاتورة البيع المطلوب تعديلها غير موجودة."],
+    ["saveExpense(data, db = window.DB)", "المصروف المطلوب تعديله غير موجود."],
+    ["saveRevenue(data, db = window.DB)", "الإيراد المطلوب تعديله غير موجود."],
+    ["saveDailyLabor(data, db = window.DB)", "حركة العمالة المطلوب تعديلها غير موجودة."],
+    ["savePartnerTx(data, db = window.DB)", "حركة الشريك المطلوب تعديلها غير موجودة."],
+    ["savePartnerLoan(data, db = window.DB)", "حركة القرض المطلوب تعديلها غير موجودة."]
+  ];
+  for (const [startMarker, errorMessage] of cases) {
+    const start = html.indexOf(startMarker);
+    const end = html.indexOf("\n  },", start);
+    assert.ok(start >= 0 && end > start, "missing transaction service: " + startMarker);
+    assert.ok(html.slice(start, end).includes(errorMessage), "missing missing-target guard in " + startMarker);
+  }
+  const deleteStart = html.indexOf("deleteSale(id, db = window.DB)");
+  const deleteEnd = html.indexOf("\n  },", deleteStart);
+  assert.ok(deleteStart >= 0 && deleteEnd > deleteStart);
+  assert.match(html.slice(deleteStart, deleteEnd), /if \(!sale\) throw new Error\("فاتورة البيع غير موجودة"\)/);
+});
+
+test("missing-ID edit/delete QA scenario runs before the in-app QA suite returns", () => {
+  const wrapper = html.indexOf("const _mar3yCompleteRunAll");
+  const scenario = html.indexOf("V7.9 QA: التعديل بمعرف غير موجود لا ينشئ سجلاً جديداً ولا يترك أثراً جانبياً", wrapper);
+  const returned = html.indexOf("return results;", wrapper);
+  assert.ok(wrapper >= 0 && scenario > wrapper && returned > scenario);
+});
