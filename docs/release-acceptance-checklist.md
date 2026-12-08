@@ -100,4 +100,23 @@ Controls that must remain in force:
 - Business-owner release approval:
 - PR #5 merge decision:
 
+
+## 7. Latest validated follow-up candidate — 8 December 2026
+
+The following follow-up fixes are included after the previous automated baseline:
+
+- [x] Historical negative-stock recovery in MWAC: receipts offset prior negative warehouse quantity first; only the positive remainder contributes to on-hand inventory value.
+- [x] Retained warehouse-specific negative-stock warnings.
+- [x] Normalize partner capital, expenses, other revenues, partner loans and linked cash effects to two decimal places; values rounding to zero are rejected.
+- [x] Normalize new cheque amounts before recording.
+- [x] When editing a partner-loan repayment, calculate current outstanding excluding the repayment row being replaced, and replace its linked cash/bank effect without duplication.
+- [x] Regression tests cover full/partial/multi-layer negative-stock recovery, sub-cent rejection, rounded capital/expense/revenue/loan amounts, loan repayment edit, bank reconciliation and Balance Sheet variance.
+- [x] Staging browser smoke selects 45 Finance QA scenarios.
+
+**Validated follow-up commit:** `8d6cb51572e5e414e3a2c5819aef6d55edee1ca0`
+
+**CI:** Push #723 and PR #724 both succeeded; 74/74 Node/Supabase/migration-planner tests passed; Chromium 2/2 passed; all 45 selected in-app Finance QA scenarios passed; all 26 tracked Staging migrations were present; authenticated Staging journey asserted zero REST write requests and no page errors.
+
+These automated results do not complete the live acceptance requirements in sections 2–5. No COGS policy, allocation of losses, depreciation policy, or other unapproved accounting treatment was introduced.
+
 A release is accepted only when the required live tests, explicit policy decisions and approvals are recorded. A green CI run alone is not production acceptance.
