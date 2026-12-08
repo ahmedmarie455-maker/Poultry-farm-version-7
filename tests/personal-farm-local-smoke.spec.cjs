@@ -49,10 +49,49 @@ test("Personal Farm Edition signs in and keeps local farm data usable offline", 
   expect(localState.sessionId).toBeTruthy();
   expect(localState.supabaseClientIsNull).toBe(true);
 
+  const capacityQa = await page.evaluate(() => {
+    const previousUser = AuthService.currentUser;
+    const db = createDefaultDB();
+    AuthService.currentUser = db.users[0];
+    try {
+      let missingCapacityRejected = false;
+      try { TxService.saveCycle({ name:"No capacity", initialCount:100, plannedBirds:150 }, db); }
+      catch (error) { missingCapacityRejected = /سعة العنبر/.test(error.message); }
+      db.settings.shedCapacityBirds = 1000;
+      let overCapacityRejected = false;
+      try { TxService.saveCycle({ name:"Over capacity", initialCount:1001, plannedBirds:1500 }, db); }
+      catch (error) { overCapacityRejected = /يتجاوز سعة العنبر/.test(error.message); }
+      const accepted = TxService.saveCycle({ name:"Capacity accepted", initialCount:1000, plannedBirds:1500 }, db);
+      db.settings.shedCapacityBirds = 2500;
+      const afterExpansion = TxService.saveCycle({ name:"After expansion", initialCount:2500, plannedBirds:3000 }, db);
+      return {
+        missingCapacityRejected, overCapacityRejected,
+        actualCount: accepted.initialCount, plannedCount: accepted.plannedBirds,
+        expandedActualCount: afterExpansion.initialCount, expandedPlannedCount: afterExpansion.plannedBirds
+      };
+    } finally { AuthService.currentUser = previousUser; }
+  });
+  expect(capacityQa).toEqual({
+    missingCapacityRejected: true, overCapacityRejected: true,
+    actualCount: 1000, plannedCount: 1500,
+    expandedActualCount: 2500, expandedPlannedCount: 3000
+  });
+
   await page.evaluate(() => {
+    DB.settings.shedCapacityBirds = 1800;
     DB.settings.farmName = "Local Farm Persistence QA";
     if (!StorageEngine.save(DB, { skipCloud: true })) throw new Error("Local save failed");
+    Views._openCycleModal();
   });
+  await expect(page.locator("#f-cyc-planned")).toBeVisible();
+  await expect(page.locator("#f-cyc-count")).toBeVisible();
+  const cycleForm = await page.evaluate(() => ({
+    plannedLabel: document.querySelector('label[for="f-cyc-planned"]')?.textContent || document.getElementById("modal-body")?.textContent.includes("العدد المخطط (للتخطيط فقط)"),
+    actualLabel: document.getElementById("modal-body")?.textContent.includes("العدد الفعلي عند التسكين"),
+    capacityHint: document.getElementById("modal-body")?.textContent.includes("1,800 طائر")
+  }));
+  expect(cycleForm).toEqual({ plannedLabel:true, actualLabel:true, capacityHint:true });
+  await page.evaluate(() => UI.closeModal());
   await page.waitForFunction(async () => {
     const registration = await navigator.serviceWorker.getRegistration();
     return Boolean(registration && registration.active);
