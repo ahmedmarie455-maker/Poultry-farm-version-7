@@ -4,7 +4,6 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 
 const mirrors = [
-  ["index.html", "staging/index.html"],
   ["manifest.webmanifest", "staging/manifest.webmanifest"],
   ["js/supabase-data-layer.js", "staging/js/supabase-data-layer.js"],
   ["js/supabase-transaction-layer.js", "staging/js/supabase-transaction-layer.js"],
@@ -17,16 +16,22 @@ const mirrors = [
   ["icons/mar3y-logo.svg", "staging/icons/mar3y-logo.svg"]
 ];
 
-test("isolated Staging PWA mirrors the current root app and runtime assets", () => {
+test("Personal Farm root and cloud Staging intentionally use separate app shells", () => {
+  const rootHtml = fs.readFileSync("index.html", "utf8");
+  const stagingHtml = fs.readFileSync("staging/index.html", "utf8");
+  assert.match(rootHtml, /const MAR3Y_BACKEND = "local"/);
+  assert.doesNotMatch(rootHtml, /cdn\\.jsdelivr\\.net\\/npm\\/@supabase\\/supabase-js/);
+  assert.match(stagingHtml, /get\("backend"\) === "staging"/);
+  assert.match(stagingHtml, /cdn\\.jsdelivr\\.net\\/npm\\/@supabase\\/supabase-js/);
+  assert.ok(rootHtml.includes("navigator.serviceWorker.register('./sw.js', { scope: './' })"));
+  assert.ok(stagingHtml.includes("navigator.serviceWorker.register('./sw.js', { scope: './' })"));
   for (const [rootPath, stagingPath] of mirrors) {
     assert.deepEqual(
       fs.readFileSync(stagingPath),
       fs.readFileSync(rootPath),
-      `Staging PWA asset is out of sync: ${stagingPath}`
+      `Shared PWA asset is out of sync: ${stagingPath}`
     );
   }
-  const html = fs.readFileSync("staging/index.html", "utf8");
-  assert.ok(html.includes("navigator.serviceWorker.register('./sw.js', { scope: './' })"));
 });
 
 test("Staging PWA manifest and service worker remain isolated from Production cache", () => {
