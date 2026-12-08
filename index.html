@@ -1593,6 +1593,7 @@ function createDefaultDB() {
       cloudWebhookUrl: "",
       cloudAutoSync: false,
       lastCloudSync: "",
+      shedCapacityBirds: 0,
       expenseCategories: [
         "إيجار المزرعة","كهرباء وتدفئة (غاز/سولار)","نشارة وفرشة",
         "أدوية وتحصينات","رواتب وعمالة","نقل وتحميل","صيانة وتطهير","مصروفات أخرى"
@@ -1733,6 +1734,7 @@ function normalizeDB(raw) {
     breed: c.breed || "كب (Cobb 500)",
     startDate: c.startDate || Utils.today(),
     initialCount: Utils.num(c.initialCount, 0),
+    plannedBirds: Utils.num(c.plannedBirds, Utils.num(c.initialCount, 0)),
     chickPrice: Utils.num(c.chickPrice, 0),
     allocatedRent: Utils.num(c.allocatedRent, 0),
     notes: c.notes || "",
@@ -3230,6 +3232,16 @@ const TxService = {
         const idx = d.cycles.findIndex(c => c.id === data.id);
         if (idx < 0) throw new Error("الدورة غير موجودة");
         const current = d.cycles[idx];
+        if (data.plannedBirds !== undefined && (!Number.isSafeInteger(Number(data.plannedBirds)) || Number(data.plannedBirds) < 0)) {
+          throw new Error("العدد المخطط يجب أن يكون صفراً أو عدداً صحيحاً موجباً.");
+        }
+        if (data.initialCount !== undefined && Utils.num(data.initialCount, current.initialCount) !== Utils.num(current.initialCount, 0)) {
+          const capacity = Utils.num(d.settings && d.settings.shedCapacityBirds, 0);
+          const actual = Number(data.initialCount);
+          if (!Number.isSafeInteger(capacity) || capacity <= 0) throw new Error("سجّل سعة العنبر الحالية من إعدادات المزرعة أولاً.");
+          if (!Number.isSafeInteger(actual) || actual <= 0) throw new Error("العدد الفعلي عند التسكين يجب أن يكون عدداً صحيحاً أكبر من صفر.");
+          if (actual > capacity) throw new Error("العدد الفعلي (" + actual + ") يتجاوز سعة العنبر المسجلة (" + capacity + "). حدّث السعة بعد التوسعة أو قلّل العدد.");
+        }
         if (current.profitAllocationSnapshot && data.status === "نشطة") throw new Error("لا يمكن إعادة فتح دورة لها لقطة إغلاق محفوظة.");
         if (current.profitAllocationSnapshot && Object.keys(data).some(key => !["id","locked"].includes(key))) throw new Error("بيانات الدورة بعد حفظ لقطة الإغلاق غير قابلة للتعديل؛ استخدم إجراء تصحيح منفصل.");
         const closingNow = data.status === "مغلقة" && current.status !== "مغلقة";
@@ -3276,6 +3288,13 @@ const TxService = {
         d.cycles[idx] = Object.assign({}, current, data, closingNow ? { locked: true, closedAt: snapshot.closedAt, profitAllocationSnapshot: snapshot } : {});
         return d.cycles[idx];
       } else {
+        const capacity = Utils.num(d.settings && d.settings.shedCapacityBirds, 0);
+        const actual = Number(data.initialCount);
+        const planned = data.plannedBirds == null ? actual : Number(data.plannedBirds);
+        if (!Number.isSafeInteger(capacity) || capacity <= 0) throw new Error("سجّل سعة العنبر الحالية من إعدادات المزرعة قبل بدء أول دورة.");
+        if (!Number.isSafeInteger(actual) || actual <= 0) throw new Error("العدد الفعلي عند التسكين يجب أن يكون عدداً صحيحاً أكبر من صفر.");
+        if (!Number.isSafeInteger(planned) || planned < 0) throw new Error("العدد المخطط يجب أن يكون صفراً أو عدداً صحيحاً موجباً.");
+        if (actual > capacity) throw new Error("العدد الفعلي (" + actual + ") يتجاوز سعة العنبر المسجلة (" + capacity + "). حدّث السعة بعد التوسعة أو قلّل العدد.");
         const cyc = Object.assign({
           id: Utils.uid("CYC"),
           status: "نشطة",
@@ -4492,11 +4511,12 @@ Views._openCycleModal = function(cycleId = null) {
       </div>
     </div>
     <div class="form-row-3">
-      <div class="form-group"><label class="form-label">تاريخ التسكين</label><input id="f-cyc-date" type="date" class="form-control" value="${Utils.esc(c ? c.startDate : Utils.today())}" /></div>
-      <div class="form-group"><label class="form-label">عدد الكتاكيت</label><input id="f-cyc-count" type="number" class="form-control" value="${c ? c.initialCount : 5000}" /></div>
-      <div class="form-group"><label class="form-label">سعر الكتكوت</label><input id="f-cyc-price" type="number" step="0.01" class="form-control" value="${c ? c.chickPrice : 25}" /></div>
+      <div class="form-group"><label class="form-label">تاريخ التسكين الفعلي</label><input id="f-cyc-date" type="date" class="form-control" value="${Utils.esc(c ? c.startDate : Utils.today())}" /></div>
+      <div class="form-group"><label class="form-label">العدد المخطط (للتخطيط فقط)</label><input id="f-cyc-planned" type="number" min="0" step="1" class="form-control" value="${c ? c.plannedBirds : 5000}" /></div>
+      <div class="form-group"><label class="form-label">العدد الفعلي عند التسكين</label><input id="f-cyc-count" type="number" min="1" step="1" class="form-control" value="${c ? c.initialCount : 5000}" /></div>
     </div>
-    <div class="form-row">
+    <div class="form-row-3">
+      <div class="form-group"><label class="form-label">سعر الكتكوت</label><input id="f-cyc-price" type="number" step="0.01" class="form-control" value="${c ? c.chickPrice : 25}" /></div>
       <div class="form-group"><label class="form-label">الإيجار المحمّل على الدورة</label><input id="f-cyc-rent" type="number" step="0.01" class="form-control" value="${c ? c.allocatedRent : 0}" /></div>
       <div class="form-group"><label class="form-label">حالة الدورة</label>
         <div class="form-control" aria-readonly="true">${c ? Utils.esc(c.status || "نشطة") : "نشطة"}</div>
@@ -4504,6 +4524,7 @@ Views._openCycleModal = function(cycleId = null) {
         <div class="form-hint">إغلاق الدورة لا يتم من نموذج التعديل. استخدم «مراجعة وإغلاق الدورة» لمراجعة الحساب قبل تثبيت الإغلاق.</div>
       </div>
     </div>
+    <div class="alert alert-info">سعة العنبر المسجلة حالياً: <strong>${DB.settings.shedCapacityBirds ? Utils.fmtNum(DB.settings.shedCapacityBirds,0) + " طائر" : "غير محددة"}</strong>. لا يمكن بدء دورة بعدد فعلي أكبر من السعة. حدّث السعة من إعدادات المزرعة بعد التوسعة.</div>
     <div class="form-group"><label class="form-label">ملاحظات</label><textarea id="f-cyc-notes" class="form-control" rows="2">${Utils.esc(c ? c.notes : "")}</textarea></div>
   `, `
     <button type="button" class="btn btn-secondary" onclick="UI.closeModal()">إلغاء</button>
@@ -4521,6 +4542,7 @@ Views._saveCycle = function(cycleId) {
       breed: document.getElementById("f-cyc-breed").value,
       startDate: document.getElementById("f-cyc-date").value || Utils.today(),
       initialCount: Utils.num(document.getElementById("f-cyc-count").value, 0),
+      plannedBirds: Utils.num(document.getElementById("f-cyc-planned").value, Utils.num(document.getElementById("f-cyc-count").value, 0)),
       chickPrice: Utils.num(document.getElementById("f-cyc-price").value, 0),
       allocatedRent: Utils.num(document.getElementById("f-cyc-rent").value, 0),
       status: document.getElementById("f-cyc-status").value,
@@ -7025,7 +7047,12 @@ Views.settings = function() {
           <div class="form-group"><label class="form-label">العنوان</label><input id="set-addr" class="form-control" value="${Utils.esc(s.farmAddress)}" /></div>
           <div class="form-group"><label class="form-label">الهاتف</label><input id="set-phone" class="form-control" value="${Utils.esc(s.farmPhone)}" /></div>
         </div>
-        <div class="form-group"><label class="form-label">رمز PIN لاستعادة دخول المدير (6 أرقام على الأقل)</label><input id="set-pin" type="password" inputmode="numeric" minlength="6" maxlength="64" autocomplete="off" class="form-control" value="${Utils.esc(s.managerPin)}" /></div>
+        <div class="form-group">
+          <label class="form-label">السعة التشغيلية الحالية للعنبر (طائر)</label>
+          <input id="set-shed-capacity" type="number" min="1" step="1" inputmode="numeric" class="form-control" value="${s.shedCapacityBirds ? Utils.esc(s.shedCapacityBirds) : ""}" placeholder="أدخل السعة الحالية بعد تجهيز العنبر" />
+          <div class="form-hint">العدد الفعلي في أي دورة جديدة لا يمكن أن يتجاوز هذه السعة. حدّثها بعد أي توسعة.</div>
+        </div>
+        ${MAR3Y_BACKEND !== "local" ? `<div class="form-group"><label class="form-label">رمز PIN لاستعادة دخول المدير (6 أرقام على الأقل)</label><input id="set-pin" type="password" inputmode="numeric" minlength="6" maxlength="64" autocomplete="off" class="form-control" value="${Utils.esc(s.managerPin)}" /></div>` : ""}
         <button class="btn btn-primary" onclick="Views._saveSettings()">💾 حفظ الإعدادات</button>
       </div>
 
@@ -7106,10 +7133,18 @@ Views._saveSettings = function() {
   DB.settings.currency = document.getElementById("set-cur").value.trim() || "EGP";
   DB.settings.farmAddress = document.getElementById("set-addr").value.trim();
   DB.settings.farmPhone = document.getElementById("set-phone").value.trim();
-  const nextPin = Utils.toEnDigits(document.getElementById("set-pin").value.trim());
-  if (nextPin.length < 6) return UI.toast("رمز PIN يجب ألا يقل عن 6 أرقام أو أحرف", "warning");
-  DB.settings.managerPin = nextPin;
-  DB.settings.managerPinMustChange = false;
+  const capacityRaw = document.getElementById("set-shed-capacity").value.trim();
+  const capacity = Number(capacityRaw);
+  if (capacityRaw && (!Number.isSafeInteger(capacity) || capacity <= 0)) {
+    return UI.toast("سعة العنبر يجب أن تكون عدداً صحيحاً أكبر من صفر.", "warning");
+  }
+  DB.settings.shedCapacityBirds = capacityRaw ? capacity : 0;
+  if (MAR3Y_BACKEND !== "local") {
+    const nextPin = Utils.toEnDigits(document.getElementById("set-pin").value.trim());
+    if (nextPin.length < 6) return UI.toast("رمز PIN يجب ألا يقل عن 6 أرقام أو أحرف", "warning");
+    DB.settings.managerPin = nextPin;
+    DB.settings.managerPinMustChange = false;
+  }
   StorageEngine.save(DB);
   App.refreshChrome();
   UI.toast("تم حفظ الإعدادات بنجاح", "success");
