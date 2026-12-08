@@ -3660,6 +3660,29 @@ const TxService = {
     }, isSupplier ? "حذف مورد" : "حذف عميل", id, db);
   },
 
+  deletePartner(id, db = window.DB) {
+    AuthService.assert("delete", "partners");
+    const partnerLabel = String(((db.partners || []).find(x => x.id === id) || {}).name || id);
+    return this.runAtomic(d => {
+      const partner = (d.partners || []).find(x => x.id === id);
+      if (!partner) throw new Error("الشريك غير موجود");
+      const hasPartnerTransactions = (d.partnerTx || []).some(tx => tx.partnerId === id);
+      const hasPartnerLoans = (d.partnerLoans || []).some(loan => loan.partnerId === id);
+      const hasLinkedExpenses = (d.expenses || []).some(expense => expense.partnerId === id);
+      const hasLinkedPurchases = (d.purchases || []).some(purchase => purchase.partnerId === id);
+      const hasLinkedLabor = (d.dailyLabor || []).some(labor => labor.partnerId === id);
+      const hasLinkedPartyPayments = (d.partyPayments || []).some(payment => payment.partnerId === id);
+      const hasClosedCycleSnapshot = (d.cycles || []).some(cycle =>
+        ((cycle.profitAllocationSnapshot || {}).partnerAllocations || []).some(row => row.partnerId === id)
+      );
+      if (hasPartnerTransactions || hasPartnerLoans || hasLinkedExpenses || hasLinkedPurchases ||
+          hasLinkedLabor || hasLinkedPartyPayments || hasClosedCycleSnapshot) {
+        throw new Error("لا يمكن حذف الشريك لوجود مساهمات أو قروض أو مدفوعات أو مصروفات أو فواتير أو عمالة أو لقطة توزيع أرباح مرتبطة. احتفظ بسجل الشريك لحماية تاريخ رأس المال والالتزامات.");
+      }
+      d.partners = (d.partners || []).filter(x => x.id !== id);
+      return true;
+    }, "حذف شريك", partnerLabel, db);
+  },
   deleteInventoryItem(itemId, db = window.DB) {
     AuthService.assert("delete", "warehouses");
     const itemLabel = String(((db.items || []).find(x => x.id === itemId) || {}).name || itemId);
@@ -5747,11 +5770,14 @@ Views._savePartner = function(partnerId) {
 };
 
 Views._deletePartner = function(id) {
-  UI.confirm("حذف الشريك؟ (حركاته المسجلة تبقى في السجل ما لم تُحذف)", () => {
-    AuthService.assert("delete", "partners");
-    DB.partners = DB.partners.filter(x => x.id !== id);
-    StorageEngine.save(DB);
-    App.render();
+  UI.confirm("حذف الشريك؟", () => {
+    try {
+      TxService.deletePartner(id);
+      UI.toast("تم حذف الشريك", "success");
+      App.render();
+    } catch (e) {
+      UI.toast(e.message || "تعذر حذف الشريك", "danger");
+    }
   });
 };
 
@@ -7252,6 +7278,66 @@ QAEngine.runAll = async function() {
   return results;
 };
 
+/* V7.19 QA: preserve partner identity while historical capital and loan references exist. */
+const _partnerHistoryDeletionRunAll = QAEngine.runAll.bind(QAEngine);
+QAEngine.runAll = async function() {
+  const results = await _partnerHistoryDeletionRunAll();
+  const name = "V7.19: منع حذف شريك له مساهمات أو قروض أو قيود تاريخية";
+  try {
+    const previousUser = AuthService.currentUser;
+    const db = createDefaultDB();
+    AuthService.currentUser = db.users[0];
+    try {
+      const ids = {
+        capital: "QA-PARTNER-PTX", loan: "QA-PARTNER-LOAN", expense: "QA-PARTNER-EXP",
+        purchase: "QA-PARTNER-PUR", labor: "QA-PARTNER-LAB", payment: "QA-PARTNER-PAY",
+        snapshot: "QA-PARTNER-SNAPSHOT", empty: "QA-PARTNER-EMPTY"
+      };
+      db.partners = Object.values(ids).map(id => ({ id, name: id }));
+      db.partnerTx.push({ id: "QA-PARTNER-PTX-ROW", partnerId: ids.capital, type: "إيداع رأس مال", amount: 100 });
+      db.partnerLoans.push(
+        { id: "QA-PARTNER-LOAN-IN", partnerId: ids.loan, type: "استلام قرض من شريك", amount: 100 },
+        { id: "QA-PARTNER-LOAN-OUT", partnerId: ids.loan, type: "سداد قرض لشريك", amount: 100 }
+      );
+      db.expenses.push({ id: "QA-PARTNER-EXP-ROW", partnerId: ids.expense, amount: 50 });
+      db.purchases.push({ id: "QA-PARTNER-PUR-ROW", partnerId: ids.purchase, total: 60, items: [] });
+      db.dailyLabor.push({ id: "QA-PARTNER-LAB-ROW", partnerId: ids.labor, amount: 70 });
+      db.partyPayments.push({ id: "QA-PARTNER-PAY-ROW", partnerId: ids.payment, partyType: "supplier", amount: 80 });
+      db.cycles.push({
+        id: "QA-PARTNER-SNAPSHOT-CYCLE",
+        profitAllocationSnapshot: { partnerAllocations: [{ partnerId: ids.snapshot, name: "Snapshot Partner", allocation: 0 }] }
+      });
+      const before = JSON.stringify({
+        partners: db.partners, partnerTx: db.partnerTx, partnerLoans: db.partnerLoans,
+        expenses: db.expenses, purchases: db.purchases, dailyLabor: db.dailyLabor,
+        partyPayments: db.partyPayments, cycles: db.cycles, auditLogs: db.auditLogs
+      });
+      for (const partnerId of Object.values(ids).filter(id => id !== ids.empty)) {
+        let rejected = false;
+        try { TxService.deletePartner(partnerId, db); } catch (e) {
+          rejected = true;
+          if (!String(e.message).includes("لا يمكن حذف الشريك")) throw e;
+        }
+        if (!rejected) throw new Error("تم حذف شريك له تاريخ مالي أو لقطة إغلاق: " + partnerId);
+      }
+      const after = JSON.stringify({
+        partners: db.partners, partnerTx: db.partnerTx, partnerLoans: db.partnerLoans,
+        expenses: db.expenses, purchases: db.purchases, dailyLabor: db.dailyLabor,
+        partyPayments: db.partyPayments, cycles: db.cycles, auditLogs: db.auditLogs
+      });
+      if (before !== after) throw new Error("تغير سجل مالي أو سجل مراجعة رغم رفض حذف الشريك.");
+      TxService.deletePartner(ids.empty, db);
+      if (db.partners.some(partner => partner.id === ids.empty)) throw new Error("تعذر حذف شريك غير مستخدم بلا حركات أو قيود.");
+    } finally {
+      AuthService.currentUser = previousUser;
+    }
+    results.push({ name, pass: true, detail: "نجح الاختبار" });
+  } catch (e) {
+    results.push({ name, pass: false, detail: e.message });
+  }
+  return results;
+};
+
 /* ============================================================================
    MAIN APPLICATION CONTROLLER & PWA MANIFEST INJECTOR
    ============================================================================ */
@@ -8111,7 +8197,17 @@ Views._savePartner = function(partnerId) {
     UI.closeModal(); UI.toast("تم حفظ بيانات الشريك", "success"); App.render();
   } catch(e){UI.toast(e.message,"danger");}
 };
-Views._deletePartner = function(id) { UI.confirm("حذف الشريك؟ لن يتم حذف الحركات القديمة تلقائياً.",()=>{ try { AuthService.assert("delete","partners"); if(DB.partnerLoans.some(l=>l.partnerId===id&&PartnerLoanEngine.getSummary().rows.some(r=>r.partner.id===id&&r.outstanding>0))) throw new Error("لا يمكن حذف شريك له رصيد قرض قائم"); TxService.runAtomic(d=>{d.partners=d.partners.filter(p=>p.id!==id);},"حذف شريك",id); App.render(); } catch(e){UI.toast(e.message,"danger");} }); };
+Views._deletePartner = function(id) {
+  UI.confirm("حذف الشريك؟", () => {
+    try {
+      TxService.deletePartner(id);
+      UI.toast("تم حذف الشريك", "success");
+      App.render();
+    } catch (e) {
+      UI.toast(e.message || "تعذر حذف الشريك", "danger");
+    }
+  });
+};
 
 // Make first-run dark preference explicit and persist theme toggle safely.
 const _v6ThemeApply=App.applyTheme.bind(App);

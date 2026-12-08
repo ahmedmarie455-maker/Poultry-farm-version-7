@@ -36,13 +36,13 @@ test("purchase deletion rejects closed-cycle invoices before changing stock or l
     "cycle lock must be checked before stock and cash effects are removed");
 });
 
-test("Staging finance smoke executes the cycle-linked purchase lock scenario and requires 51 passing scenarios", () => {
+test("Staging finance smoke executes the cycle-linked purchase lock scenario and requires 52 passing scenarios", () => {
   assert.match(html, /V7\.15: فواتير الشراء المرتبطة بالدورة تحترم فترة التشغيل وقفل الإغلاق/);
   assert.match(smoke, /x\.name\.includes\("فواتير الشراء المرتبطة بالدورة تحترم فترة التشغيل وقفل الإغلاق"\)/);
   assert.ok(smoke.includes('x.name.includes("فاتورة البيع المرتبطة بدورة ترفض تاريخاً خارج الفترة دون آثار مالية")'), "Staging smoke must require فاتورة البيع المرتبطة بدورة ترفض تاريخاً خارج الفترة دون آثار مالية");
   assert.ok(smoke.includes('x.name.includes("تعديل فاتورة البيع يتحقق من الدورة الجديدة قبل استبدال آثار التحصيل")'), "Staging smoke must require تعديل فاتورة البيع يتحقق من الدورة الجديدة قبل استبدال آثار التحصيل");
   assert.ok(smoke.includes('x.name.includes("تعديل فاتورة البيع لا يتجاوز قفل الدورة القديمة بتغيير رابط الدورة")'), "Staging smoke must require تعديل فاتورة البيع لا يتجاوز قفل الدورة القديمة بتغيير رابط الدورة");
-  assert.ok(smoke.includes("expect(allocationQa).toHaveLength(51)"));
+  assert.ok(smoke.includes("expect(allocationQa).toHaveLength(52)"));
 });
 
 
@@ -52,5 +52,5 @@ test("sales smoke requires all V7.16 cycle controls", () => {
     "تعديل فاتورة البيع يتحقق من الدورة الجديدة قبل استبدال آثار التحصيل",
     "تعديل فاتورة البيع لا يتجاوز قفل الدورة القديمة بتغيير رابط الدورة"
   ]) assert.ok(smoke.includes('x.name.includes("' + name + '")'), "Missing browser QA selector: " + name);
-  assert.ok(smoke.includes("expect(allocationQa).toHaveLength(51)"));
+  assert.ok(smoke.includes("expect(allocationQa).toHaveLength(52)"));
 });
