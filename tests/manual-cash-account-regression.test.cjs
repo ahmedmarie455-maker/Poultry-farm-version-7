@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 
 const html = fs.readFileSync("index.html", "utf8");
+const smokeText = fs.readFileSync("tests/staging-browser-smoke.spec.cjs", "utf8");
 
 test("manual cash and bank movements are delegated to the atomic transaction service", () => {
   const start = html.indexOf("Views._saveCashTx = function(kind)");
