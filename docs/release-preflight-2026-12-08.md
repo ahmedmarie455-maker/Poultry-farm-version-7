@@ -240,9 +240,10 @@ The owner confirmed that planned flock size is planning metadata, not a hard lim
 
 ### Acceptance limits / safety
 
-- Staging currently has no persistent farm, shed, or cycle records, so the new capacity editor and cycle-start form cannot yet be exercised in the browser against real Staging records without approved test master data.
+- Staging currently has no persistent farm, shed, or cycle records, so the new capacity editor and cycle-start form cannot yet be exercised against real persisted Staging records. The authenticated Chromium smoke did exercise both modal forms using an in-memory fixture only; no farm, shed, cycle, or business transaction was inserted.
 - A rollback-only authenticated Staging SQL boundary test passed using temporary QA farm/shed/cycle rows: planned 2,500 allowed actual 3,000; actual 10,001 was rejected at capacity 10,000; after updating capacity to 12,000, actual 11,000 was accepted; and a shed with NULL capacity was rejected. The transaction was rolled back and a post-check confirmed zero QA farm/shed/cycle rows remain.
-- The live function definition and grants were verified after both Staging migrations. Browser end-to-end acceptance with an approved persistent Staging fixture remains open.
+- The live function definition and grants were verified after both Staging migrations. Authenticated browser smoke confirmed the owner can sign in, load the workspace, see the empty-state cards, open both modals, and see the actual bird/date fields and planned-count informational text. It intentionally did not submit either write action. Browser acceptance using an approved persistent Staging fixture remains open.
 - Production was not changed. Its existing function already checks shed capacity; it remains untouched until the separately approved Production migration rehearsal and cutover.
 - This change does not alter the historical planned flock values or actual bird counts on existing cycles.
-- PR #7 remains Draft/Open/Unmerged. Exact-head CI for the new code and migration must pass before this work is treated as validated.
+- Exact-head GitHub Actions validation passed on commit `f769dfa3bf08a8f0003fe522c7b362bbcf563986`: Push run #916 and PR run #917 both succeeded. Each run passed 96/96 Node tests and 2/2 Chromium smoke tests, including the in-memory modal checks above. Workflow artifact upload found no report files, so no browser artifact archive was retained.
+- PR #7 remains Draft/Open/Unmerged. Production remains untouched. The Production function still needs the planned-start-date guard reconciled through a separate rehearsed migration; do not assume Staging's current function body has been applied to Production.
