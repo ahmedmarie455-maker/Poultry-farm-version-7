@@ -216,9 +216,7 @@ The current Production cycle is CYCLE 1 / 2026, status planned, planned_start_da
 
 The Staging-only journal-posting function difference is expected: migration 20261204180145 adds successful retry behavior after an already-posted journal. The start-production-cycle body difference is not accounted for by that migration or any of the 17 pending migration files.
 
-**Required resolution:** determine the intended rule for cycle activation before cutover. In particular, decide whether actual birds must be bounded by planned_birds, shed capacity, or both, and whether the actual start date must not precede planned_start_date. Then create a new explicit corrective migration, test all boundary cases in Staging, and include it in the Production-like rehearsal. Do not assume the existing 17 migrations resolve this drift.
-
-This is a confirmed live function-definition drift, not a speculative risk. No function was changed in either environment.
+**Resolution:** the owner confirmed that planned_birds is planning metadata and the current editable shed capacity is the actual flock upper bound. The corrective Staging migration and UI are documented in Section 12. This paragraph records the original audit finding; it is superseded by that implementation update. The actual start-date lower bound remains in force.
 
 ## 12. Cycle start capacity rule and Staging shed-capacity editor — 8 December 2026
 
