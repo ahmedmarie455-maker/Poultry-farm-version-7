@@ -2189,7 +2189,7 @@ const AuthService = {
       owner: allSections,
       admin: allSections,
       accountant: ["dashboard","cycles","benchmark","warehouses","purchases","sales","suppliers","customers","partners","expenses","revenues","treasury","banks","cheques","hr","accounts","reports"],
-      supervisor: ["dashboard","cycles","benchmark","warehouses","reports"],
+      supervisor: ["dashboard","cycles","benchmark","warehouses", ...(MAR3Y_BACKEND === "staging" ? ["purchases"] : []),"reports"],
       storekeeper: ["dashboard","warehouses","reports"],
       partner: ["dashboard","cycles","benchmark","warehouses","sales","purchases","partners","accounts","reports"],
       viewer: ["dashboard","cycles","benchmark","reports"]
@@ -5090,10 +5090,10 @@ const CloudPurchasesUI = {
     try {
       const [workspace, invoices] = await Promise.all([
         AuthService.loadCloudWorkspace(),
-        AuthService.listCloudPurchaseInvoices({
+        this.isFinanceUser() ? AuthService.listCloudPurchaseInvoices({
           limit: 100, supplierId: this.filters.supplierId || undefined,
           fromDate: this.filters.fromDate || undefined, toDate: this.filters.toDate || undefined
-        })
+        }) : Promise.resolve([])
       ]);
       this.workspace = workspace; this.invoices = invoices; this.loaded = true;
     } catch (error) {
@@ -5116,6 +5116,11 @@ const CloudPurchasesUI = {
     const warehouses=(ws.warehouses||[]).filter(x=>x.is_active), partners=(ws.partners||[]).filter(x=>x.is_active);
     const sheds=(ws.sheds||[]).filter(x=>x.is_active);
     const cycles=(ws.cycles||[]).filter(x=>["planned","active"].includes(String(x.status||"").toLowerCase()));
+    if (!finance) return banner+err+`
+      <div class="card"><div class="card-header"><div><div class="card-title">سعات العنابر</div><div class="form-hint">واجهة تشغيلية فقط. يمكنك تعديل السعة الحالية بعد التوسعة؛ عدد الطيور المخطط لا يفرض سقفاً عند بدء الدورة.</div></div></div>
+      <div class="table-wrap"><table><thead><tr><th>العنبر</th><th>السعة الحالية (طائر)</th><th>الإجراء</th></tr></thead><tbody>${sheds.length?sheds.map(shed=>`<tr><td><strong>${Utils.esc(shed.name)}</strong><small>${Utils.esc(shed.code||"")}</small></td><td class="num">${shed.capacity_birds==null?"غير محددة":Utils.fmtNum(shed.capacity_birds,0)}</td><td>${["owner","admin","farm_manager"].includes(String(AuthService.currentUser?.databaseRole||"").toLowerCase())?`<button type="button" class="btn btn-secondary btn-xs" onclick="Views._openCloudShedCapacityModal('${Utils.esc(shed.id)}')">تعديل السعة</button>`:"—"}</td></tr>`).join(""):`<tr><td colspan="3">لا توجد عنابر مسجلة في مؤسسة Staging حالياً.</td></tr>`}</tbody></table></div></div>
+      <div class="card"><div class="card-header"><div><div class="card-title">دورات الإنتاج السحابية</div><div class="form-hint">أدخل العدد الفعلي عند بدء الدورة. الحد التشغيلي هو سعة العنبر الحالية.</div></div></div>
+      <div class="table-wrap"><table><thead><tr><th>الدورة</th><th>العنبر</th><th>المخطط</th><th>الفعلي</th><th>الحالة</th><th>الإجراء</th></tr></thead><tbody>${cycles.length?cycles.map(cycle=>{const shed=(ws.sheds||[]).find(x=>x.id===cycle.shed_id);return `<tr><td><strong>${Utils.esc(cycle.cycle_code)}</strong></td><td>${Utils.esc(shed?.name||"—")}</td><td class="num">${Utils.fmtNum(cycle.planned_birds||cycle.initial_birds||0,0)}</td><td class="num">${cycle.actual_initial_birds==null?"—":Utils.fmtNum(cycle.actual_initial_birds,0)}</td><td>${Utils.esc(cycle.status)}</td><td>${cycle.status==="planned"&&["owner","admin","farm_manager"].includes(String(AuthService.currentUser?.databaseRole||"").toLowerCase())?`<button type="button" class="btn btn-primary btn-xs" onclick="Views._openCloudCycleStartModal('${Utils.esc(cycle.id)}')">بدء الدورة</button>`:"—"}</td></tr>`}).join(""):`<tr><td colspan="6">لا توجد دورات سحابية مسجلة في Staging حالياً.</td></tr>`}</tbody></table></div></div>`;
     const rows=invoices.map(inv=>{
       const lines=(inv.lines||[]).map(line=>`${Utils.esc(line.item_name_snapshot)} · ${Utils.fmtNum(line.quantity,3)} ${Utils.esc(line.unit_snapshot)} × ${this.money(line.unit_cost)}`).join("<br>");
       return `<tr><td><strong>${Utils.esc(inv.invoice_number)}</strong><small>${Utils.esc(inv.id)}</small></td><td>${Utils.esc(inv.invoice_date)}</td><td>${Utils.esc(inv.supplier_name_snapshot)}</td><td class="td-wrap">${lines||"—"}</td><td class="num"><strong>${this.money(inv.total_amount)}</strong></td><td class="num">${this.money(inv.partner_capital_amount)}</td><td class="num">${this.money(inv.outstanding_amount)}</td><td><span class="badge badge-success">${Utils.esc(inv.status)}</span></td></tr>`;
@@ -7747,7 +7752,7 @@ const App = {
         <button type="button" class="nav-group-title" onclick="App.toggleNavGroup(${gi})"><span>${g.title}</span><span class="nav-chevron">⌄</span></button>
         <div class="nav-group-items">${visible.map(it => `
           <button type="button" class="nav-item ${this.currentView === it.id ? "active" : ""}" onclick="App.go('${it.id}')">
-            <span class="nav-ic">${it.icon}</span><span>${it.label}</span>
+            <span class="nav-ic">${it.icon}</span><span>${it.id === "purchases" && MAR3Y_BACKEND === "staging" && String(AuthService.currentUser?.databaseRole||"").toLowerCase() === "farm_manager" ? "إدارة الدورات السحابية" : it.label}</span>
             ${it.id === "warehouses" && lowCount > 0 ? `<span class="nav-badge">${lowCount}</span>` : ""}
           </button>`).join("")}</div>
       </section>`;
