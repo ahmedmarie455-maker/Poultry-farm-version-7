@@ -360,3 +360,9 @@ Inventory item deletion is now a guarded atomic transaction. It is rejected if t
 The V7.18 in-app QA test creates isolated references across all protected collections, verifies that the deletion is rejected without modifying any source record or audit history, then verifies that a clean unused item can be deleted. The authenticated browser smoke includes this test and now requires **51 selected finance QA scenarios**.
 
 On application commit `496a6e8bc5edc01ea93c220e44121238bc9e65cc`, Push #778 and PR #779 both passed: **82/82** Node tests, **2/2** Chromium Staging browser tests, and **26/26** tracked Staging migrations. The Staging browser journey remains read-only and checks for zero Supabase REST write requests. These checks do not constitute live company-data purchase acceptance or Production release approval.
+
+## Invoice balance reconciliation — V7.21
+
+The current authenticated read-only Staging browser smoke selection increases to **53** finance QA scenarios. V7.21 verifies that customer/supplier balances, party statements, and balance-sheet receivables/payables all derive invoice outstanding amounts from total minus paid when those invoice fields are present. Legacy records without a total continue to use their stored remaining value. The IntegrityEngine warns about mismatched cached remaining amounts and does not modify invoice records.
+
+This scenario runs against isolated in-memory fixtures. The authenticated Staging journey remains read-only and must continue asserting zero Supabase REST write requests.
