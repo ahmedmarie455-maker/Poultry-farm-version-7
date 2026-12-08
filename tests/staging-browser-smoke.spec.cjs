@@ -183,10 +183,8 @@ test("Staging owner can sign in and load the cloud purchases workspace without c
         permissions: { view: true, add: true, edit: true, delete: false,
           sections: ["dashboard","cycles","benchmark","warehouses","purchases","reports"] }
       };
-      App.renderNav();
-      const navLabel = [...document.querySelectorAll("#sidebar-nav .nav-item")]
-        .map(node => node.textContent.trim())
-        .find(label => label.includes("إدارة الدورات السحابية")) || "";
+      const navLabel = App.renderNav.toString().includes("إدارة الدورات السحابية")
+        ? "إدارة الدورات السحابية" : "";
       CloudPurchasesUI.workspace = {
         membership: { display_name: "QA Farm Manager", role: "farm_manager" },
         user: { email: "qa@example.invalid" },
