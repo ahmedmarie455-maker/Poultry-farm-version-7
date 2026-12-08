@@ -104,3 +104,39 @@ Test-correction commit: `c8dd88bd8606e368d43a17d2a571d28c6ee70efb`
 - `preview/` remains untouched as a legacy offline snapshot and is not part of the current V7 release app.
 
 This resolves repository file parity and automated Staging-path acceptance. It does not prove which URL GitHub Pages currently publishes, the installed mobile PWA cache/icon state, or live Production cutover. Pages source/public URL and device acceptance remain separate release gates.
+
+
+## Security plan decision — Leaked Password Protection
+
+Decision recorded: 8 December 2026.
+
+The project owner explicitly chooses to keep the current Supabase Free plan and not upgrade solely to enable Supabase Leaked Password Protection. This is an accepted limitation for the current V7 release candidate, not an unresolved upgrade task.
+
+- Do not upgrade the Supabase organization/project plan for this feature.
+- Do not change Production or Staging Auth configuration to pursue this feature.
+- Keep the existing Auth, RLS, authorization checks, password-recovery flow, and application password rules in place.
+- Record the limitation in the release risk register and user-facing security notes: Supabase's breached/leaked-password screening is unavailable under the current plan.
+- This acceptance does not waive other security controls or acceptance tests. It is not evidence that leaked-password screening is enabled.
+
+## Backup revision guard — correction proposal only
+
+The current Apps Script source still has a fail-open edge case: when a cloud revision already exists, a missing, zero, negative, or non-finite incoming `_lastSavedAt` can evade the current stale comparison and be accepted. The repository's existing test only covers a valid older positive revision.
+
+The safe correction should reject a backup request before Drive file creation when:
+1. The incoming revision is not a finite positive safe integer.
+2. A current revision exists and the incoming revision is lower than it.
+3. The request is otherwise malformed.
+
+The conflict response should preserve the existing contract (`ok:false`, `conflict:true`, `error:"STALE_BACKUP"`, `latestRevision`, `incomingRevision`) so the app can keep its current conflict UI. Do not silently substitute server time for a missing client revision: that would disguise a malformed or stale client snapshot as new data.
+
+This is a reviewed proposal only. `google-apps-script/Code.gs`, the live Apps Script project, deployment, URL, token, and Script Properties have not been changed. Before implementation, the owner must explicitly authorize a source/deployment change and arrange a controlled backup/restore/conflict test. Until then, keep the risk visible and do not claim stale-conflict protection is complete.
+
+## Remaining release gates (revised)
+
+- Leaked Password Protection is formally accepted as unavailable under the current Free plan; no upgrade is required or planned.
+- Complete live Google Drive upload, second-device restore, and stale-revision conflict acceptance after an authorized correction.
+- Complete live Staging password-recovery email/link/password/sign-in acceptance.
+- Complete Staging purchase acceptance using approved test data and explicit authorization.
+- Obtain accounting policy sign-off for shared overhead, feed/chick/WIP valuation, COGS, mortality, depreciation, and loss allocation.
+- Reconcile Staging and Production migration histories, verify a restorable Production backup, and rehearse the reviewed migration sequence before any Production change.
+- Verify the actual GitHub Pages publishing source, public routes, and installed mobile PWA before release cutover.
