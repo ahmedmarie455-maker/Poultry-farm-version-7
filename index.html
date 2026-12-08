@@ -3400,11 +3400,11 @@ const TxService = {
       if (totalWeightKg > 0 && birdsCount <= 0) throw new Error("أدخل عدد الطيور المباعة حتى يتم تحديث رصيد الدورة بدقة");
       if (birdsCount > 0 && totalWeightKg <= 0) throw new Error("أدخل الوزن الإجمالي للطيور المباعة");
       if (birdsCount > 0 && !data.cycleId) throw new Error("اختَر دورة الإنتاج المرتبطة بفاتورة البيع");
+      const saleDate = this.assertTransactionDate(data.date, "تاريخ فاتورة البيع");
       if (data.cycleId) {
         const cycle = d.cycles.find(c => c.id === data.cycleId);
         if (!cycle) throw new Error("دورة الإنتاج المحددة غير موجودة");
         if (cycle.locked || cycle.status === "مغلقة") throw new Error("الدورة مغلقة أو مقفلة ولا تقبل مبيعات جديدة");
-        const saleDate = data.date || Utils.today();
         this.assertCycleDate(data.cycleId, saleDate, d);
         const previousSales = (d.sales || []).filter(x => x.cycleId === data.cycleId && x.id !== id).reduce((sum,x) => sum + Utils.num(x.birdsCount,0), 0);
         const mortality = (cycle.logs || []).reduce((sum,l) => sum + Utils.num(l.mortality,0), 0);
@@ -3422,7 +3422,6 @@ const TxService = {
       if (customerId && !(d.customers || []).some(customer => customer.id === customerId)) throw new Error("العميل المحدد غير موجود؛ راجع سجل العملاء.");
       const avgWeightKg = birdsCount > 0 ? Utils.round(totalWeightKg / birdsCount, 3) : 0;
       if (isEdit) this._removeLinkedEffects(d, id);
-      const saleDate = this.assertTransactionDate(data.date, "تاريخ فاتورة البيع");
       const rec = { id, invNo, date: saleDate, customerId, cycleId: data.cycleId || "", birdsCount, totalWeightKg, avgWeightKg, pricePerKg, total, paid, remaining, paymentMethod: data.paymentMethod || "نقدي (خزنة)", accountId: data.accountId || "", notes: data.notes || "" };
       if (isEdit) {
         const idx = d.sales.findIndex(x => x.id === id);
