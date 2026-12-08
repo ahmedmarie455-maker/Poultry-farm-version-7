@@ -135,3 +135,10 @@ A release is accepted only when the required live tests, explicit policy decisio
 **CI on that exact head:** Push #738 and PR #739 succeeded. Node/Supabase/migration-planner suite: 78/78 passed; Chromium smoke: 2/2 passed; Staging Finance QA: 46/46 passed; all 26 tracked Staging migration files were present.
 
 The CI evidence is automated validation only. It does not replace live company-data purchase acceptance or the outstanding device, backup, password-recovery, accounting-policy and Production cutover gates. No cloud purchase records were created, and no COGS or other unapproved accounting treatment was introduced.
+
+
+## V7.16 — sales cycle-date and closed-cycle edit regression
+
+The local sales transaction service validates the invoice date before cycle-period validation. For a cycle-linked sales invoice, the date must be within the selected cycle and not in the future. Three in-app QA regressions cover: (1) rejecting a sale outside the cycle without an invoice or cash effect, (2) rejecting a cycle move when the original invoice date is outside the target cycle without changing its existing receipt, and (3) rejecting edits of an invoice from a closed cycle even when the edit attempts to move it to an open cycle. The Staging browser smoke requires all three named scenarios and 49 selected finance QA scenarios to pass.
+
+This is automated local-ledger regression coverage only. It does not constitute a live Staging sale, inventory COGS approval, or Production acceptance.
