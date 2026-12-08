@@ -4602,9 +4602,13 @@ Views._saveDailyLog = function(cycleId, logId) {
 
 Views._deleteDailyLog = function(cycleId, logId) {
   UI.confirm("هل أنت متأكد من حذف هذه اليومية وإرجاع العلف المصروف إلى المخزن؟", () => {
-    TxService.deleteDailyLog(cycleId, logId);
-    UI.toast("تم حذف اليومية واسترجاع رصيد العلف", "info");
-    App.render();
+    try {
+      TxService.deleteDailyLog(cycleId, logId);
+      UI.toast("تم حذف اليومية واسترجاع رصيد العلف", "info");
+      App.render();
+    } catch (e) {
+      UI.toast(e.message || "تعذر حذف اليومية", "danger");
+    }
   });
 };
 
@@ -5269,9 +5273,13 @@ Views._savePurchase = function(purId) {
 
 Views._deletePurchase = function(id) {
   UI.confirm("حذف فاتورة الشراء وعكس أثرها من المخزن والخزنة؟", () => {
-    TxService.deletePurchase(id);
-    UI.toast("تم الحذف وإعادة حساب المخزون", "info");
-    App.render();
+    try {
+      TxService.deletePurchase(id);
+      UI.toast("تم الحذف وإعادة حساب المخزون", "info");
+      App.render();
+    } catch (e) {
+      UI.toast(e.message || "تعذر حذف فاتورة الشراء", "danger");
+    }
   });
 };
 
@@ -5392,9 +5400,13 @@ Views._saveSale = function(saleId) {
 
 Views._deleteSale = function(id) {
   UI.confirm("حذف فاتورة البيع وعكس التحصيل من الخزنة/البنك؟", () => {
-    TxService.deleteSale(id);
-    UI.toast("تم الحذف", "info");
-    App.render();
+    try {
+      TxService.deleteSale(id);
+      UI.toast("تم الحذف", "info");
+      App.render();
+    } catch (e) {
+      UI.toast(e.message || "تعذر حذف فاتورة البيع", "danger");
+    }
   });
 };
 
@@ -5794,9 +5806,13 @@ Views._savePartnerTx = function() {
 
 Views._deletePartnerTx = function(id) {
   UI.confirm("حذف هذه الحركة وعكس أثرها من الخزنة/البنك؟", () => {
-    TxService.deletePartnerTx(id);
-    UI.toast("تم الحذف", "info");
-    App.render();
+    try {
+      TxService.deletePartnerTx(id);
+      UI.toast("تم الحذف", "info");
+      App.render();
+    } catch (e) {
+      UI.toast(e.message || "تعذر حذف حركة الشريك", "danger");
+    }
   });
 };
 
@@ -5927,9 +5943,13 @@ Views._saveExpense = function(expId) {
 
 Views._deleteExpense = function(id) {
   UI.confirm("حذف المصروف وعكس أثره من الخزنة/البنك/الشريك؟", () => {
-    TxService.deleteExpense(id);
-    UI.toast("تم حذف المصروف وتنظيف الحركات المرتبطة", "info");
-    App.render();
+    try {
+      TxService.deleteExpense(id);
+      UI.toast("تم حذف المصروف وتنظيف الحركات المرتبطة", "info");
+      App.render();
+    } catch (e) {
+      UI.toast(e.message || "تعذر حذف المصروف", "danger");
+    }
   });
 };
 
@@ -6010,7 +6030,15 @@ Views._saveRevenue = function() {
 };
 
 Views._deleteRevenue = function(id) {
-  UI.confirm("حذف الإيراد وعكس أثره؟", () => { TxService.deleteRevenue(id); App.render(); });
+  UI.confirm("حذف الإيراد وعكس أثره؟", () => {
+    try {
+      TxService.deleteRevenue(id);
+      UI.toast("تم حذف الإيراد وعكس أثره النقدي", "info");
+      App.render();
+    } catch (e) {
+      UI.toast(e.message || "تعذر حذف الإيراد", "danger");
+    }
+  });
 };
 
 /* === VIEW 12 & 13: TREASURY & BANKS === */

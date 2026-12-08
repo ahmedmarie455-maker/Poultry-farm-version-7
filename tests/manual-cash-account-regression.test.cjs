@@ -338,3 +338,26 @@ test("direct partner payment method is outgoing-only and cannot be used to post 
   assert.ok(smokeText.includes('x.name.includes("V7.17: الدفع المباشر من الشريك يقتصر على المدفوعات الصادرة ولا يسجل تحصيلاً كزيادة رأس مال")'));
   assert.ok(smokeText.includes("expect(allocationQa).toHaveLength(50)"));
 });
+
+
+test("linked transaction deletion screens display service errors without hiding a rejected reversal", () => {
+  const cases = [
+    ["Views._deleteDailyLog = function", "TxService.deleteDailyLog(", "تعذر حذف اليومية"],
+    ["Views._deletePurchase = function", "TxService.deletePurchase(", "تعذر حذف فاتورة الشراء"],
+    ["Views._deleteSale = function", "TxService.deleteSale(", "تعذر حذف فاتورة البيع"],
+    ["Views._deletePartnerTx = function", "TxService.deletePartnerTx(", "تعذر حذف حركة الشريك"],
+    ["Views._deleteExpense = function", "TxService.deleteExpense(", "تعذر حذف المصروف"],
+    ["Views._deleteRevenue = function", "TxService.deleteRevenue(", "تعذر حذف الإيراد"]
+  ];
+  for (const [marker, serviceCall, fallback] of cases) {
+    const start = html.indexOf(marker);
+    const end = html.indexOf("\n};", start);
+    assert.ok(start >= 0 && end > start, "missing deletion UI handler: " + marker);
+    const handler = html.slice(start, end);
+    assert.ok(handler.includes(serviceCall), "handler must call the transaction service: " + marker);
+    assert.match(handler, /try\s*\{/);
+    assert.match(handler, /catch\s*\(e\)\s*\{/);
+    assert.ok(handler.includes('UI.toast(e.message || "' + fallback + '", "danger")'),
+      "service failure must be shown to the user: " + marker);
+  }
+});
