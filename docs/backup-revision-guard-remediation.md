@@ -25,16 +25,16 @@ Validate the revision before getBackupFolder_(), folder.createFile(), or any Scr
 |---:|---|---|---|
 | 0 | positive safe integer | accept | one new file; revision updated |
 | positive | greater | accept | one new file; revision updated |
-| positive | equal | policy decision required | no implicit assumption |
+| positive | equal | accept (legacy retry compatibility) | a new file may be created |
 | positive | lower | stale conflict | none |
 | positive | missing / null / 0 / negative | reject malformed | none |
 | positive | NaN / Infinity / non-numeric / unsafe integer | reject malformed | none |
 
 Equal revisions are intentionally accepted for backward compatibility. This is not full idempotency: a repeated equal-revision request may create another Drive file. A future protocol version should add a stable backup ID and deduplicate retries.
 
-## Required automated tests
+## Automated test coverage added
 
-Extend tests/google-apps-script-backup.test.cjs with:
+`tests/google-apps-script-backup.test.cjs` now covers:
 - Missing, null, zero, negative, string garbage, NaN, Infinity and unsafe-integer revision cases.
 - For each rejected case, assert ok === false, active file count unchanged, latest revision unchanged, and restore still returns the previous backup.
 - Older revision returns the existing STALE_BACKUP contract and does not create a file.
@@ -43,7 +43,7 @@ Extend tests/google-apps-script-backup.test.cjs with:
 
 ## Deployment and live acceptance
 
-No live Apps Script change has been made. Before applying this remediation, obtain explicit authorization for source/deployment change, preserve the current Script Properties and deployment URL, export/backup the current script, run the Node harness, then test against a controlled Drive folder:
+No live Apps Script change has been made. The user has authorized source and deployment changes. Before deploying, preserve the current Script Properties and deployment URL, export/backup the current deployed script, verify the integration-branch CI, then test against a controlled Drive folder:
 
 1. Authenticated ping.
 2. Upload a small approved test backup.
