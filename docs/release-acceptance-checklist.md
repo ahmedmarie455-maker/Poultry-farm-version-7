@@ -208,3 +208,11 @@ The deletion guard preserves the partner master row because the capital and loan
 - The HR UI surfaces the rejection reason and never directly removes the employee record.
 - The legacy `workerName` text is not treated as a stable foreign key; historical names are not inferred or rewritten.
 - The regression test verifies service placement, stable-reference checks, and UI delegation.
+
+## V7.21 — invoice outstanding reconciliation
+
+- Sales and purchase outstanding balances are now derived consistently from `invoice total - paid` wherever the invoice totals are available; legacy records without a total retain their stored `remaining` amount.
+- Party balance helpers, unassigned party balances, purchase/sales lists, exports, and cycle sales detail use the same calculation.
+- The IntegrityEngine emits a warning for a stored `remaining` value that differs from the derived amount. It does not rewrite or repair invoice data.
+- The V7.21 in-app QA checks that customer and supplier balances, party statements, and balance-sheet receivables/payables agree even when cached `remaining` values are stale.
+- The read-only Staging browser smoke selection increases from 52 to 53 scenarios.
