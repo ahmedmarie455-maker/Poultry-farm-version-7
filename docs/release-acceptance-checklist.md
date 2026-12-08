@@ -192,3 +192,11 @@ These automated checks do not replace live Google Drive restore/conflict accepta
 **CI on this exact application head:** Push #784 and PR #785 passed. Node/Supabase/migration-planner suite: **83/83 passed**, 0 failed, 0 skipped; Chromium Staging browser smoke: **2/2 passed**; all **26/26** tracked Staging migration files were present. The authenticated Staging journey remained read-only.
 
 The deletion guard preserves the partner master row because the capital and loan summary engines aggregate against the current partner list; orphaning historical rows would otherwise exclude them from reported partner capital/liabilities and future capital-share calculations. This automated validation does not replace live company-data acceptance or Production release approval.
+
+## V7.20 — employee history deletion guard
+
+- Employee deletion now uses the atomic transaction service.
+- Deletion is blocked while daily-labor records reference the employee ID (legacy and current reference keys); this preserves historical labor records and prevents unresolved employee references.
+- The employee UI delegates to the guarded service and displays rejection reasons.
+- An isolated static regression test verifies both the data guard and the UI delegation.
+- This change does not infer employee identity from free-text historical worker names and does not delete or rewrite daily-labor records.
