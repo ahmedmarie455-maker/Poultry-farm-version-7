@@ -3,15 +3,17 @@ const { test, expect } = require("@playwright/test");
 test("Personal Farm Edition signs in and keeps local farm data usable offline", async ({ page, context }) => {
   const pageErrors = [];
   const supabaseRequests = [];
+  const supabaseSdkRequests = [];
   page.on("pageerror", error => pageErrors.push(error.message));
   page.on("request", request => {
     try {
       const url = new URL(request.url());
       if (url.hostname.endsWith(".supabase.co")) supabaseRequests.push(url.href);
+      if (url.hostname === "cdn.jsdelivr.net" && url.pathname.includes("/supabase-js")) supabaseSdkRequests.push(url.href);
     } catch (_) {}
   });
 
-  // The personal edition must not depend on the remote Supabase SDK or Auth service.
+  // The personal edition must not load or depend on the remote Supabase SDK or Auth service.
   await page.route("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2", route => route.abort());
   await page.goto("/", { waitUntil: "domcontentloaded" });
 
@@ -51,14 +53,12 @@ test("Personal Farm Edition signs in and keeps local farm data usable offline", 
     DB.settings.farmName = "Local Farm Persistence QA";
     if (!StorageEngine.save(DB, { skipCloud: true })) throw new Error("Local save failed");
   });
-  await page.waitForFunction(async () => {
-    const regs = await navigator.serviceWorker.getRegistrations();
-    return regs.some(reg => reg.scope.endsWith("/") && (reg.active || reg.waiting));
-  }, { timeout: 15000 }).catch(() => {});
+  await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, { timeout: 20000 });
 
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect(page.locator("#app-shell")).toBeVisible();
   expect(await page.evaluate(() => DB.settings.farmName)).toBe("Local Farm Persistence QA");
+  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
 
   await context.setOffline(true);
   await page.reload({ waitUntil: "domcontentloaded" });
@@ -75,5 +75,6 @@ test("Personal Farm Edition signs in and keeps local farm data usable offline", 
     hasSession: true
   });
   expect(supabaseRequests).toEqual([]);
+  expect(supabaseSdkRequests).toEqual([]);
   expect(pageErrors).toEqual([]);
 });
