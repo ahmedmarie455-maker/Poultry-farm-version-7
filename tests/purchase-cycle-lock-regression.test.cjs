@@ -42,7 +42,7 @@ test("Staging finance smoke executes the cycle-linked purchase lock scenario and
   assert.ok(smoke.includes('x.name.includes("فاتورة البيع المرتبطة بدورة ترفض تاريخاً خارج الفترة دون آثار مالية")'), "Staging smoke must require فاتورة البيع المرتبطة بدورة ترفض تاريخاً خارج الفترة دون آثار مالية");
   assert.ok(smoke.includes('x.name.includes("تعديل فاتورة البيع يتحقق من الدورة الجديدة قبل استبدال آثار التحصيل")'), "Staging smoke must require تعديل فاتورة البيع يتحقق من الدورة الجديدة قبل استبدال آثار التحصيل");
   assert.ok(smoke.includes('x.name.includes("تعديل فاتورة البيع لا يتجاوز قفل الدورة القديمة بتغيير رابط الدورة")'), "Staging smoke must require تعديل فاتورة البيع لا يتجاوز قفل الدورة القديمة بتغيير رابط الدورة");
-  assert.match(smoke, /expect\(allocationQa\)\.toHaveLength(49)/);
+  assert.ok(smoke.includes("expect(allocationQa).toHaveLength(49)"));
 });
 
 
