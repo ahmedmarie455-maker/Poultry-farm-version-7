@@ -11017,6 +11017,110 @@ QAEngine.runAll = async function() {
   }
   return results;
 };
+/* V7.16 QA: sales invoices validate dates and retain cycle-close protections. */
+const _salesCycleDateRunAll = QAEngine.runAll.bind(QAEngine);
+QAEngine.runAll = async function() {
+  const results = await _salesCycleDateRunAll();
+  const add = async (name, fn) => {
+    try { await fn(); results.push({ name, pass: true, detail: "نجح الاختبار" }); }
+    catch (e) { results.push({ name, pass: false, detail: e.message || String(e) }); }
+  };
+  const assert = (condition, message) => { if (!condition) throw new Error(message); };
+  const previousUser = AuthService.currentUser;
+  try {
+    await add("V7.16: فاتورة البيع المرتبطة بدورة ترفض تاريخاً خارج الفترة دون آثار مالية", async () => {
+      const db = createDefaultDB();
+      AuthService.currentUser = db.users[0];
+      const cycleId = "QA-SALE-DATE-CYCLE";
+      db.cycles = [{
+        id: cycleId, startDate: "2026-11-01", endDate: "2026-11-30",
+        initialCount: 100, status: "نشطة", locked: false, logs: []
+      }];
+      db.customers = [{ id: "QA-SALE-DATE-CUSTOMER", name: "QA customer" }];
+      const beforeSales = db.sales.length;
+      const beforeCash = db.treasuryTx.length;
+      let rejected = false;
+      try {
+        TxService.saveSale({
+          date: "2026-12-01", cycleId, customerId: "QA-SALE-DATE-CUSTOMER",
+          birdsCount: 1, totalWeightKg: 2, pricePerKg: 10, paid: 10,
+          paymentMethod: "نقدي (خزنة)"
+        }, db);
+      } catch (_) { rejected = true; }
+      assert(rejected, "قُبلت فاتورة بيع بتاريخ خارج فترة الدورة.");
+      assert(db.sales.length === beforeSales, "رفض التاريخ ترك فاتورة بيع.");
+      assert(db.treasuryTx.length === beforeCash, "رفض التاريخ ترك تحصيلاً نقدياً.");
+    });
+
+    await add("V7.16: تعديل فاتورة البيع يتحقق من الدورة الجديدة قبل استبدال آثار التحصيل", async () => {
+      const db = createDefaultDB();
+      AuthService.currentUser = db.users[0];
+      const customerId = "QA-SALE-MOVE-CUSTOMER";
+      const oldCycleId = "QA-SALE-OLD-CYCLE";
+      const newCycleId = "QA-SALE-NEW-CYCLE";
+      db.customers = [{ id: customerId, name: "QA customer" }];
+      db.cycles = [
+        { id: oldCycleId, startDate: "2026-11-01", endDate: "2026-11-30", initialCount: 100, status: "نشطة", locked: false, logs: [] },
+        { id: newCycleId, startDate: "2026-12-01", endDate: "2026-12-31", initialCount: 100, status: "نشطة", locked: false, logs: [] }
+      ];
+      const sale = TxService.saveSale({
+        date: "2026-11-15", cycleId: oldCycleId, customerId,
+        birdsCount: 2, totalWeightKg: 4, pricePerKg: 10, paid: 20,
+        paymentMethod: "نقدي (خزنة)"
+      }, db);
+      const cashBefore = db.treasuryTx.filter(tx => tx.refId === sale.id).reduce((sum, tx) => sum + tx.amount, 0);
+      let rejected = false;
+      try {
+        TxService.saveSale({
+          id: sale.id, invNo: sale.invNo, date: "2026-11-20",
+          cycleId: newCycleId, customerId,
+          birdsCount: 2, totalWeightKg: 4, pricePerKg: 10, paid: 10,
+          paymentMethod: "نقدي (خزنة)"
+        }, db);
+      } catch (_) { rejected = true; }
+      assert(rejected, "قُبل تعديل فاتورة بتاريخ لا يقع داخل الدورة الجديدة.");
+      assert(db.sales.length === 1 && db.sales[0].cycleId === oldCycleId, "تغيرت دورة الفاتورة الأصلية رغم رفض التعديل.");
+      const cashAfter = db.treasuryTx.filter(tx => tx.refId === sale.id).reduce((sum, tx) => sum + tx.amount, 0);
+      assert(cashAfter === cashBefore && cashAfter === 20, "تغير أثر التحصيل بعد رفض تعديل الفاتورة.");
+    });
+
+    await add("V7.16: تعديل فاتورة البيع لا يتجاوز قفل الدورة القديمة بتغيير رابط الدورة", async () => {
+      const db = createDefaultDB();
+      AuthService.currentUser = db.users[0];
+      const oldCycleId = "QA-SALE-CLOSED-OLD";
+      const newCycleId = "QA-SALE-OPEN-NEW";
+      db.cycles = [
+        { id: oldCycleId, startDate: "2026-11-01", endDate: "2026-11-30", initialCount: 100, status: "مغلقة", locked: true, logs: [], profitAllocationSnapshot: { closeDate: "2026-11-30" } },
+        { id: newCycleId, startDate: "2026-12-01", endDate: "2026-12-31", initialCount: 100, status: "نشطة", locked: false, logs: [] }
+      ];
+      const sale = {
+        id: "QA-SALE-CLOSED-RECORD", invNo: "QA-SALE-CLOSED-001",
+        date: "2026-11-15", customerId: "", cycleId: oldCycleId,
+        birdsCount: 2, totalWeightKg: 4, avgWeightKg: 2, pricePerKg: 10,
+        total: 40, paid: 20, remaining: 20, paymentMethod: "نقدي (خزنة)",
+        accountId: "", notes: ""
+      };
+      db.sales = [sale];
+      db.treasuryTx.push({ id: "QA-SALE-OLD-CASH", date: sale.date, treasuryId: db.treasuries[0].id, type: "وارد", amount: 20, refType: "sale", refId: sale.id });
+      const snapshot = JSON.stringify({ sales: db.sales, treasuryTx: db.treasuryTx, bankTx: db.bankTx, partnerTx: db.partnerTx, stockTx: db.stockTx });
+      let rejected = false;
+      try {
+        TxService.saveSale({
+          id: sale.id, invNo: sale.invNo, date: "2026-12-15",
+          cycleId: newCycleId, birdsCount: 2, totalWeightKg: 4,
+          pricePerKg: 10, paid: 10, paymentMethod: "نقدي (خزنة)"
+        }, db);
+      } catch (_) { rejected = true; }
+      assert(rejected, "قُبل تعديل فاتورة بيع من دورة مغلقة بعد نقلها إلى دورة مفتوحة.");
+      const after = JSON.stringify({ sales: db.sales, treasuryTx: db.treasuryTx, bankTx: db.bankTx, partnerTx: db.partnerTx, stockTx: db.stockTx });
+      assert(after === snapshot, "تغيرت الفاتورة أو الحركات المرتبطة رغم رفض تعديل دورة مغلقة.");
+    });
+  } finally {
+    AuthService.currentUser = previousUser;
+  }
+  return results;
+};
+
 /* V7.15 QA: cycle-linked purchase invoices obey cycle dates and close locks. */
 const _purchaseCycleLockRunAll = QAEngine.runAll.bind(QAEngine);
 QAEngine.runAll = async function() {
