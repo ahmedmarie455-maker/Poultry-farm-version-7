@@ -1242,8 +1242,8 @@ html[lang="ar"] .sidebar, html[lang="ar"] .bottom-nav { direction:rtl; }
     <div id="login-error" class="alert alert-danger" style="display:none"></div>
     <form id="login-form" autocomplete="on">
       <div class="form-group">
-        <label class="form-label" for="login-user">البريد الإلكتروني</label>
-        <input id="login-user" class="form-control" type="email" placeholder="name@example.com" required autocomplete="username" inputmode="email" dir="ltr" />
+        <label class="form-label" for="login-user">اسم المستخدم أو البريد الإلكتروني</label>
+        <input id="login-user" class="form-control" type="text" placeholder="admin أو البريد الإلكتروني" required autocomplete="username" dir="ltr" />
       </div>
       <div class="form-group">
         <label class="form-label" for="login-pass">كلمة المرور</label>
@@ -1254,8 +1254,8 @@ html[lang="ar"] .sidebar, html[lang="ar"] .bottom-nav { direction:rtl; }
       </div>
       <button type="submit" class="btn btn-primary" style="width:100%;padding:11px" id="btn-login-submit">تسجيل الدخول</button>
     </form>
-    <div style="margin-top:16px;padding-top:13px;border-top:1px solid var(--border);font-size:11px;color:var(--text-muted);text-align:center;line-height:1.8">
-      تسجيل دخول آمن • تتم إدارة الحسابات والصلاحيات من خلال قاعدة البيانات المركزية.
+    <div id="login-mode-note" style="margin-top:16px;padding-top:13px;border-top:1px solid var(--border);font-size:11px;color:var(--text-muted);text-align:center;line-height:1.8">
+      تسجيل دخول محلي على هذا الجهاز.
     </div>
   </div>
 </div>
@@ -1334,9 +1334,12 @@ html[lang="ar"] .sidebar, html[lang="ar"] .bottom-nav { direction:rtl; }
 "use strict";
 
 // Explicit staging opt-in: production remains the default for every existing install.
-const MAR3Y_BACKEND = new URLSearchParams(window.location.search).get("backend") === "staging"
+const REQUESTED_BACKEND = new URLSearchParams(window.location.search).get("backend");
+const MAR3Y_BACKEND = REQUESTED_BACKEND === "staging"
   ? "staging"
-  : "production";
+  : REQUESTED_BACKEND === "production"
+    ? "production"
+    : "local";
 const SUPABASE_CONFIG = MAR3Y_BACKEND === "staging"
   ? {
       url: "https://kdzuqqxrykbugpovvbgj.supabase.co",
@@ -1354,10 +1357,10 @@ if (MAR3Y_BACKEND === "staging") {
   document.title = "[STAGING] " + document.title;
   console.info("Mar3y ERP connected to Supabase STAGING:", SUPABASE_URL);
 }
-if (!window.supabase || !window.supabase.createClient) {
+if (MAR3Y_BACKEND !== "local" && (!window.supabase || !window.supabase.createClient)) {
   console.error("Supabase JavaScript SDK failed to load.");
 }
-const supabaseClient = window.supabase?.createClient
+const supabaseClient = MAR3Y_BACKEND !== "local" && window.supabase?.createClient
   ? window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
       auth: { autoRefreshToken: true, persistSession: true, detectSessionInUrl: true }
     })
@@ -1865,7 +1868,7 @@ const StorageEngine = {
       if (window.UI) UI.toast("تعذر حفظ البيانات محلياً. تم إرجاع التغييرات غير المحفوظة؛ صدّر نسخة احتياطية وراجع مساحة التخزين.", "danger");
       return false;
     }
-    if (!opts.skipCloud && db.settings && db.settings.cloudAutoSync && db.settings.cloudWebhookUrl) CloudSync.scheduleAutoPush();
+    if (MAR3Y_BACKEND !== "local" && !opts.skipCloud && db.settings && db.settings.cloudAutoSync && db.settings.cloudWebhookUrl) CloudSync.scheduleAutoPush();
     return true;
   },
   recover(db) {
@@ -2166,13 +2169,13 @@ const CloudSync = {
   }
 };
 window.addEventListener("online", () => {
-  if (CloudSync.hasPending()) CloudSync.scheduleAutoPush();
+  if (MAR3Y_BACKEND !== "local" && CloudSync.hasPending()) CloudSync.scheduleAutoPush();
 });
 window.addEventListener("offline", () => {
   if (CloudSync.hasPending()) CloudSync.setStatus("offline", "نسخة معلّقة");
 });
 setTimeout(() => {
-  if (CloudSync.hasPending() && DB.settings && DB.settings.cloudAutoSync) CloudSync.scheduleAutoPush();
+  if (MAR3Y_BACKEND !== "local" && CloudSync.hasPending() && DB.settings && DB.settings.cloudAutoSync) CloudSync.scheduleAutoPush();
 }, 1200);
 
 /* --- 5. AUTH SERVICE --- */
@@ -2233,6 +2236,18 @@ const AuthService = {
     return user;
   },
   async getSession() {
+    if (MAR3Y_BACKEND === "local") {
+      const userId = localStorage.getItem(SESSION_KEY);
+      if (!userId) return null;
+      const user = (DB.users || []).find(item => item.id === userId);
+      if (!user || user.active === false) {
+        localStorage.removeItem(SESSION_KEY);
+        this.currentUser = null;
+        return null;
+      }
+      this.currentUser = user;
+      return user;
+    }
     if (!supabaseClient) return null;
     const { data, error } = await supabaseClient.auth.getSession();
     if (error) throw error;
@@ -2246,15 +2261,47 @@ const AuthService = {
       this.currentUser = await this._loadCurrentUser(verified.user);
       return this.currentUser;
     } catch (membershipError) {
-      // Do not leave a valid Auth session attached to an account without active organization access.
       await supabaseClient.auth.signOut();
       this.currentUser = null;
       throw membershipError;
     }
   },
-  async login(email, password) {
+  async login(usernameOrEmail, password) {
+    if (MAR3Y_BACKEND === "local") {
+      if (StorageEngine.loadError) {
+        return { ok:false, error:"قاعدة البيانات المحلية تحتاج إلى استعادة قبل تسجيل الدخول." };
+      }
+      const identity = String(usernameOrEmail || "").trim().toLowerCase();
+      const user = (DB.users || []).find(item =>
+        String(item.username || "").trim().toLowerCase() === identity ||
+        String(item.email || "").trim().toLowerCase() === identity
+      );
+      if (!user || user.active === false || !(await CryptoHelper.verifyPassword(password, user))) {
+        return { ok:false, error:"اسم المستخدم أو كلمة المرور غير صحيحة." };
+      }
+      // Upgrade old plaintext local credentials after a successful login.
+      if (!user.passwordHash && user.password && !user.mustChangePassword) {
+        const previous = { password:user.password, passwordHash:user.passwordHash, passwordSalt:user.passwordSalt, passwordAlgo:user.passwordAlgo };
+        const hash = await CryptoHelper.hashPassword(password);
+        user.passwordHash = hash.hash;
+        user.passwordSalt = hash.salt;
+        user.passwordAlgo = hash.algo;
+        user.password = "";
+        if (!StorageEngine.save(DB, { skipCloud:true })) {
+          Object.assign(user, previous);
+          return { ok:false, error:"تعذر حفظ ترقية كلمة المرور محلياً. لم يتم تسجيل الدخول." };
+        }
+      }
+      try {
+        localStorage.setItem(SESSION_KEY, String(user.id));
+      } catch (error) {
+        return { ok:false, error:"تعذر حفظ جلسة الدخول على هذا الجهاز." };
+      }
+      this.currentUser = user;
+      return { ok:true, user };
+    }
     if (!supabaseClient) return { ok:false, error:"تعذر تحميل خدمة تسجيل الدخول. تحقق من اتصال الإنترنت ثم أعد المحاولة." };
-    const normalizedEmail = String(email || "").trim().toLowerCase();
+    const normalizedEmail = String(usernameOrEmail || "").trim().toLowerCase();
     const { data, error } = await supabaseClient.auth.signInWithPassword({
       email: normalizedEmail,
       password: String(password || "")
@@ -2286,6 +2333,10 @@ const AuthService = {
   },
   async clearSession() {
     this.currentUser = null;
+    if (MAR3Y_BACKEND === "local") {
+      try { localStorage.removeItem(SESSION_KEY); } catch (error) { console.warn("Local sign-out:", error); }
+      return;
+    }
     if (supabaseClient) {
       const { error } = await supabaseClient.auth.signOut();
       if (error) console.warn("Supabase sign-out:", error.message);
@@ -7001,14 +7052,15 @@ Views.settings = function() {
         </div>
         <div class="form-group">
           <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
-            <input type="checkbox" id="set-autosync" ${s.cloudAutoSync ? "checked" : ""} /> تفعيل الرفع السحابي التلقائي عند الحفظ
+            <input type="checkbox" id="set-autosync" ${MAR3Y_BACKEND === "local" ? "disabled" : ""} ${s.cloudAutoSync ? "checked" : ""} />
+            ${MAR3Y_BACKEND === "local" ? "النسخ الاحتياطي يدوي فقط في الإصدار الشخصي" : "تفعيل الرفع السحابي التلقائي عند الحفظ"}
           </label>
         </div>
         <div class="pill-row">
           <button class="btn btn-primary btn-sm" onclick="Views._saveCloudSettings()">💾 حفظ الرابط</button>
           <button class="btn btn-secondary btn-sm" onclick="Views._testCloudBackup()">🔌 اختبار الاتصال</button>
           <button class="btn btn-success btn-sm" onclick="CloudSync.push(false)">⬆️ رفع للسحابة الآن</button>
-          <button class="btn btn-warning btn-sm" onclick="UI.confirm('السحب السحابي سيستبدل قاعدة البيانات المحلية الحالية. سيتم إنشاء نقطة استعادة قبل التنفيذ. هل تريد المتابعة؟',()=>CloudSync.pull(false))">⬇️ سحب من السحابة</button>
+          <button class="btn btn-warning btn-sm" onclick="UI.confirm('استعادة آخر نسخة ستستبدل قاعدة البيانات المحلية الحالية. سيتم إنشاء نقطة استعادة قبل التنفيذ. هل تريد المتابعة؟',()=>CloudSync.pull(false))">⬇️ ${MAR3Y_BACKEND === "local" ? "استعادة آخر نسخة احتياطية" : "سحب من السحابة"}</button>
         </div>
         <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border)">
           <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px">أداة فحص محلية فقط: تكشف السجلات المكررة والروابط المفقودة والأرقام غير الصحيحة، ولا ترفع أي بيانات.</div>
@@ -7073,11 +7125,11 @@ Views._saveCloudSettings = function() {
   AuthService.assert("edit", "settings");
   DB.settings.cloudWebhookUrl = document.getElementById("set-url").value.trim();
   DB.settings.cloudBackupToken = document.getElementById("set-cloud-token").value.trim();
-  DB.settings.cloudAutoSync = document.getElementById("set-autosync").checked;
+  DB.settings.cloudAutoSync = MAR3Y_BACKEND === "local" ? false : document.getElementById("set-autosync").checked;
   StorageEngine.save(DB, { skipCloud: true });
   CloudSync.setStatus("offline", DB.settings.cloudWebhookUrl && DB.settings.cloudBackupToken ? "مُعدّ" : "محلي");
   UI.toast("تم حفظ إعدادات النسخ الاحتياطي السحابي", "success");
-  if (DB.settings.cloudAutoSync && DB.settings.cloudWebhookUrl && DB.settings.cloudBackupToken) CloudSync.scheduleAutoPush();
+  if (MAR3Y_BACKEND !== "local" && DB.settings.cloudAutoSync && DB.settings.cloudWebhookUrl && DB.settings.cloudBackupToken) CloudSync.scheduleAutoPush();
 };
 
 Views._testCloudBackup = async function() {
@@ -7590,6 +7642,13 @@ const App = {
     if (btn) btn.textContent = isDark ? "☀️" : "🌙";
   },
   bindGlobalEvents() {
+    // The personal edition uses local accounts; cloud environments retain Supabase recovery.
+    if (MAR3Y_BACKEND === "local") {
+      const forgotButton = document.getElementById("btn-forgot-password");
+      if (forgotButton) forgotButton.style.display = "none";
+      const note = document.getElementById("login-mode-note");
+      if (note) note.textContent = "تسجيل دخول محلي على هذا الجهاز — لا يحتاج إلى اتصال بالإنترنت.";
+    }
     // Resilient Login Form Handler (no page reload, supports Arabic digits & Enter key)
     const form = document.getElementById("login-form");
     form.addEventListener("submit", async ev => {
@@ -7694,8 +7753,9 @@ const App = {
     document.getElementById("app-shell").style.display = "block";
     this.refreshUI();
     const user = AuthService.currentUser;
-    // Password lifecycle is managed by Supabase Auth, never by localStorage.
-    // Legacy local password/PIN reset is intentionally not invoked.
+    if (MAR3Y_BACKEND === "local" && user && user.mustChangePassword) {
+      this.openFirstRunSecuritySetup(true, false);
+    }
   },
   openFirstRunSecuritySetup(changePassword, changePin) {
     const rows = [];
