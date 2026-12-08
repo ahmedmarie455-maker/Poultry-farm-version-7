@@ -54,3 +54,23 @@ test("sales smoke requires all V7.16 cycle controls", () => {
   ]) assert.ok(smoke.includes('x.name.includes("' + name + '")'), "Missing browser QA selector: " + name);
   assert.ok(smoke.includes("expect(allocationQa).toHaveLength(52)"));
 });
+
+
+test("employee deletion protects linked daily-labor history atomically", () => {
+  const serviceStart = html.indexOf("deleteEmployee(id, db = window.DB)");
+  const serviceEnd = html.indexOf("deleteInventoryItem(itemId, db = window.DB)", serviceStart);
+  assert.ok(serviceStart >= 0 && serviceEnd > serviceStart, "employee deletion service must exist");
+  const service = html.slice(serviceStart, serviceEnd);
+  for (const marker of [
+    'AuthService.assert("delete", "hr")',
+    '(d.dailyLabor || []).filter',
+    'labor.employeeId === id',
+    'labor.workerId === id',
+    'لا يمكن حذف الموظف لوجود',
+    'this.runAtomic('
+  ]) assert.ok(service.includes(marker), "missing employee history safeguard: " + marker);
+
+  const view = html.slice(html.indexOf("Views.hr = function"), html.indexOf("Views._openDailyLaborModal = function"));
+  assert.match(view, /Views\._deleteEmp\('\$\{Utils\.esc\(e\.id\)\}'\)/);
+  assert.doesNotMatch(view, /DB\.employees=DB\.employees\.filter/);
+});
