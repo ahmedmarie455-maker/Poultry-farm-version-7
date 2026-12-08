@@ -311,3 +311,31 @@ Integration head `4a053f9b96954849435290e4df8b2b4817c85737` passed both exact-he
 - Artifact upload found no report files, so no browser trace archive was retained.
 
 Production schema, data, grants, Auth, and RLS remain unchanged. PR #7 remains Draft/Open/Unmerged. Persistent Staging UI acceptance with real farm/shed/cycle records remains open; the browser save callbacks are mocked and the SQL tests are rollback-only.
+
+
+## 15. Farm-manager access to Staging cycle operations and exact-head validation — 8 December 2026
+
+The new shed-capacity and cycle-start controls were initially placed in the Staging Cloud Purchases view. A role audit showed that `farm_manager` is permitted by the database RPC/RLS but did not have the Purchases section in its navigation. Simply allowing farm managers into the finance view would expose an unnecessarily broad screen.
+
+Corrected behavior:
+
+- In Staging only, the normalized supervisor role receives navigation access to the existing Staging workspace entry; its label becomes **إدارة الدورات السحابية** for database role `farm_manager`.
+- The Cloud workspace loader skips the purchase-invoice query for non-finance users.
+- The non-finance rendering branch exposes only shed capacity and cloud cycle operations; it does not render invoice totals, supplier outstanding balances, or the purchase-invoice ledger.
+- Finance roles retain the existing Cloud Purchases view.
+- The existing database function and RLS remain authoritative: only owner/admin/farm_manager can update capacity or start a cycle; finance roles are not implicitly granted operational capacity changes.
+- Browser smoke now creates a synthetic farm-manager identity through `AuthService._userFromMembership`, verifies the real role-to-section mapping and navigation label, checks that cycle start and shed capacity controls are available, and confirms financial invoice content is hidden. No Auth or Supabase writes are made by this browser test.
+
+### Exact-head validation
+
+Integration head `cec36045a0945c0d8774a025f690f706b36bd2f5` passed:
+- Push CI #966: https://github.com/ahmedmarie455-maker/Poultry-farm-version-7/actions/runs/48077436194
+- PR CI #967: https://github.com/ahmedmarie455-maker/Poultry-farm-version-7/actions/runs/48077451998
+- 96/96 Node/Supabase/migration tests passed, zero failures and zero skips.
+- 2/2 Chromium Staging browser tests passed, zero skips.
+- JavaScript/Auth safeguards passed and all 29 tracked Staging migrations were present.
+- Browser journey remained read-only: zero Supabase REST write requests and no page errors. The new farm-manager view used in-memory fixtures and did not create persistent farm/shed/cycle records.
+
+The earlier Push/PR CI #954/#955 on the preceding head failed only at the first farm-manager navigation assertion. The test fixture was corrected to use the real `_userFromMembership` role-mapping path; exact-head runs #966/#967 then passed.
+
+Production remains unchanged. Staging retains 29 migration entries; Production retains 9. PR #7 remains Draft/Open/Unmerged. Persistent Staging acceptance with real farm/shed/cycle data, Production migration rehearsal, verified restorable backup, and formal release approval remain open.
