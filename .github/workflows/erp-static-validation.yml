@@ -66,13 +66,19 @@ jobs:
           if (/(?:SUPABASE_)?SERVICE_ROLE_KEY\\s*[:=]/i.test(html + dataLayer + transactionLayer)) {
             throw new Error('A service-role credential must never be shipped to the browser');
           }
-          for (const marker of [
+          const stagingUiMarkers = [
             'MAR3Y_BACKEND !== "staging"',
-            'async createCloudPurchaseInvoice(request)',
-            'async setCloudInventoryAccountMapping(itemId, accountKey)',
-            'async listCloudPurchaseInvoices(options = {})'
-          ]) {
-            if (!html.includes(marker)) throw new Error('Missing staging-gated finance integration: ' + marker);
+            'const CloudPurchasesUI = {',
+            'AuthService.loadCloudWorkspace()',
+            'AuthService.listCloudPurchaseInvoices(',
+            'AuthService.createCloudPurchaseInvoice(payload)',
+            'AuthService.setCloudInventoryAccountMapping('
+          ];
+          for (const marker of stagingUiMarkers) {
+            if (!html.includes(marker)) throw new Error('Missing Staging-only cloud purchases UI safeguard: ' + marker);
+          }
+          if (!transactionLayer.includes('create_purchase_invoice') || !transactionLayer.includes('set_inventory_item_account_mapping')) {
+            throw new Error('Missing authenticated purchase or inventory-mapping RPC integration');
           }
           if (!serviceWorker.includes('./js/supabase-data-layer.js')) throw new Error('Supabase data layer is not precached for offline app-shell loading');
           if (!serviceWorker.includes('./js/supabase-transaction-layer.js')) throw new Error('Supabase transaction client is not precached for offline app-shell loading');
