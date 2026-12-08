@@ -3669,7 +3669,7 @@ const TxService = {
       const parties = data.partyType === "supplier" ? (d.suppliers || []) : (d.customers || []);
       if (!data.partyId || !parties.some(party => party.id === data.partyId)) throw new Error("العميل أو المورد المحدد غير موجود؛ لم يتم تسجيل الدفعة.");
       const id = Utils.uid("PPY");
-      const amount = Math.max(0, Utils.num(data.amount, 0));
+      const amount = Utils.round(Math.max(0, Utils.num(data.amount, 0)), 2);
       if (amount <= 0) throw new Error("أدخل مبلغاً أكبر من صفر");
       const paymentDate = this.assertTransactionDate(data.date, "تاريخ الدفعة");
       const paymentMethod = data.paymentMethod || "نقدي (خزنة)";
@@ -9649,6 +9649,81 @@ QAEngine.runAll = async function() {
 };
 
 
+
+
+/* V7.10 QA: party payments use a single two-decimal amount across party and funding ledgers. */
+const _partyPaymentCentPrecisionRunAll = QAEngine.runAll.bind(QAEngine);
+QAEngine.runAll = async function() {
+  const results = await _partyPaymentCentPrecisionRunAll();
+  const add = async (name, fn) => {
+    try { await fn(); results.push({ name, pass: true, detail: "نجح الاختبار" }); }
+    catch (e) { results.push({ name, pass: false, detail: e.message || String(e) }); }
+  };
+  const assert = (condition, message) => { if (!condition) throw new Error(message); };
+  const near = (actual, expected, message) => assert(Math.abs(Number(actual) - Number(expected)) < 0.01, `${message}: المتوقع ${expected} / الفعلي ${actual}`);
+
+  await add("V7.10: دفعات الأطراف تطبّع المبالغ إلى القرش وتطابق دفاتر الطرف والبنك ورأس المال", async () => {
+    const previousUser = AuthService.currentUser;
+    const db = createDefaultDB();
+    AuthService.currentUser = db.users[0];
+    try {
+      db.customers = [{ id: "QA-CENT-CUSTOMER", name: "QA cent customer", openingBalance: 0 }];
+      db.suppliers = [{ id: "QA-CENT-SUPPLIER", name: "QA cent supplier", openingBalance: 0 }];
+      db.partners = [{ id: "QA-CENT-PARTNER", name: "QA cent partner" }];
+      db.treasuries = [{ id: "QA-CENT-CASH", name: "QA cent cash", openingBalance: 0 }];
+      db.banks = [{ id: "QA-CENT-BANK", name: "QA cent bank", openingBalance: 0 }];
+
+      const auditBefore = db.auditLogs.length;
+      let subCentRejected = false;
+      try {
+        TxService.savePartyPayment({
+          partyType: "customer", partyId: "QA-CENT-CUSTOMER", amount: 0.004,
+          paymentMethod: "تحويل بنكي / محفظة", accountId: "QA-CENT-BANK"
+        }, db);
+      } catch (_) { subCentRejected = true; }
+      assert(subCentRejected, "قُبلت دفعة تقل عن قرش ثم كان من الممكن أن تظهر بصفر في التقارير");
+      assert(db.partyPayments.length === 0 && db.bankTx.length === 0 && db.treasuryTx.length === 0 && db.auditLogs.length === auditBefore,
+        "تركت الدفعة الأقل من قرش أثراً في دفتر الطرف أو النقدية أو سجل المراجعة");
+
+      const customerReceipt = TxService.savePartyPayment({
+        partyType: "customer", partyId: "QA-CENT-CUSTOMER", date: Utils.today(),
+        amount: 250.126, paymentMethod: "تحويل بنكي / محفظة", accountId: "QA-CENT-BANK"
+      }, db);
+      assert(customerReceipt.amount === 250.13, "لم تُوحّد دفعة العميل إلى منزلتين عشريتين");
+      assert(db.bankTx.length === 1 && db.bankTx[0].refId === customerReceipt.id && db.bankTx[0].type === "وارد" && db.bankTx[0].amount === 250.13,
+        "إيصال العميل لا يطابق حركة البنك الواردة");
+      near(FinanceEngine.getCustomerBalance("QA-CENT-CUSTOMER", db), -250.13, "رصيد العميل المقدم");
+      
+      const supplierBankPayment = TxService.savePartyPayment({
+        partyType: "supplier", partyId: "QA-CENT-SUPPLIER", date: Utils.today(),
+        amount: 100.126, paymentMethod: "تحويل بنكي / محفظة", accountId: "QA-CENT-BANK"
+      }, db);
+      assert(supplierBankPayment.amount === 100.13, "لم تُوحّد دفعة المورد البنكية إلى منزلتين عشريتين");
+      assert(db.bankTx.length === 2 && db.bankTx.some(x => x.refId === supplierBankPayment.id && x.type === "صادر" && x.amount === 100.13),
+        "سداد المورد لا يطابق حركة البنك الصادرة");
+      
+      const supplierPartnerPayment = TxService.savePartyPayment({
+        partyType: "supplier", partyId: "QA-CENT-SUPPLIER", date: Utils.today(),
+        amount: 75.126, paymentMethod: "دفع مباشر من شريك", partnerId: "QA-CENT-PARTNER"
+      }, db);
+      assert(supplierPartnerPayment.amount === 75.13, "لم تُوحّد دفعة المورد الممولة من الشريك إلى منزلتين عشريتين");
+      assert(db.partnerTx.length === 1 && db.partnerTx[0].refId === supplierPartnerPayment.id && db.partnerTx[0].amount === 75.13,
+        "دفعة المورد المباشرة لا تطابق مساهمة الشريك المسجلة");
+      assert(db.treasuryTx.length === 0, "تم إنشاء حركة خزنة وهمية للدفع المباشر من الشريك");
+
+      near(FinanceEngine.getSupplierBalance("QA-CENT-SUPPLIER", db), -175.26, "رصيد المورد المقدم بعد الدفعتين");
+      near(FinanceEngine.getBankBalance("QA-CENT-BANK", db), 150.00, "رصيد البنك بعد إيصال العميل وسداد المورد");
+      const balanceSheet = FinanceEngine.getBalanceSheet(db);
+      near(balanceSheet.customerAdvances, 250.13, "التزام دفعة العميل المقدمة");
+      near(balanceSheet.supplierAdvances, 175.26, "أصل دفعات المورد المقدمة");
+      near(balanceSheet.partnerEquity, 75.13, "رأس مال الشريك الناتج عن السداد المباشر");
+      near(balanceSheet.variance, 0, "اتزان المركز المالي بعد دفعات الأطراف");
+    } finally {
+      AuthService.currentUser = previousUser;
+    }
+  });
+  return results;
+};
 
 /* MAR3Y bilingual UI layer — expanded bilingual dictionary with dynamic text refresh; presentation only; never modifies business records. */
 (function Mar3yI18n(){
