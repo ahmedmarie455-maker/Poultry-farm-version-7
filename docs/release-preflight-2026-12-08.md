@@ -2,21 +2,25 @@
 
 **Branch:** `integration/v7-mainline-merge-candidate`  
 **Application/source baseline:** `24fabc12c96deb8fa5acdf5bdf930dbf04c3cc10`  
-**Latest integration/documentation head:** `f2e2a30bfdfdfe7016f6dbaf1aae5f9b81bc186c`  
-**Latest exact-head CI:** Push #865 — passed  
+**Latest integration/documentation head:** `213f317b86ac9526e5b4cea67652eae50d6a34be`  
+**Latest exact-head CI:** Push #867 and PR #868 — passed  
 **PR:** [#7](https://github.com/ahmedmarie455-maker/Poultry-farm-version-7/pull/7) — Draft / Open / Unmerged  
 **Scope:** read-only CI, Supabase schema/ledger, security, backup, recovery and accounting review. No Production database/Auth/Pages change, no Apps Script deployment change, and no company transaction was created.
 
 ## 1. Exact-head CI
 
-Latest branch head `f2e2a30bfdfdfe7016f6dbaf1aae5f9b81bc186c` passed Push CI #865: https://github.com/ahmedmarie455-maker/Poultry-farm-version-7/actions/runs/48069941306
+Latest integration head `213f317b86ac9526e5b4cea67652eae50d6a34be` passed both Push CI #867 and PR CI #868:
+- Push #867: https://github.com/ahmedmarie455-maker/Poultry-farm-version-7/actions/runs/48070358402
+- PR #868: https://github.com/ahmedmarie455-maker/Poultry-farm-version-7/actions/runs/48070369758
 
-The exact-head run completed its single `validate` job successfully. It reports:
+Both exact-head runs completed their `validate` jobs successfully. Each reports:
 - 94/94 Node tests passed; 0 failed.
 - Migration tracking passed for all 26 repository migration files.
 - JavaScript/Auth safeguard validation passed.
-- Chromium Staging smoke: 2/2 passed.
-- Browser artifact upload found no files under `test-results/`; the successful browser result remains valid, but no artifact archive was retained.
+- Chromium Staging smoke: 2/2 passed, including authenticated owner sign-in and read-only Cloud Purchases workspace load.
+- Browser artifact upload found no files under `test-results/` or `playwright-report/`; the successful browser result remains valid, but no artifact archive was retained.
+
+CI #865 on the immediately preceding application-source head `f2e2a30bfdfdfe7016f6dbaf1aae5f9b81bc186c` also passed 94/94 Node tests and 2/2 Chromium tests: https://github.com/ahmedmarie455-maker/Poultry-farm-version-7/actions/runs/48069941306.
 
 Historical comparison runs:
 
@@ -35,7 +39,7 @@ Push CI #849 was verified after completion: its single `validate` job succeeded;
 
 ## 2. Branch and PR safety
 
-PR #7 remains Draft/Open/Unmerged. The preserved `main` tip is `1106dc7a351c476481964ef116d660615eb5e302`. The application/source baseline used by CI #849 is `24fabc12c96deb8fa5acdf5bdf930dbf04c3cc10`; documentation-only commits subsequently advanced the integration branch. The latest branch head must be rechecked against its own CI before release.
+PR #7 remains Draft/Open/Unmerged. The preserved `main` tip is `1106dc7a351c476481964ef116d660615eb5e302`. The application/source baseline used by CI #849 is `24fabc12c96deb8fa5acdf5bdf930dbf04c3cc10`; subsequent commits updated release-preflight documentation only. Latest integration head `213f317b86ac9526e5b4cea67652eae50d6a34be` is independently validated by both Push CI #867 and PR CI #868. PR #7 remains Draft/Open/Unmerged.
 
 The original branches and the dated `archive/2026-12-08/` preservation refs remain present. No branch deletion, force update, rebase, or merge was performed. The known `main` and `release/final-integration` tips remain unchanged.
 
@@ -108,7 +112,7 @@ Confirmed implementation rules:
 - Remaining profit is allocated by positive, unrepaid partner capital at cycle close, not fixed ownership/profit-share percentages.
 - Loss sharing is not inferred; pending profit snapshots are not approvals, payables, GL postings or payments.
 
-The active close-preview and snapshot call sites use `PartnerAllocationEngine.calculateByCapital`. The engine still exports a legacy `calculate` function accepting explicit `profitSharePct`; no active close call site was found in the current app shell, but this legacy API should be isolated/deprecated before treating the module as an unambiguous single-policy interface.
+The active close-preview and snapshot call sites in both `index.html` and the synchronized `staging/index.html` use `PartnerAllocationEngine.calculateByCapital`. The legacy `calculate` export accepting explicit `profitSharePct` remains present and is covered by a separate legacy test file; no active cycle-close call site was found using it. Legacy `profitSharePct` fields are still normalized/read in partner records and compatibility/reporting paths, so do not delete the fields or API without a broader data-compatibility review. This audit made no allocation-code changes. Keep capital-based allocation as the only active cycle-close path while separately planning any deprecation.
 
 Still not approved/accounting-ready:
 - shared overhead allocation basis;
