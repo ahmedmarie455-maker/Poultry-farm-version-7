@@ -1,6 +1,6 @@
 # Google Drive backup revision guard — remediation plan
 
-Status: source remediation implemented on the integration branch; automated CI verification pending. The currently deployed Apps Script version remains untouched.
+Status: source remediation implemented on the integration branch and verified by Push CI #849 on candidate commit `24fabc12c96deb8fa5acdf5bdf930dbf04c3cc10`; 92/92 Node tests passed, including the malformed-revision matrix. The currently deployed Apps Script version remains untouched. Live Google Drive acceptance and deployment verification remain pending.
 Date: 8 December 2026.
 
 ## Current behavior
@@ -40,6 +40,10 @@ Equal revisions are intentionally accepted for backward compatibility. This is n
 - Older revision returns the existing STALE_BACKUP contract and does not create a file.
 - Valid increasing revision saves and restores correctly.
 - Verify validation happens before Drive folder/file creation and before latest-file/revision Script Property updates.
+
+## CI verification
+
+Push CI #849 completed successfully on documentation head `7d0681c836bdd3ddd7d2fa884d6cd32fd9a6223c`, whose application/source baseline is `24fabc12c96deb8fa5acdf5bdf930dbf04c3cc10`. The workflow reports 92/92 Node tests passed, 0 failed, migration tracking passed for all 26 files, Auth/static safeguards passed, and Chromium Staging smoke passed 2/2. The Apps Script revision-guard harness is included in the Node suite. This is source-level/mock-Drive verification only; it does not prove behavior in the live Apps Script deployment.
 
 ## Deployment and live acceptance
 
