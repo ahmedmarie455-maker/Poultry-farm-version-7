@@ -415,7 +415,14 @@ test("partner deletion preserves capital and liability history and refuses all r
     'd.partners = (d.partners || []).filter'
   ]) assert.ok(service.includes(marker), "missing partner deletion safeguard: " + marker);
 
-  const handlers = [...html.matchAll(/Views\\._deletePartner = function/g)].map(match => match.index);
+  const handlers = [];
+  let searchFrom = 0;
+  while (true) {
+    const start = html.indexOf("Views._deletePartner = function", searchFrom);
+    if (start < 0) break;
+    handlers.push(start);
+    searchFrom = start + "Views._deletePartner = function".length;
+  }
   assert.equal(handlers.length, 2, "both the legacy and active partner deletion handlers must be guarded");
   for (const start of handlers) {
     const end = html.indexOf("\n};", start);
