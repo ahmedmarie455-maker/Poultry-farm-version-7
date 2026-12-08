@@ -176,17 +176,18 @@ test("Staging owner can sign in and load the cloud purchases workspace without c
     const originalWorkspace = CloudPurchasesUI.workspace;
     const originalInvoices = CloudPurchasesUI.invoices;
     const originalLoaded = CloudPurchasesUI.loaded;
-    const originalCan = AuthService.can;
     try {
-      AuthService.currentUser = {
-        ...originalUser,
-        databaseRole: "farm_manager",
-        permissions: { view: true, add: true, edit: true, delete: false,
-          sections: ["dashboard","cycles","benchmark","warehouses","purchases","reports"] }
-      };
-      AuthService.can = (action, section) => action === "view" && section === "purchases";
-      const canViewPurchases = AuthService.can("view", "purchases");
+      AuthService.currentUser = AuthService._userFromMembership(
+        { id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", email: "farm-manager@example.invalid" },
+        { id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", organization_id: originalUser.organizationId,
+          user_id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", display_name: "QA Farm Manager",
+          role: "farm_manager", is_active: true }
+      );
       App.renderNav();
+      const navLabel = [...document.querySelectorAll("#sidebar-nav .nav-item")]
+        .map(node => node.textContent.trim())
+        .find(label => label.includes("إدارة الدورات السحابية")) || "";
+      const canViewPurchases = AuthService.can("view", "purchases");
       CloudPurchasesUI.workspace = {
         membership: { display_name: "QA Farm Manager", role: "farm_manager" },
         user: { email: "qa@example.invalid" },
@@ -198,6 +199,7 @@ test("Staging owner can sign in and load the cloud purchases workspace without c
       CloudPurchasesUI.loaded = true;
       const html = CloudPurchasesUI.render();
       return {
+        navLabel,
         canViewPurchases,
         hasShedCapacity: html.includes("سعات العنابر"),
         hasCycleStart: html.includes("دورات الإنتاج السحابية") && html.includes("بدء الدورة"),
@@ -206,7 +208,6 @@ test("Staging owner can sign in and load the cloud purchases workspace without c
       };
     } finally {
       AuthService.currentUser = originalUser;
-      AuthService.can = originalCan;
       CloudPurchasesUI.workspace = originalWorkspace;
       CloudPurchasesUI.invoices = originalInvoices;
       CloudPurchasesUI.loaded = originalLoaded;
@@ -214,6 +215,7 @@ test("Staging owner can sign in and load the cloud purchases workspace without c
     }
   });
   expect(farmManagerView.canViewPurchases).toBe(true);
+  expect(farmManagerView.navLabel).toContain("إدارة الدورات السحابية");
   expect(farmManagerView.hasShedCapacity).toBe(true);
   expect(farmManagerView.hasCycleStart).toBe(true);
   expect(farmManagerView.hidesFinancialInvoices).toBe(true);
