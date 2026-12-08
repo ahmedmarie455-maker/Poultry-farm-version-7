@@ -1,11 +1,14 @@
 # V7 integration preflight — 8 December 2026
 
 **Branch:** `integration/v7-mainline-merge-candidate`  
-**Application/source baseline:** `24fabc12c96deb8fa5acdf5bdf930dbf04c3cc10`  
-**Latest integration/documentation head:** `213f317b86ac9526e5b4cea67652eae50d6a34be`  
-**Latest exact-head CI:** Push #867 and PR #868 — passed  
+**Latest application/source sync:** `4c97761d5ef28b0bac5e7b230ea0b47fa93a6509`  
+**Latest browser-test head:** `cec36045a0945c0d8774a025f690f706b36bd2f5`  
+**Latest integration/documentation head:** `940334b631ae5780c99199f41e1f41f382186130`  
+**Latest exact-head CI:** Push #970 and PR #971 — passed (96/96 Node tests, 2/2 Chromium tests)  
 **PR:** [#7](https://github.com/ahmedmarie455-maker/Poultry-farm-version-7/pull/7) — Draft / Open / Unmerged  
 **Scope:** read-only CI, Supabase schema/ledger, security, backup, recovery and accounting review. No Production database/Auth/Pages change, no Apps Script deployment change, and no company transaction was created.
+
+> **Document navigation:** Sections 1–9 preserve the original 8 December preflight snapshot. Sections 10–16 record subsequent live audits and implementation changes. Where historical sections report earlier migration counts or CI heads, the later sections and current header supersede them.
 
 ## 1. Exact-head CI
 
