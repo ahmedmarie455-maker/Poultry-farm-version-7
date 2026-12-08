@@ -343,3 +343,8 @@ The in-app QA suite and authenticated read-only Staging browser journey add a se
 ## Current finance smoke selection — direct partner posting guard
 
 The selected finance QA set now contains 50 scenarios. V7.17 verifies that direct partner funding is permitted for outgoing company settlements (such as a supplier payment), but cannot be reused as an incoming customer collection or other-revenue receipt. The browser journey continues to use the Staging backend in read-only mode and must issue zero Supabase REST write requests. This selected-QA count is a local browser regression gate, not live transaction acceptance.
+
+
+## V7.17 CI evidence — 8 December 2026
+
+Commit `8141be19accd45ed1ad0426b268adcd06e9a5583` passed Push run #769 and PR run #770: Node/Supabase/migration-planner tests 80/80, Chromium browser checks 2/2, all 26 tracked Staging migrations present. The authenticated Staging journey is still read-only and checks for zero Supabase REST writes. V7.17 is one selected in-app finance QA scenario within the 50-case browser assertion. These results do not certify live company transaction acceptance, invoice allocation, COGS, or Production readiness.
