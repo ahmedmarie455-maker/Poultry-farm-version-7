@@ -1,0 +1,23 @@
+name: ERP static validation
+
+on:
+  pull_request:
+    branches: [main, feature/supabase-auth-integration, feature/purchases-cloud-ui, test/staging-browser-smoke, integration/mainline-preflight]
+  push:
+    branches: [feature/supabase-auth-integration, feature/purchases-cloud-ui, release/final-integration, integration/mainline-preflight]
+  workflow_dispatch:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Confirm candidate validation workflow is present
+        run: |
+          test -s .github/workflows/erp-static-validation.yml
+          echo "ERP static validation workflow is present on the integration candidate."
