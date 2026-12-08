@@ -21,8 +21,10 @@
 - [x] Exported management P&L explicitly identifies itself as an estimate, not a final accrual statement or audited accounts.
 - [x] Party opening-balance form explains positive and negative balance conventions.
 - [x] Browser smoke selects 43 in-app Finance QA scenarios and keeps the Staging journey read-only.
-- [ ] Reconfirm Push CI and PR CI are both successful on the final documentation/checklist HEAD before sign-off.
-- [ ] Retain the final CI run URLs, exact commit SHA, test totals and zero-REST-write assertion in the PR record.
+- [x] Reconfirm Push CI and PR CI are both successful on the final documentation/checklist HEAD before sign-off.
+- [x] Retain the final CI run URLs, exact commit SHA, test totals and zero-REST-write assertion in the PR record.
+
+**Verified candidate:** `73201e886211022eda5fe4ffe75e28c0fed1a01e` — Push CI #705 and PR CI #706 succeeded; 72/72 Node/Supabase/migration-planner tests passed; Chromium 2/2 passed; the authenticated Staging journey asserted all 43 selected Finance QA scenarios passed, zero REST write requests, and no page errors; all 26 tracked Staging migration files were present. The opening-balance explanation and checklist document are included in this validated commit.
 
 **Previous successful automated baseline:** commit `1e0735df0d8592c126a2896404ac83465e59ee93` passed Push CI #698 and PR CI #699 with 71/71 Node tests and 2/2 Chromium tests. The final candidate after the opening-balance helper and this checklist must be validated again; do not transfer this result to a later SHA without a new successful run.
 
