@@ -12,7 +12,7 @@ test("Staging mode loads the application shell without JavaScript exceptions", a
     } catch (_) {}
   });
 
-  await page.goto("/?backend=staging", { waitUntil: "domcontentloaded" });
+  await page.goto("/staging/?backend=staging", { waitUntil: "domcontentloaded" });
 
   await expect(page).toHaveTitle(/^\[STAGING\]/);
   await expect(page.locator("#environment-banner")).toBeVisible();
