@@ -1521,51 +1521,52 @@ const CryptoHelper = {
     }
     return result;
   },
+  PBKDF2_ITERATIONS: 600000,
   randomSalt() {
-    const arr = new Uint8Array(12);
-    if (window.crypto && window.crypto.getRandomValues) {
-      window.crypto.getRandomValues(arr);
-    } else {
-      for (let i = 0; i < arr.length; i++) arr[i] = Math.floor(Math.random() * 256);
+    if (!window.crypto || !window.crypto.getRandomValues) {
+      throw new Error("المتصفح لا يوفر مولّد أرقام عشوائية آمناً. افتح التطبيق من HTTPS أو من التطبيق المثبّت.");
     }
+    const arr = new Uint8Array(16);
+    window.crypto.getRandomValues(arr);
     return Array.from(arr, b => b.toString(16).padStart(2, "0")).join("");
   },
-  async hashPassword(password, salt) {
+  async hashPassword(password, salt, iterations) {
     const normPass = Utils.toEnDigits(String(password || "").trim());
     const useSalt = salt || this.randomSalt();
-    try {
-      if (window.crypto && window.crypto.subtle && window.TextEncoder) {
-        const enc = new TextEncoder();
-        const keyMat = await window.crypto.subtle.importKey(
-          "raw", enc.encode(normPass), { name: "PBKDF2" }, false, ["deriveBits"]
-        );
-        const bits = await window.crypto.subtle.deriveBits(
-          { name: "PBKDF2", salt: enc.encode(useSalt), iterations: 15000, hash: "SHA-256" },
-          keyMat, 256
-        );
-        const hex = Array.from(new Uint8Array(bits), b => b.toString(16).padStart(2, "0")).join("");
-        return { algo: "pbkdf2", salt: useSalt, hash: hex };
-      }
-    } catch (e) { /* fallback below */ }
-    let h = this.sha256Fallback(useSalt + ":" + normPass);
-    for (let i = 0; i < 32; i++) h = this.sha256Fallback(h + ":" + useSalt);
-    return { algo: "sha256-js", salt: useSalt, hash: h };
+    const rounds = Number.isSafeInteger(iterations) && iterations >= 15000
+      ? iterations : this.PBKDF2_ITERATIONS;
+    if (!window.crypto || !window.crypto.subtle || !window.TextEncoder) {
+      throw new Error("تأمين كلمة المرور يتطلب متصفحاً آمناً يدعم Web Crypto. افتح التطبيق عبر HTTPS أو PWA.");
+    }
+    const enc = new TextEncoder();
+    const keyMat = await window.crypto.subtle.importKey(
+      "raw", enc.encode(normPass), { name: "PBKDF2" }, false, ["deriveBits"]
+    );
+    const bits = await window.crypto.subtle.deriveBits(
+      { name: "PBKDF2", salt: enc.encode(useSalt), iterations: rounds, hash: "SHA-256" },
+      keyMat, 256
+    );
+    const hex = Array.from(new Uint8Array(bits), b => b.toString(16).padStart(2, "0")).join("");
+    return { algo: "pbkdf2", salt: useSalt, hash: hex, iterations: rounds };
   },
   async verifyPassword(inputPassword, user) {
     const normInput = Utils.toEnDigits(String(inputPassword || "").trim());
     if (!user) return false;
-    // 1. Check upgraded PBKDF2 / SHA-256 hash
     if (user.passwordHash && user.passwordSalt) {
       if (user.passwordAlgo === "sha256-js") {
         let h = this.sha256Fallback(user.passwordSalt + ":" + normInput);
         for (let i = 0; i < 32; i++) h = this.sha256Fallback(h + ":" + user.passwordSalt);
         if (h === user.passwordHash) return true;
       } else {
-        const res = await this.hashPassword(normInput, user.passwordSalt);
+        // Existing PBKDF2 hashes were created with 15,000 iterations before the
+        // iteration count was stored explicitly. Preserve that legacy verifier.
+        const storedRounds = Number(user.passwordIterations);
+        const rounds = Number.isSafeInteger(storedRounds) && storedRounds >= 15000 ? storedRounds : 15000;
+        const res = await this.hashPassword(normInput, user.passwordSalt, rounds);
         if (res.hash === user.passwordHash) return true;
       }
     }
-    // 2. Backward compatibility with plaintext passwords (e.g. Mar3y_Poultry_Farm_Backup.json)
+    // Backward compatibility with legacy plaintext credentials in existing backups.
     if (user.password !== undefined && user.password !== null && String(user.password) !== "") {
       const storedPlain = Utils.toEnDigits(String(user.password).trim());
       if (storedPlain === normInput) return true;
@@ -1585,7 +1586,8 @@ function createDefaultDB() {
       currency: "EGP",
       darkMode: true,
       themePreferenceVersion: 7,
-      managerPin: "1234",
+      managerPin: "",
+      ownerSetupCompleted: false,
       managerPinMustChange: true,
       includeCapexInShare: true,
       nextPurchaseNum: 1001,
@@ -1601,37 +1603,7 @@ function createDefaultDB() {
       revenueCategories: ["بيع سبلة","بيع شكاير فارغة","إيرادات أخرى"],
       units: ["كيلو","طن","شيكارة","عبوة","لتر","كتكوت"]
     },
-    users: [
-      {
-        id: "USR-1", name: "المدير الرئيسي", username: "admin", password: "1234", mustChangePassword: true,
-        role: "مدير البرنامج", active: true,
-        permissions: { view: true, add: true, edit: true, delete: true, sections: [...ALL_SECTIONS] }
-      },
-      {
-        id: "USR-2", name: "المحاسب", username: "accountant", password: "1234", mustChangePassword: true,
-        role: "المحاسب", active: true,
-        permissions: {
-          view: true, add: true, edit: true, delete: false,
-          sections: ["dashboard","cycles","benchmark","purchases","sales","suppliers","customers","partners","expenses","revenues","treasury","banks","cheques","hr","accounts","reports"]
-        }
-      },
-      {
-        id: "USR-3", name: "مشرف العنبر", username: "supervisor", password: "1234", mustChangePassword: true,
-        role: "مشرف العنبر", active: true,
-        permissions: {
-          view: true, add: true, edit: true, delete: false,
-          sections: ["dashboard","cycles","benchmark","warehouses","reports"]
-        }
-      },
-      {
-        id: "USR-4", name: "الشريك (مشاهدة)", username: "partner", password: "1234", mustChangePassword: true,
-        role: "مشاهدة فقط", active: true,
-        permissions: {
-          view: true, add: false, edit: false, delete: false,
-          sections: ["dashboard","cycles","benchmark","warehouses","sales","purchases","partners","accounts","reports"]
-        }
-      }
-    ],
+    users: [],
     cycles: [],
     partners: [],
     partnerTx: [],
@@ -1703,9 +1675,12 @@ function normalizeDB(raw) {
   }
   if (!db.treasuries.length) db.treasuries = Utils.clone(def.treasuries);
   if (!db.warehouses.length) db.warehouses = Utils.clone(def.warehouses);
-  if (!db.users.length) db.users = Utils.clone(def.users);
 
-  // Normalize users & guarantee at least one active admin
+  // An empty local user list is intentional: first launch creates an owner account.
+  // Existing backups with local users retain their credentials and role assignments.
+  db.settings.ownerSetupCompleted = db.users.length > 0;
+
+  // Normalize existing local users; never inject a shared default password.
   db.users = db.users.map((u, idx) => {
     const p = u.permissions || {};
     return Object.assign({
