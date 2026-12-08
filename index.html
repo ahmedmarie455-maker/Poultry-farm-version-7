@@ -2398,7 +2398,7 @@ const AuthService = {
     const id = String(cycleId || "").trim();
     if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Error("معرّف الدورة غير صالح.");
     const date = String(startedOn || "").trim();
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) throw new Error("أدخل تاريخ التسكين الفعلي.");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("أدخل تاريخ التسكين الفعلي.");
     const birds = Number(actualInitialBirds);
     if (!Number.isSafeInteger(birds) || birds <= 0) throw new Error("عدد الطيور الفعلي يجب أن يكون عدداً صحيحاً أكبر من صفر.");
     const { data, error } = await supabaseClient.rpc("start_production_cycle", {
