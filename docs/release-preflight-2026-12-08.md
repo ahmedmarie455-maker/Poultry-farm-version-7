@@ -341,7 +341,7 @@ The earlier Push/PR CI #954/#955 on the preceding head failed only at the first 
 Production remains unchanged. Staging retains 29 migration entries; Production retains 9. PR #7 remains Draft/Open/Unmerged. Persistent Staging acceptance with real farm/shed/cycle data, Production migration rehearsal, verified restorable backup, and formal release approval remain open.
 
 
-## 15. Farm-manager Staging cycle workspace and navigation regression — 8 December 2026
+## 16. Follow-up: active navigation override and browser-fixture correction — 8 December 2026
 
 The database role `farm_manager` is presented in the legacy UI as `supervisor`. The Staging-only purchases navigation entry now appears to this role as **إدارة الدورات السحابية**. The role can see the operational shed-capacity and planned/active cycle workspace without receiving the finance-only purchase-invoice list. Production navigation remains unchanged.
 
