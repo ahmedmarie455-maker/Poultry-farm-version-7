@@ -1,5 +1,5 @@
 /* Isolated Staging PWA worker. Never clears the Production cache namespace. */
-const CACHE_VERSION = 'mar3y-staging-erp-v3';
+const CACHE_VERSION = 'mar3y-staging-erp-v4';
 const APP_SHELL = [
   './',
   './index.html',
