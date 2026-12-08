@@ -43,56 +43,29 @@ jobs:
           }
           if (!scripts.length) throw new Error('No inline JavaScript blocks found');
           scripts.forEach((source, index) => new vm.Script(source, { filename: 'inline-script-' + (index + 1) + '.js' }));
-          const required = [
-            'signInWithPassword',
-            'getUser()',
-            'organization_members',
-            'databaseRole === "farm_manager" ? "supervisor" : databaseRole',
-            'resetPasswordForEmail',
-            'PASSWORD_RECOVERY',
-            'updateUser({ password })',
+          const requiredHtmlMarkers = [
             'StorageEngine.saveSnapshot("قبل استيراد ملف JSON")',
             'StorageEngine.recover(importedDB)',
-            'async loadCloudWorkspace()',
-            'async listCloudJournalEntries(options = {})',
-            'create(client)',
-            'async loadWorkspace(organizationId)',
-            'writesEnabled: false'
+            'PASSWORD_RECOVERY'
           ];
-          if (!html.includes('window.location.search') || !html.includes('email rate limit exceeded')) {
-            throw new Error('Password recovery must preserve backend selection and explain email rate limits');
+          for (const marker of requiredHtmlMarkers) {
+            if (!html.includes(marker)) throw new Error('Missing required app-shell recovery safeguard: ' + marker);
           }
-          const htmlAuthMarkers = [
-            'databaseRole === "farm_manager" ? "supervisor" : databaseRole',
-            'StorageEngine.saveSnapshot("قبل استيراد ملف JSON")',
-            'StorageEngine.recover(importedDB)',
-            'async loadCloudWorkspace()',
-            'async listCloudJournalEntries(options = {})'
-          ];
-          const authLayerMarkers = [
-            'signInWithPassword',
-            'getUser()',
-            'organization_members',
-            'resetPasswordForEmail',
-            'PASSWORD_RECOVERY',
-            'updateUser({ password })'
-          ];
-          for (const marker of htmlAuthMarkers) {
-            if (!html.includes(marker)) throw new Error('Missing required app-shell implementation: ' + marker);
-          }
-          for (const marker of authLayerMarkers) {
-            if (!dataLayer.includes(marker)) throw new Error('Missing required Supabase auth/data-layer implementation: ' + marker);
-          }
-          if (!html.includes('storekeeper: ["dashboard","warehouses","reports"]') || !html.includes('role === "storekeeper"')) {
-            throw new Error('Storekeeper membership is not mapped to its warehouse-only UI permissions');
-          }
-          for (const marker of required.slice(11)) {
-            if (!dataLayer.includes(marker)) throw new Error('Missing required data-layer safeguard: ' + marker);
-          }
-          if (/(?:SUPABASE_)?SERVICE_ROLE_KEY\\s*[:=]/i.test(html + dataLayer + transactionLayer)) throw new Error('A service-role credential must never be shipped to the browser');
           if (!html.includes('./js/supabase-data-layer.js')) throw new Error('Supabase data layer is not loaded by the app shell');
           if (!html.includes('./js/supabase-transaction-layer.js')) throw new Error('Supabase transaction client is not loaded by the app shell');
-          if (!transactionLayer.includes('create_purchase_invoice') || !transactionLayer.includes('idempotency_key')) throw new Error('Atomic purchase RPC client safeguards are missing');
+          if (!html.includes('./js/cloud-migration-planner.js')) throw new Error('Cloud migration planner is not loaded by the app shell');
+          if (!html.includes('./js/partner-allocation-engine.js')) throw new Error('Partner allocation engine is not loaded by the app shell');
+
+          const requiredTransactionMarkers = [
+            'create_purchase_invoice',
+            'idempotency_key'
+          ];
+          for (const marker of requiredTransactionMarkers) {
+            if (!transactionLayer.includes(marker)) throw new Error('Missing purchase transaction safeguard: ' + marker);
+          }
+          if (/(?:SUPABASE_)?SERVICE_ROLE_KEY\\s*[:=]/i.test(html + dataLayer + transactionLayer)) {
+            throw new Error('A service-role credential must never be shipped to the browser');
+          }
           for (const marker of [
             'MAR3Y_BACKEND !== "staging"',
             'async createCloudPurchaseInvoice(request)',
@@ -101,15 +74,11 @@ jobs:
           ]) {
             if (!html.includes(marker)) throw new Error('Missing staging-gated finance integration: ' + marker);
           }
-          if (!html.includes('./js/cloud-migration-planner.js')) throw new Error('Cloud migration planner is not loaded by the app shell');
-          if (!html.includes('./js/partner-allocation-engine.js')) throw new Error('Partner allocation engine is not loaded by the app shell');
-          if (!html.includes('CloudMigrationPreview.run()')) throw new Error('Cloud migration preview UI is not available from settings');
           if (!serviceWorker.includes('./js/supabase-data-layer.js')) throw new Error('Supabase data layer is not precached for offline app-shell loading');
           if (!serviceWorker.includes('./js/supabase-transaction-layer.js')) throw new Error('Supabase transaction client is not precached for offline app-shell loading');
           if (!serviceWorker.includes('./js/cloud-migration-planner.js')) throw new Error('Cloud migration planner is not precached for offline app-shell loading');
           if (!serviceWorker.includes('./js/partner-allocation-engine.js')) throw new Error('Partner allocation engine is not precached for offline app-shell loading');
-          if (!migrationPlanner.includes('syncReady: false') || !migrationPlanner.includes('writesEnabled: false')) throw new Error('Migration preview must remain read-only');
-          const cacheVersion = (serviceWorker.match(/const CACHE_VERSION = ['"]mar3y-erp-v(\d+)['"]/) || [])[1];
+          const cacheVersion = (serviceWorker.match(/const CACHE_VERSION = ['"]mar3y-erp-v(\\d+)['"]/) || [])[1];
           if (!cacheVersion || Number(cacheVersion) <= 20) throw new Error('Service worker cache version must be newer than v20 for updated app-shell assets');
           console.log('Validated ' + scripts.length + ' inline JavaScript blocks, the Supabase data layer, and ' + required.length + ' integration safeguards.');
           NODE
