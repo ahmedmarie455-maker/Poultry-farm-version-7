@@ -58,19 +58,25 @@ test("sales smoke requires all V7.16 cycle controls", () => {
 
 test("employee deletion protects linked daily-labor history atomically", () => {
   const serviceStart = html.indexOf("deleteEmployee(id, db = window.DB)");
-  const serviceEnd = html.indexOf("deleteInventoryItem(itemId, db = window.DB)", serviceStart);
-  assert.ok(serviceStart >= 0 && serviceEnd > serviceStart, "employee deletion service must exist");
+  const serviceEnd = html.indexOf("/* -- MANUAL STOCK ADJUSTMENT -- */", serviceStart);
+  assert.ok(serviceStart >= 0 && serviceEnd > serviceStart, "employee deletion service must exist inside TxService");
   const service = html.slice(serviceStart, serviceEnd);
   for (const marker of [
     'AuthService.assert("delete", "hr")',
     '(d.dailyLabor || []).filter',
     'labor.employeeId === id',
     'labor.workerId === id',
+    'labor.employee_id === id',
     'لا يمكن حذف الموظف لوجود',
     'this.runAtomic('
   ]) assert.ok(service.includes(marker), "missing employee history safeguard: " + marker);
 
-  const view = html.slice(html.indexOf("Views.hr = function"), html.indexOf("Views._openDailyLaborModal = function"));
+  const viewStart = html.indexOf("Views.hr = function()");
+  const viewEnd = html.indexOf("Views._openDailyLaborModal = function", viewStart);
+  const view = html.slice(viewStart, viewEnd);
   assert.match(view, /Views\._deleteEmp\('\$\{Utils\.esc\(e\.id\)\}'\)/);
   assert.doesNotMatch(view, /DB\.employees=DB\.employees\.filter/);
+  const handler = html.slice(html.indexOf("Views._deleteEmp = function"), html.indexOf("Views._openDailyLaborModal = function"));
+  assert.match(handler, /TxService\.deleteEmployee\(id\)/);
+  assert.match(handler, /catch\s*\(e\)/);
 });
