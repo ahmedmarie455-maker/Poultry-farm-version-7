@@ -119,7 +119,7 @@ test("refundable deposit QA covers direct, treasury and bank paths before the in
 
 test("Staging browser smoke selects refundable deposit routing QA and updates its expected scenario count", () => {
   assert.match(smokeText, /x\.name\.includes\("التأمين المسترد يعالج مسار الدفع المباشر والخزنة والبنك دون ازدواج"\)/);
-  assert.match(smokeText, /expect\(allocationQa\)\.toHaveLength\(39\)/);
+  assert.match(smokeText, /expect\(allocationQa\)\.toHaveLength\(40\)/);
 });
 
 test("refundable deposits are cash inflows; only withdrawals and capital returns are cash outflows", () => {
@@ -193,7 +193,7 @@ test("purchase invoice UI renders and saves multiple item and warehouse lines", 
 
 test("multi-line purchase QA checks item-level stock, MWAC, payment-method replacement and deletion", () => {
   assert.match(html, /V7\.10 QA: فاتورة شراء متعددة البنود وتعديلها يبدلان المخزون وحركة السداد دون ازدواج/);
-  const qaStart = html.indexOf("V7.10 QA: فاتورة شراء متعددة البنود");
+  const qaStart = html.indexOf("/* V7.10 QA:");
   const qaEnd = html.indexOf("</script>", qaStart);
   const scenario = html.slice(qaStart, qaEnd);
   for (const marker of [
