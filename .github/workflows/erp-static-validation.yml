@@ -118,14 +118,15 @@ jobs:
             20261206091855_revoke_unused_security_definer_rpcs.sql
             20261206092522_revoke_unused_create_organization_rpc.sql
             20261206113300_harden_public_function_default_privileges.sql
+            20261208134550_allow_actual_cycle_count_within_current_shed_capacity.sql
           )
           for file in "${expected[@]}"; do
             test -s "supabase/migrations/$file" || { echo "Missing migration: $file"; exit 1; }
           done
-          echo "All twenty-six tracked Staging Supabase migration files are present."
+          echo "All twenty-seven tracked Staging Supabase migration files are present."
 
       - name: Run Supabase and migration-planner unit tests
-        run: node --test tests/supabase-data-layer.test.js tests/cloud-migration-planner.test.js tests/partner-allocation-engine.test.cjs tests/auth-recovery-regression.test.js tests/database-security-migrations.test.js tests/supabase-transaction-layer.test.js tests/cloud-purchase-ui-regression.test.js tests/google-apps-script-backup.test.cjs tests/manual-cash-account-regression.test.cjs tests/purchase-cycle-lock-regression.test.cjs tests/pwa-path-integrity.test.cjs
+        run: node --test tests/supabase-data-layer.test.js tests/cloud-migration-planner.test.js tests/partner-allocation-engine.test.cjs tests/auth-recovery-regression.test.js tests/database-security-migrations.test.js tests/supabase-transaction-layer.test.js tests/cloud-purchase-ui-regression.test.js tests/google-apps-script-backup.test.cjs tests/manual-cash-account-regression.test.cjs tests/purchase-cycle-lock-regression.test.cjs tests/pwa-path-integrity.test.cjs tests/cloud-shed-capacity-regression.test.js
 
       - name: Install pinned Playwright Test
         run: npm install --no-save --no-package-lock @playwright/test@1.65.2
