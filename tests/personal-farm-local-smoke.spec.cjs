@@ -53,7 +53,10 @@ test("Personal Farm Edition signs in and keeps local farm data usable offline", 
     DB.settings.farmName = "Local Farm Persistence QA";
     if (!StorageEngine.save(DB, { skipCloud: true })) throw new Error("Local save failed");
   });
-  await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, { timeout: 20000 });
+  await page.waitForFunction(async () => {
+    const registration = await navigator.serviceWorker.getRegistration();
+    return Boolean(registration && registration.active);
+  }, null, { timeout: 20000 });
 
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect(page.locator("#app-shell")).toBeVisible();
