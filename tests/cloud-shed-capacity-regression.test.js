@@ -18,6 +18,11 @@ test("cycle start uses current shed capacity, not planned flock size", () => {
 });
 
 test("Staging UI exposes a role-gated positive-integer shed capacity editor", () => {
+  assert.match(html, /async startCloudProductionCycle\(cycleId, startedOn, actualInitialBirds\)/);
+  assert.match(html, /supabaseClient\.rpc\("start_production_cycle"/);
+  assert.match(html, /عدد الطيور الفعلي/);
+  assert.match(html, /العدد المخطط لا يقيّدك/);
+  assert.match(html, /p_actual_initial_birds: birds/);
   assert.match(html, /async updateCloudShedCapacity\(shedId, capacityBirds\)/);
   assert.match(html, /\["owner","admin","farm_manager"\]/);
   assert.match(html, /update\(\{ capacity_birds: capacity \}\)/);
