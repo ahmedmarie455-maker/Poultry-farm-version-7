@@ -245,7 +245,7 @@ The owner confirmed that planned flock size is planning metadata, not a hard lim
 - The live function definition and grants were verified after both Staging migrations. Authenticated browser smoke confirmed the owner can sign in, load the workspace, see the empty-state cards, open both modals, and see the actual bird/date fields and planned-count informational text. It intentionally did not submit either write action. Browser acceptance using an approved persistent Staging fixture remains open.
 - Production was not changed. Its existing function already checks shed capacity; it remains untouched until the separately approved Production migration rehearsal and cutover.
 - This change does not alter the historical planned flock values or actual bird counts on existing cycles.
-- Exact-head GitHub Actions validation passed on commit `f769dfa3bf08a8f0003fe522c7b362bbcf563986`: Push run #916 and PR run #917 both succeeded. Each run passed 96/96 Node tests and 2/2 Chromium smoke tests, including the in-memory modal checks above. Workflow artifact upload found no report files, so no browser artifact archive was retained.
+- The two new modals were explicitly exercised in authenticated Chromium on commit `d59af396655d8585dc64aaee7ce6908bb1be18cc`: Push CI #918 and PR CI #919 both passed, with 96/96 Node tests, 2/2 Chromium tests and 0 skips. The in-memory fixture assertions opened the capacity editor and cycle-start form and checked their inputs and explanatory copy. No REST writes occurred. Workflow artifact upload found no report files, so no browser artifact archive was retained.
 - PR #7 remains Draft/Open/Unmerged. Production remains untouched. The Production function still needs the planned-start-date guard reconciled through a separate rehearsed migration; do not assume Staging's current function body has been applied to Production.
 
 
@@ -253,7 +253,7 @@ The owner confirmed that planned flock size is planning metadata, not a hard lim
 
 A post-implementation privilege review found that authenticated users had table-wide UPDATE on `public.sheds`, even though the new UI only edits capacity. This was broader than the feature requires.
 
-- Added migration `20261208135746_restrict_shed_updates_to_capacity.sql` and applied it to **Staging only**.
+- Added migration `20261208135759_restrict_shed_updates_to_capacity.sql` and applied it to **Staging only**.
 - Revoked table-wide UPDATE and other-column UPDATE grants from `authenticated`; granted UPDATE only on `capacity_birds`.
 - Preserved the existing `sheds_update_manager` RLS policy, which limits the row by organization and owner/admin/farm_manager role.
 - Live privilege verification: table UPDATE=false; capacity_birds UPDATE=true; name UPDATE=false; organization_id UPDATE=false; farm_id UPDATE=false.
@@ -261,13 +261,20 @@ A post-implementation privilege review found that authenticated users had table-
 - Added assertions to `tests/cloud-shed-capacity-regression.test.js` and added the migration to the CI migration allowlist. Staging ledger now has 29 migrations; Production remains at 9.
 - No Production data, schema, grants, Auth, or RLS were changed.
 
-### Exact-head CI for the preceding application head
+### Exact-head CI and privilege validation
 
-Commit `f769dfa3bf08a8f0003fe522c7b362bbcf563986` passed both Push CI #916 and PR CI #917:
-- 28/28 Staging migration files tracked at that head
-- 96/96 Node tests passed, zero failures
-- 2/2 Chromium Staging browser smoke tests passed
-- JavaScript/Auth safeguards passed
-- The workflow attempted artifact upload but no `test-results/` or `playwright-report/` files were generated, so no artifacts were retained.
+Latest code/migration/test head at this audit: `4a053f9b96954849435290e4df8b2b4817c85737`.
 
-The subsequent capacity-column privilege correction is a new code/migration/test change. It must pass fresh exact-head Push and PR CI before being called validated. Browser E2E still has no persistent farm/shed/cycle fixture; the authenticated rollback-only SQL boundary and privilege tests are separate from browser acceptance.
+Both exact-head workflows passed:
+- Push CI #938: https://github.com/ahmedmarie455-maker/Poultry-farm-version-7/actions/runs/48076168319
+- PR CI #939: https://github.com/ahmedmarie455-maker/Poultry-farm-version-7/actions/runs/48076175667
+- 29/29 Staging migration files tracked.
+- 96/96 Node/Supabase/migration tests passed; zero failures or skips.
+- 2/2 Chromium Staging browser smoke tests passed; zero skips.
+- JavaScript/Auth safeguards passed.
+- The authenticated browser journey exercised the new capacity and cycle-start modals using in-memory fixtures and asserted no Supabase REST writes or page errors.
+- Workflow artifact upload found no `test-results/` or `playwright-report/` files, so no browser artifact archive was retained.
+
+A separate rollback-only authenticated Staging SQL test verified that the owner can update `capacity_birds` but cannot update the shed name. The transaction was rolled back and post-check confirmed zero QA farm/shed rows. Live privilege probes confirm table UPDATE=false, capacity_birds UPDATE=true, name UPDATE=false, and organization_id UPDATE=false.
+
+Browser E2E still has no persistent farm/shed/cycle fixture; the authenticated rollback-only SQL boundary and privilege tests are separate from acceptance using persistent company test data. Production remains unchanged.
