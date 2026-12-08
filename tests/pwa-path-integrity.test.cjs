@@ -51,3 +51,24 @@ test("Staging PWA manifest and service worker remain isolated from Production ca
     assert.ok(fs.existsSync(stagingPath), `Missing cached Staging asset: ${stagingPath}`);
   }
 });
+
+
+test("fresh Personal Farm install requires owner-created credentials and strong PBKDF2", () => {
+  const html = fs.readFileSync("index.html", "utf8");
+  const start = html.indexOf("function createDefaultDB()");
+  const end = html.indexOf("function normalizeDB", start);
+  assert.ok(start >= 0 && end > start, "Could not locate default database factory");
+  const defaults = html.slice(start, end);
+  assert.match(defaults, /managerPin:\s*""/);
+  assert.match(defaults, /users:\s*\[\]/);
+  assert.doesNotMatch(defaults, /password:\s*["']1234["']/);
+  assert.doesNotMatch(defaults, /managerPin:\s*["']1234["']/);
+  assert.match(defaults, /ownerSetupCompleted:\s*false/);
+  assert.match(html, /async createLocalOwner\(displayName, username, password\)/);
+  assert.match(html, /needsOwnerSetup = MAR3Y_BACKEND === "local"/);
+  assert.match(html, /PBKDF2_ITERATIONS:\s*600000/);
+  assert.match(html, /passwordIterations:\s*hash\.iterations/);
+  assert.match(html, /passwordIterations/);
+  assert.match(html, /ownerSetupCompleted = db\.users\.length > 0/);
+  assert.doesNotMatch(html, /if \(!db\.users\.length\) db\.users = Utils\.clone\(def\.users\)/);
+});
