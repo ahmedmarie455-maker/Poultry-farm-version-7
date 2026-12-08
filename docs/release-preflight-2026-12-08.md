@@ -247,3 +247,27 @@ The owner confirmed that planned flock size is planning metadata, not a hard lim
 - This change does not alter the historical planned flock values or actual bird counts on existing cycles.
 - Exact-head GitHub Actions validation passed on commit `f769dfa3bf08a8f0003fe522c7b362bbcf563986`: Push run #916 and PR run #917 both succeeded. Each run passed 96/96 Node tests and 2/2 Chromium smoke tests, including the in-memory modal checks above. Workflow artifact upload found no report files, so no browser artifact archive was retained.
 - PR #7 remains Draft/Open/Unmerged. Production remains untouched. The Production function still needs the planned-start-date guard reconciled through a separate rehearsed migration; do not assume Staging's current function body has been applied to Production.
+
+
+## 13. Shed capacity least-privilege correction and exact-head CI — 8 December 2026
+
+A post-implementation privilege review found that authenticated users had table-wide UPDATE on `public.sheds`, even though the new UI only edits capacity. This was broader than the feature requires.
+
+- Added migration `20261208135746_restrict_shed_updates_to_capacity.sql` and applied it to **Staging only**.
+- Revoked table-wide UPDATE and other-column UPDATE grants from `authenticated`; granted UPDATE only on `capacity_birds`.
+- Preserved the existing `sheds_update_manager` RLS policy, which limits the row by organization and owner/admin/farm_manager role.
+- Live privilege verification: table UPDATE=false; capacity_birds UPDATE=true; name UPDATE=false; organization_id UPDATE=false; farm_id UPDATE=false.
+- Rollback-only authenticated SQL test passed: owner could update capacity from 10,000 to 12,000, but an attempt to update the shed name failed with insufficient privilege. QA farm/shed rows were rolled back; post-check found zero QA rows.
+- Added assertions to `tests/cloud-shed-capacity-regression.test.js` and added the migration to the CI migration allowlist. Staging ledger now has 29 migrations; Production remains at 9.
+- No Production data, schema, grants, Auth, or RLS were changed.
+
+### Exact-head CI for the preceding application head
+
+Commit `f769dfa3bf08a8f0003fe522c7b362bbcf563986` passed both Push CI #916 and PR CI #917:
+- 28/28 Staging migration files tracked at that head
+- 96/96 Node tests passed, zero failures
+- 2/2 Chromium Staging browser smoke tests passed
+- JavaScript/Auth safeguards passed
+- The workflow attempted artifact upload but no `test-results/` or `playwright-report/` files were generated, so no artifacts were retained.
+
+The subsequent capacity-column privilege correction is a new code/migration/test change. It must pass fresh exact-head Push and PR CI before being called validated. Browser E2E still has no persistent farm/shed/cycle fixture; the authenticated rollback-only SQL boundary and privilege tests are separate from browser acceptance.
