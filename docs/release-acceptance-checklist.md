@@ -200,3 +200,11 @@ The deletion guard preserves the partner master row because the capital and loan
 - The employee UI delegates to the guarded service and displays rejection reasons.
 - An isolated static regression test verifies both the data guard and the UI delegation.
 - This change does not infer employee identity from free-text historical worker names and does not delete or rewrite daily-labor records.
+
+## V7.20 — employee history deletion guard
+
+- Employee deletion uses the atomic transaction service rather than direct array mutation.
+- Deletion is blocked when daily-labor records contain a stable employee reference (`employeeId`, `workerId`, or `employee_id`).
+- The HR UI surfaces the rejection reason and never directly removes the employee record.
+- The legacy `workerName` text is not treated as a stable foreign key; historical names are not inferred or rewritten.
+- The regression test verifies service placement, stable-reference checks, and UI delegation.
