@@ -148,10 +148,21 @@ test("financial edit services reject missing target IDs instead of creating new 
     assert.ok(start >= 0 && end > start, "missing transaction service: " + startMarker);
     assert.ok(html.slice(start, end).includes(errorMessage), "missing missing-target guard in " + startMarker);
   }
-  const deleteStart = html.indexOf("deleteSale(id, db = window.DB)");
-  const deleteEnd = html.indexOf("\n  },", deleteStart);
-  assert.ok(deleteStart >= 0 && deleteEnd > deleteStart);
-  assert.match(html.slice(deleteStart, deleteEnd), /if \(!sale\) throw new Error\("فاتورة البيع غير موجودة"\)/);
+  const deleteCases = [
+    ["deletePurchase(id, db = window.DB)", /if \(!p\) throw new Error\("الفاتورة غير موجودة"\)/],
+    ["deleteSale(id, db = window.DB)", /if \(!sale\) throw new Error\("فاتورة البيع غير موجودة"\)/],
+    ["deleteExpense(id, db = window.DB)", /if \(!exp\) throw new Error\("المصروف غير موجود"\)/],
+    ["deleteRevenue(id, db = window.DB)", /if \(!revenue\) throw new Error\("الإيراد غير موجود"\)/],
+    ["deleteDailyLabor(id, db = window.DB)", /if \(!labor\) throw new Error\("حركة العمالة غير موجودة"\)/],
+    ["deletePartnerTx(id, db = window.DB)", /if \(!\(d\.partnerTx \|\| \[\]\)\.some\(x => x\.id === id\)\) throw new Error\("حركة الشريك غير موجودة"\)/],
+    ["deletePartnerLoan(id, db = window.DB)", /if \(!loan\) throw new Error\("حركة القرض غير موجودة"\)/]
+  ];
+  for (const [startMarker, guard] of deleteCases) {
+    const start = html.indexOf(startMarker);
+    const end = html.indexOf("\n  },", start);
+    assert.ok(start >= 0 && end > start, "missing deletion service: " + startMarker);
+    assert.match(html.slice(start, end), guard);
+  }
 });
 
 test("missing-ID edit/delete QA scenario runs before the in-app QA suite returns", () => {

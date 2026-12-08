@@ -3485,7 +3485,8 @@ const TxService = {
     AuthService.assert("delete", "expenses");
     return this.runAtomic(d => {
       const exp = d.expenses.find(x => x.id === id);
-      if (exp) this.assertCycleOpen(exp.cycleId, d);
+      if (!exp) throw new Error("المصروف غير موجود");
+      this.assertCycleOpen(exp.cycleId, d);
       d.expenses = d.expenses.filter(x => x.id !== id);
       this._removeLinkedEffects(d, id);
       // Also clean legacy v2 linked partnerTx if matching exact partner/date/amount/desc
@@ -3545,7 +3546,8 @@ const TxService = {
     AuthService.assert("delete", "revenues");
     return this.runAtomic(d => {
       const revenue = d.revenues.find(x => x.id === id);
-      if (revenue) this.assertCycleOpen(revenue.cycleId, d);
+      if (!revenue) throw new Error("الإيراد غير موجود");
+      this.assertCycleOpen(revenue.cycleId, d);
       d.revenues = d.revenues.filter(x => x.id !== id);
       this._removeLinkedEffects(d, id);
     }, "حذف إيراد", id, db);
@@ -3608,6 +3610,7 @@ const TxService = {
   deletePartnerTx(id, db = window.DB) {
     AuthService.assert("delete", "partners");
     return this.runAtomic(d => {
+      if (!(d.partnerTx || []).some(x => x.id === id)) throw new Error("حركة الشريك غير موجودة");
       d.partnerTx = d.partnerTx.filter(x => x.id !== id);
       this._removeLinkedEffects(d, id);
     }, "حذف حركة شريك", id, db);
@@ -3731,7 +3734,8 @@ const TxService = {
     AuthService.assert("delete", "hr");
     return this.runAtomic(d => {
       const labor = d.dailyLabor.find(x => x.id === id);
-      if (labor) this.assertCycleOpen(labor.cycleId, d);
+      if (!labor) throw new Error("حركة العمالة غير موجودة");
+      this.assertCycleOpen(labor.cycleId, d);
       d.dailyLabor = d.dailyLabor.filter(x => x.id !== id);
       this._removeLinkedEffects(d, id);
     }, "حذف عمالة يومية", id, db);
@@ -8412,7 +8416,13 @@ QAEngine.runAll = async function() {
       ()=>TxService.saveDailyLabor({id:"QA-MISSING-LAB",date:Utils.today(),workerName:"QA",days:1,dailyRate:10},db),
       ()=>TxService.savePartnerTx({id:"QA-MISSING-PTX",partnerId:"QA-EDIT-GUARD-P",type:"إيداع رأس مال",amount:10,accountMethod:"مباشر"},db),
       ()=>TxService.savePartnerLoan({id:"QA-MISSING-PLN",partnerId:"QA-EDIT-GUARD-P",type:"استلام قرض من شريك",amount:10,paymentMethod:"مباشر"},db),
-      ()=>TxService.deleteSale("QA-MISSING-SAL-DELETE",db)
+      ()=>TxService.deletePurchase("QA-MISSING-PUR-DELETE",db),
+      ()=>TxService.deleteSale("QA-MISSING-SAL-DELETE",db),
+      ()=>TxService.deleteExpense("QA-MISSING-EXP-DELETE",db),
+      ()=>TxService.deleteRevenue("QA-MISSING-REV-DELETE",db),
+      ()=>TxService.deleteDailyLabor("QA-MISSING-LAB-DELETE",db),
+      ()=>TxService.deletePartnerTx("QA-MISSING-PTX-DELETE",db),
+      ()=>TxService.deletePartnerLoan("QA-MISSING-PLN-DELETE",db)
     ];
     let rejected=0;
     for(const attempt of attempts){try{attempt();}catch(e){rejected++;}}
