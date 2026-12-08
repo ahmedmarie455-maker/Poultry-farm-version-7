@@ -1,0 +1,101 @@
+# Mar3y Poultry Farm ERP V7 — Final Release Acceptance Checklist
+
+## Release candidate identity
+
+- Working branch: `release/final-integration`
+- Pull request: #5 — Draft / Open / Unmerged
+- PR target: `test/staging-browser-smoke`
+- Current candidate at checklist creation: `185f326062aef2f8118741ae53301bb80d9c6ea9`
+- Staging Supabase project: `kdzuqqxrykbugpovvbgj`
+- Production Supabase project: `blhdqgzewggpubfxycwj`
+
+**Release gate:** this checklist is not a production approval. Keep PR #5 unmerged and do not change Production, `main`, GitHub Pages, Google Apps Script deployment, Production Auth settings, or Production data during acceptance.
+
+## 1. Automated code and regression validation
+
+- [x] Party-payment amounts are rounded to two decimals before persistence; amounts rounding to zero are rejected.
+- [x] Regression coverage checks customer bank receipts, supplier bank payments, supplier payments funded directly by a partner, party balances, funding ledgers and balance-sheet variance.
+- [x] Active V7.1 financial statements display partner-funded refundable deposits as assets and partner loans as liabilities.
+- [x] Active payables view displays customer advances rather than presenting refundable deposits as liabilities.
+- [x] Inventory report emits one row per item and warehouse using that warehouse's chronological MWAC quantity, average cost and value.
+- [x] Exported management P&L explicitly identifies itself as an estimate, not a final accrual statement or audited accounts.
+- [x] Party opening-balance form explains positive and negative balance conventions.
+- [x] Browser smoke selects 43 in-app Finance QA scenarios and keeps the Staging journey read-only.
+- [ ] Reconfirm Push CI and PR CI are both successful on the final documentation/checklist HEAD before sign-off.
+- [ ] Retain the final CI run URLs, exact commit SHA, test totals and zero-REST-write assertion in the PR record.
+
+**Previous successful automated baseline:** commit `1e0735df0d8592c126a2896404ac83465e59ee93` passed Push CI #698 and PR CI #699 with 71/71 Node tests and 2/2 Chromium tests. The final candidate after the opening-balance helper and this checklist must be validated again; do not transfer this result to a later SHA without a new successful run.
+
+## 2. Staging live acceptance — requires a controlled operator session
+
+- [ ] Google Drive backup: create a fresh backup from the current Staging workspace and confirm the uploaded object, timestamp and version.
+- [ ] Restore: restore that backup into a clean test workspace/device and compare representative partners, invoices, payments, inventory movements and cycle records.
+- [ ] Stale-version conflict: create two distinct workspace versions, attempt the stale restore/upload path, and confirm that the conflict is surfaced without silently overwriting newer data.
+- [ ] Password recovery: request a Staging recovery email, open the link, set a new password, verify sign-in and verify that the recovered session has the expected organization/permissions.
+- [ ] Multi-line purchase: use approved test company data on Staging to create a purchase invoice with multiple different items and warehouses, partial payment and a chosen cash/bank method; verify invoice totals, item quantities, each warehouse MWAC balance, supplier balance, payment destination and audit trail.
+- [ ] Purchase edit/delete: edit the controlled invoice and verify replacement rather than duplication of stock and cash/bank effects; then delete only the disposable test invoice and verify reversal of its linked effects and inventory.
+- [ ] PWA on mobile: install from the intended HTTPS URL on a real supported mobile device, inspect standalone launch/display, icon, splash/manifest behavior and update prompt.
+- [ ] Confirm all above against Staging only; the automated browser smoke is intentionally read-only and does not prove these live workflows.
+
+Record operator, date/time, Staging workspace, test invoice reference, device/browser, screenshots or other evidence, and result for every completed item.
+
+## 3. Security and access review
+
+- [ ] Manually review Supabase Auth's Leaked Password Protection setting for the Staging project and record enabled/disabled status and any required plan/configuration detail.
+- [ ] Verify password recovery redirect URLs and email delivery only on Staging.
+- [ ] Review role-based access for Admin, Manager and restricted users using test accounts; verify that restricted roles cannot write to unauthorized finance, inventory or partner data.
+- [ ] Review RLS policies and migration diffs for the Staging project; confirm no service-role secrets or credentials are included in the client bundle or repository.
+- [ ] No Production Auth, RLS, migration, data or Cloud Purchases changes are part of this acceptance pass.
+
+## 4. Accounting-policy decisions — explicit business sign-off required
+
+The following policies remain open. Do not silently implement a default accounting treatment or treat current management reports as final accrual accounts.
+
+- [ ] Shared overhead allocation across cycles.
+- [ ] Feed, chick and work-in-progress valuation policy.
+- [ ] Sales COGS reconciliation from inventory/production into sales.
+- [ ] Mortality accounting and valuation.
+- [ ] Depreciation method, useful lives, start date and residual values.
+- [ ] Loss allocation among partners.
+- [ ] Confirm that partner-funded refundable deposits remain identifiable company assets funded by capital; loans remain liabilities.
+- [ ] Confirm management compensation rate (default currently 25%, configurable by authorized admin) and residual profit allocation basis at cycle close.
+
+Controls that must remain in force:
+- Partner contributions are capital, not fixed profit ownership percentages.
+- Management compensation is deducted first from positive net cycle profit; residual allocation uses positive unrepaid partner capital at close.
+- Management compensation is separate from the manager's own capital share.
+- Capital returns reduce capital; profit withdrawals do not reduce the allocation basis.
+- Cycle-close allocation snapshots are pending calculations only, not approvals, payables, GL postings or payments.
+- General company transactions may be unassociated with a cycle; pre-opening OPEX is whole-farm expense, and equipment CAPEX is excluded from operational cycle profit.
+- Daily production logs and bird sales are cycle-specific.
+- No FIFO payment allocation, no invented loss allocation, and no claim that formal COGS is implemented.
+
+## 5. Production readiness — do not execute without separate approval
+
+- [ ] Review all pending migrations and security changes against the exact Staging schema and the intended Production baseline.
+- [ ] Confirm a current, restorable Production backup using the approved owner-operated process.
+- [ ] Complete a Production migration rehearsal on a representative non-production copy; record checksums, expected schema changes, rollback/restore path and data validation.
+- [ ] Complete a cutover rehearsal covering app version, cache/PWA behavior, auth redirects, backups, downtime/rollback owner and post-cutover smoke tests.
+- [ ] Re-check RLS, authorization, leaked-password protection, secrets, storage access, backups and audit logs.
+- [ ] Obtain explicit accounting-policy sign-off and business-owner cutover approval.
+- [ ] Review and approve PR #5 separately; do not merge as part of automated development work.
+
+**Production restriction:** no Production migration, database write, Auth/RLS setting change, Pages change, Apps Script redeployment or Production Cloud Purchases enablement is authorized by this checklist.
+
+## 6. Final sign-off record
+
+- Final validated commit SHA:
+- Push CI URL / run:
+- PR CI URL / run:
+- Node/Supabase/migration-planner result:
+- Chromium result:
+- In-app Finance QA selected/passed:
+- Staging REST write count:
+- Staging live acceptance operator and evidence location:
+- Accounting-policy approver and date:
+- Security reviewer and date:
+- Production backup/rehearsal evidence:
+- Business-owner release approval:
+- PR #5 merge decision:
+
+A release is accepted only when the required live tests, explicit policy decisions and approvals are recorded. A green CI run alone is not production acceptance.
