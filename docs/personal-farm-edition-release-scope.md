@@ -35,34 +35,38 @@ Keep existing Supabase code, migrations and Staging work intact; do not delete p
 
 ## 4. Current code audit and implementation — 8 December 2026
 
-The desired simpler architecture is now implemented in the integration candidate:
+The desired simpler architecture is implemented in the integration candidate:
 
 - `StorageEngine` loads and saves the main database in `localStorage` under `mar3y_erp_v7_db`, migrates legacy V3–V6 keys, detects corrupt data, and rolls back failed local saves.
-- `TxService` uses atomic local transactions; local finance and partner-allocation regression tests are part of the automated suite.
-- The root `index.html` is now explicitly the Personal Farm Edition: it defaults to local mode, does not load the external Supabase SDK, and does not create a Supabase client. Local login/session uses the existing local user records and a local session key. The first-use temporary password must be changed to a hashed password before continuing.
-- The separate `/staging/` shell retains Supabase Auth and the cloud workflows for isolated testing. Root and Staging intentionally have separate app shells; shared runtime assets remain mirrored.
+- `TxService` uses atomic local transactions. The existing finance, inventory, cycle and partner-allocation logic remains in place.
+- The root `index.html` is the Personal Farm Edition: it defaults to local mode, does not load the external Supabase SDK, and does not create a Supabase client. The owner creates a local account on first launch; there is no shared/default password. The password is stored as a PBKDF2 hash and the session is local to that device.
+- The Personal Farm Edition does not require a separate manager PIN. To move to another device, create a local owner account there and then restore the Drive backup. Backup payloads do not contain passwords or local credentials.
+- The separate `/staging/` shell retains Supabase Auth and cloud workflows for isolated testing. Root and Staging intentionally have separate app shells; shared runtime assets remain mirrored.
 - Automatic cloud upload is disabled in Personal Farm mode, even if an older saved setting had it enabled. The owner uses manual upload and restore controls through the existing Apps Script bridge.
-- `CloudSync` removes local passwords and device-specific secrets from backup payloads, preserves local credentials during restore, snapshots before restore, and blocks stale restore/upload paths.
+- `CloudSync` strips passwords, manager PINs and device-specific cloud secrets from backup payloads; it snapshots before restore and protects against stale restore/upload paths.
+- Restore user merging now preserves the local owner's ID and credentials when matching the backup by username, and never drops a locally created owner if the backup has a different username or older user list. Unmatched remote accounts remain inactive because the backup intentionally has no credentials.
 - Apps Script source and mock-Drive regression tests already exist. The Apps Script README says to keep the existing deployment URL/token and not redeploy for this integration work.
-- The root PWA service worker cache is versioned separately and now only clears its own `mar3y-erp-` cache namespace; it does not delete the Staging PWA cache.
-- Local cycle start now uses `plannedBirds` as planning metadata and `initialCount` as the actual placed bird count. The local Settings page has one current shed-capacity value. A new cycle cannot start without a positive registered capacity or when actual birds exceed capacity; planned birds may exceed current capacity because planning does not represent actual placement. Existing cycles without a planned count are normalized to their historical actual count.
+- The root PWA service worker cache is versioned separately and only clears its own `mar3y-erp-` cache namespace; it does not delete the Staging PWA cache.
+- Local cycle start distinguishes `plannedBirds` (planning metadata) from `initialCount` (actual placed birds). Settings stores one current shed capacity. A new cycle cannot start without a positive registered capacity or when actual birds exceed capacity; planned birds may exceed current capacity because planning is not actual placement. Existing cycles without a planned count are normalized to their historical actual count.
 - The local cycle form displays planned count, actual placed count and current capacity. Updating capacity after expansion affects future cycle starts; it does not rewrite old cycle counts.
-- The local mode does not require the cloud PIN workflow. The local password lock is intended for casual device access, not as server-grade security.
+- The local mode keeps the existing visual design and does not add new reports or SaaS functionality.
 
 ## 5. Validation already completed on the current code candidate
 
-- Exact-head PR CI run #1006 passed: 96/96 Node/Supabase/migration tests, 0 failures; 3/3 Chromium browser smoke tests passed.
-- The local browser smoke test verified local sign-in, first-use password hashing, no Supabase SDK/Auth requests, local capacity enforcement, planned-versus-actual cycle counts, local persistence after reload, and reopening the PWA while offline.
-- The browser suite also retained the isolated Staging shell checks.
-- These automated checks are not a substitute for the final Android PWA test or a live Google Drive backup/restore rehearsal.
+**Validated code/test commit:** `6d22ff9fec9a76624789b443db71825640aa696f`
+
+- Exact-head PR CI #1044 passed: 98/98 Node/Supabase/migration tests, 0 failures; 3/3 Chromium browser smoke tests passed.
+- The Personal Farm browser smoke test verified first-use local owner setup, local password hashing, no Supabase SDK/Auth requests, local sign-out/sign-in, partner management-fee/profit allocation, backup-restore owner identity merging, local shed-capacity enforcement, planned-versus-actual bird counts, local persistence after reload, and reopening the PWA while offline.
+- The isolated Staging browser checks remain in the suite.
+- Automated browser checks do not replace the final Android PWA test or a live Google Drive backup/restore rehearsal.
 
 ## 6. Minimum remaining release gates
 
-1. Review the local finance workflow end-to-end with known expected values: partner capital, configurable management fee and profit split; general/pre-cycle expenses and equipment; purchases/payments; inventory MWAC; cycle costs, mortality, sales, close and reports.
+1. Review the full local finance workflow with known expected values: partner capital, configurable management fee and profit split; general/pre-cycle expenses and equipment; purchases/payments; inventory MWAC; cycle costs, mortality, sales, close and reports.
 2. Confirm all daily farm workflows use the local transaction/storage path; no cloud-only form may be required for normal farm operation.
 3. Test the existing Apps Script connection, manual Google Drive upload, restore on a clean second device, backup revision/stale conflict, corrupt backup rejection, and preservation of local credentials/configuration. Do not redeploy Apps Script unless a verified defect requires it.
 4. Test recovery from failed local save, browser storage exhaustion/corruption, and failed/partial backup.
-5. Run a short real Android PWA smoke test: install/open, record and reload data, go offline, reconnect, upload backup, and restore on another device.
+5. Run a short real Android PWA test: install/open, record and reload data, go offline, reconnect, upload backup, and restore on another device.
 6. Fix release-blocking defects only. No new features or redesign.
 
 ## 7. Explicit non-goals and safety boundaries
