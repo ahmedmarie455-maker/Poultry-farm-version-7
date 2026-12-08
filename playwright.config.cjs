@@ -2,7 +2,7 @@ const { defineConfig } = require("@playwright/test");
 
 module.exports = defineConfig({
   testDir: "./tests",
-  testMatch: "staging-browser-smoke.spec.cjs",
+  testMatch: ["staging-browser-smoke.spec.cjs", "personal-farm-local-smoke.spec.cjs"],
   fullyParallel: false,
   timeout: 60_000,
   retries: process.env.CI ? 1 : 0,
