@@ -72,8 +72,13 @@ test("Personal Farm Edition signs in and keeps local farm data usable offline", 
 
   const capacityQa = await page.evaluate(() => {
     const previousUser = AuthService.currentUser;
+    if (!previousUser || !AuthService.can("add", "cycles")) {
+      throw new Error("The signed-in local owner must have cycle-creation permission for this capacity test.");
+    }
     const db = createDefaultDB();
-    AuthService.currentUser = db.users[0];
+    // Use the authenticated local owner. A fresh empty database has no users,
+    // so db.users[0] is undefined and would test an invalid authorization fixture.
+    AuthService.currentUser = previousUser;
     try {
       let missingCapacityRejected = false;
       try { TxService.saveCycle({ name:"No capacity", initialCount:100, plannedBirds:150 }, db); }
