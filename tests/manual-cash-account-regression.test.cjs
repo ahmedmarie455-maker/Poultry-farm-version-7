@@ -137,7 +137,7 @@ test("finance money services round to cents and edited partner-loan repayments e
   assert.match(loanService, /amount > currentOutstanding \+ 0\.001/);
   assert.match(html, /V7\.14: الحركات المالية تقرّب للقرش وتعديل سداد قرض الشريك يحسب الرصيد دون ازدواج/);
   assert.match(smokeText, /x\.name\.includes\("الحركات المالية تقرّب للقرش وتعديل سداد قرض الشريك يحسب الرصيد دون ازدواج"\)/);
-  assert.match(smokeText, /expect\(allocationQa\)\.toHaveLength\\(49\\)/);
+  assert.ok(smokeText.includes("expect(allocationQa).toHaveLength(49)"));
 });
 
 test("MWAC receipts offset prior negative quantity before valuing the remaining on-hand stock", () => {
@@ -150,7 +150,7 @@ test("MWAC receipts offset prior negative quantity before valuing the remaining 
   assert.match(engine, /remainingReceiptQty \* cost/);
   assert.match(html, /V7\.13: توريد المخزون يصحح الرصيد السالب التاريخي دون تضخيم MWAC/);
   assert.match(smokeText, /x\.name\.includes\("توريد المخزون يصحح الرصيد السالب التاريخي دون تضخيم MWAC"\)/);
-  assert.match(smokeText, /expect\(allocationQa\)\.toHaveLength\\(49\\)/);
+  assert.ok(smokeText.includes("expect(allocationQa).toHaveLength(49)"));
 });
 
 test("exported management P&L declares that it is not a final accrual statement", () => {
@@ -211,7 +211,7 @@ test("refundable deposit QA covers direct, treasury and bank paths before the in
 
 test("Staging browser smoke selects refundable deposit routing QA and updates its expected scenario count", () => {
   assert.match(smokeText, /x\.name\.includes\("التأمين المسترد يعالج مسار الدفع المباشر والخزنة والبنك دون ازدواج"\)/);
-  assert.match(smokeText, /expect\(allocationQa\)\.toHaveLength\\(49\\)/);
+  assert.ok(smokeText.includes("expect(allocationQa).toHaveLength(49)"));
 });
 
 test("refundable deposits are cash inflows; only withdrawals and capital returns are cash outflows", () => {
@@ -307,10 +307,10 @@ test("Balance Sheet QA verifies refundable deposit asset and partner loan liabil
 
 test("Staging browser smoke selects warehouse and negative-stock recovery QA", () => {
   assert.match(smokeText, /x\.name\.includes\("تقرير المخزون يطابق MWAC لكل مخزن وتقرير الربح يوضح طبيعته الإدارية"\)/);
-  assert.match(smokeText, /expect\(allocationQa\)\.toHaveLength\\(49\\)/);
+  assert.ok(smokeText.includes("expect(allocationQa).toHaveLength(49)"));
 });
 
-test("Staging browser smoke selects multi-line purchase QA and expects 46 finance scenarios", () => {
+test("Staging browser smoke selects multi-line purchase QA and expects 49 finance scenarios", () => {
   assert.match(smokeText, /x\.name\.includes\("فاتورة شراء متعددة البنود وتعديلها يبدلان المخزون وحركة السداد دون ازدواج"\)/);
-  assert.match(smokeText, /expect\(allocationQa\)\.toHaveLength\\(49\\)/);
+  assert.ok(smokeText.includes("expect(allocationQa).toHaveLength(49)"));
 });
