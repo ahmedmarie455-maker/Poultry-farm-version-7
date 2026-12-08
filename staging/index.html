@@ -5077,6 +5077,12 @@ const CloudPurchasesUI = {
   isFinanceUser() {
     return Boolean(AuthService.currentUser && ["owner","admin","accountant"].includes(String(AuthService.currentUser.databaseRole || "").toLowerCase()));
   },
+  invalidate() {
+    this.loaded = false;
+    this.workspace = null;
+    this.invoices = [];
+    this.error = "";
+  },
   async load() {
     if (MAR3Y_BACKEND !== "staging") throw new Error("Cloud purchases are available on Staging only.");
     if (this.loading) return;
