@@ -176,6 +176,7 @@ test("Staging owner can sign in and load the cloud purchases workspace without c
     const originalWorkspace = CloudPurchasesUI.workspace;
     const originalInvoices = CloudPurchasesUI.invoices;
     const originalLoaded = CloudPurchasesUI.loaded;
+    const originalCan = AuthService.can;
     try {
       AuthService.currentUser = {
         ...originalUser,
@@ -183,8 +184,11 @@ test("Staging owner can sign in and load the cloud purchases workspace without c
         permissions: { view: true, add: true, edit: true, delete: false,
           sections: ["dashboard","cycles","benchmark","warehouses","purchases","reports"] }
       };
-      const navLabel = App.renderNav.toString().includes("إدارة الدورات السحابية")
-        ? "إدارة الدورات السحابية" : "";
+      AuthService.can = (action, section) => action === "view" && section === "purchases";
+      App.renderNav();
+      const navLabel = [...document.querySelectorAll("#sidebar-nav .nav-item")]
+        .map(node => node.textContent.trim())
+        .find(label => label.includes("إدارة الدورات السحابية")) || "";
       CloudPurchasesUI.workspace = {
         membership: { display_name: "QA Farm Manager", role: "farm_manager" },
         user: { email: "qa@example.invalid" },
@@ -204,6 +208,7 @@ test("Staging owner can sign in and load the cloud purchases workspace without c
       };
     } finally {
       AuthService.currentUser = originalUser;
+      AuthService.can = originalCan;
       CloudPurchasesUI.workspace = originalWorkspace;
       CloudPurchasesUI.invoices = originalInvoices;
       CloudPurchasesUI.loaded = originalLoaded;
