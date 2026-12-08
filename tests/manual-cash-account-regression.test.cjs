@@ -137,7 +137,7 @@ test("finance money services round to cents and edited partner-loan repayments e
   assert.match(loanService, /amount > currentOutstanding \+ 0\.001/);
   assert.match(html, /V7\.14: الحركات المالية تقرّب للقرش وتعديل سداد قرض الشريك يحسب الرصيد دون ازدواج/);
   assert.match(smokeText, /x\.name\.includes\("الحركات المالية تقرّب للقرش وتعديل سداد قرض الشريك يحسب الرصيد دون ازدواج"\)/);
-  assert.ok(smokeText.includes("expect(allocationQa).toHaveLength(52)"));
+  assert.ok(smokeText.includes("expect(allocationQa).toHaveLength(53)"));
 });
 
 test("MWAC receipts offset prior negative quantity before valuing the remaining on-hand stock", () => {
@@ -150,7 +150,7 @@ test("MWAC receipts offset prior negative quantity before valuing the remaining 
   assert.match(engine, /remainingReceiptQty \* cost/);
   assert.match(html, /V7\.13: توريد المخزون يصحح الرصيد السالب التاريخي دون تضخيم MWAC/);
   assert.match(smokeText, /x\.name\.includes\("توريد المخزون يصحح الرصيد السالب التاريخي دون تضخيم MWAC"\)/);
-  assert.ok(smokeText.includes("expect(allocationQa).toHaveLength(52)"));
+  assert.ok(smokeText.includes("expect(allocationQa).toHaveLength(53)"));
 });
 
 test("exported management P&L declares that it is not a final accrual statement", () => {
@@ -211,7 +211,7 @@ test("refundable deposit QA covers direct, treasury and bank paths before the in
 
 test("Staging browser smoke selects refundable deposit routing QA and updates its expected scenario count", () => {
   assert.match(smokeText, /x\.name\.includes\("التأمين المسترد يعالج مسار الدفع المباشر والخزنة والبنك دون ازدواج"\)/);
-  assert.ok(smokeText.includes("expect(allocationQa).toHaveLength(52)"));
+  assert.ok(smokeText.includes("expect(allocationQa).toHaveLength(53)"));
 });
 
 test("refundable deposits are cash inflows; only withdrawals and capital returns are cash outflows", () => {
@@ -307,12 +307,12 @@ test("Balance Sheet QA verifies refundable deposit asset and partner loan liabil
 
 test("Staging browser smoke selects warehouse and negative-stock recovery QA", () => {
   assert.match(smokeText, /x\.name\.includes\("تقرير المخزون يطابق MWAC لكل مخزن وتقرير الربح يوضح طبيعته الإدارية"\)/);
-  assert.ok(smokeText.includes("expect(allocationQa).toHaveLength(52)"));
+  assert.ok(smokeText.includes("expect(allocationQa).toHaveLength(53)"));
 });
 
 test("Staging browser smoke selects multi-line purchase QA and expects 51 finance scenarios", () => {
   assert.match(smokeText, /x\.name\.includes\("فاتورة شراء متعددة البنود وتعديلها يبدلان المخزون وحركة السداد دون ازدواج"\)/);
-  assert.ok(smokeText.includes("expect(allocationQa).toHaveLength(52)"));
+  assert.ok(smokeText.includes("expect(allocationQa).toHaveLength(53)"));
 });
 
 
@@ -336,7 +336,7 @@ test("direct partner payment method is outgoing-only and cannot be used to post 
 
   assert.match(html, /V7\.17 QA: direct partner funding is valid only for company outflows/);
   assert.ok(smokeText.includes('x.name.includes("V7.17: الدفع المباشر من الشريك يقتصر على المدفوعات الصادرة ولا يسجل تحصيلاً كزيادة رأس مال")'));
-  assert.ok(smokeText.includes("expect(allocationQa).toHaveLength(52)"));
+  assert.ok(smokeText.includes("expect(allocationQa).toHaveLength(53)"));
 });
 
 
@@ -392,7 +392,7 @@ test("inventory item deletion is atomic and blocked while any stock or productio
   assert.match(ui, /UI\.toast\(e\.message\s*\|\|.*?,\s*"danger"\)/);
   assert.match(html, /V7\.18 QA: preserve inventory items with transaction or production history/);
   assert.ok(smokeText.includes('x.name.includes("V7.18: منع حذف صنف مرتبط بحركات المخزون أو الدورة أو التشغيلات")'));
-  assert.ok(smokeText.includes("expect(allocationQa).toHaveLength(52)"));
+  assert.ok(smokeText.includes("expect(allocationQa).toHaveLength(53)"));
 });
 
 
@@ -433,5 +433,26 @@ test("partner deletion preserves capital and liability history and refuses all r
   }
   assert.match(html, /V7\.19 QA: preserve partner identity while historical capital and loan references exist/);
   assert.ok(smokeText.includes('x.name.includes("V7.19: منع حذف شريك له مساهمات أو قروض أو قيود تاريخية")'));
-  assert.ok(smokeText.includes("expect(allocationQa).toHaveLength(52)"));
+  assert.ok(smokeText.includes("expect(allocationQa).toHaveLength(53)"));
+});
+
+test("party balances and statements share invoice outstanding logic and integrity reports stale remaining caches", () => {
+  const match = html.match(/getInvoiceRemaining\(invoice\)\s*\{([\s\S]*?)\n  \},\s*\n  getSupplierBalance/);
+  assert.ok(match, "FinanceEngine invoice outstanding helper must exist");
+  const getInvoiceRemaining = new Function("Utils", "return function(invoice) {" + match[1] + "};")({
+    num(value, fallback = 0) { const n = Number(value); return Number.isFinite(n) ? n : fallback; },
+    round(value, places = 2) { const factor = 10 ** places; return Math.round((value + Number.EPSILON) * factor) / factor; }
+  });
+  assert.equal(getInvoiceRemaining({ total: 1200, paid: 200, remaining: 0 }), 1000, "stored remaining must not override total minus paid");
+  assert.equal(getInvoiceRemaining({ total: 900, paid: 300, remaining: 999 }), 600, "stale cache must not override the calculated amount");
+  assert.equal(getInvoiceRemaining({ remaining: 75 }), 75, "legacy invoices without a total retain their stored outstanding amount");
+
+  assert.match(html, /if \(p\.supplierId === supId\) bal \+= this\.getInvoiceRemaining\(p\)/);
+  assert.match(html, /if \(s\.customerId === custId\) bal \+= this\.getInvoiceRemaining\(s\)/);
+  assert.match(html, /Math\.max\(0, this\.getInvoiceRemaining\(invoice\)\)/);
+  assert.match(html, /INVOICE_REMAINING_MISMATCH/);
+  assert.match(html, /FinanceEngine\.getInvoiceRemaining\(p\)/);
+  assert.match(html, /FinanceEngine\.getInvoiceRemaining\(s\)/);
+  assert.ok(smokeText.includes('x.name.includes("V7.21: توحيد المتبقي في فواتير البيع والشراء مع كشف الحساب والميزانية")'));
+  assert.ok(smokeText.includes("expect(allocationQa).toHaveLength(53)"));
 });
