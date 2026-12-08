@@ -109,6 +109,7 @@ function createHarness() {
     activeFileCount() {
       return [...files.values()].filter(file => !file.trashed).length;
     },
+    folderCount() { return folders.size; },
     setToken(value) { scriptProperties.setProperty("MAR3Y_BACKUP_TOKEN", value); }
   };
 }
@@ -195,4 +196,65 @@ test("authenticated ping reports backup presence without returning or changing b
 test("the deployed source does not contain a hard-coded backup secret", () => {
   assert.match(source, /const MAR3Y_PROP_TOKEN = "MAR3Y_BACKUP_TOKEN"/);
   assert.doesNotMatch(source, /CHANGE_ME_WITH_A_LONG_RANDOM_SECRET|const MAR3Y_BACKUP_TOKEN\s*=/);
+});
+
+
+test("backup revision guard rejects missing and malformed revisions before any Drive or backup-property mutation", () => {
+  const h = createHarness();
+  const token = "test-secret-32-characters-minimum";
+  h.setToken(token);
+
+  const send = backup => h.post({ action: "backup", token, backup });
+  const invalidBeforeAnyBackup = send({ settings: {} });
+  assert.equal(invalidBeforeAnyBackup.ok, false);
+  assert.equal(invalidBeforeAnyBackup.error, "INVALID_BACKUP_REVISION");
+  assert.equal(h.folderCount(), 0, "invalid first request must not create a Drive folder");
+  assert.equal(h.activeFileCount(), 0);
+  assert.equal(h.properties.has("MAR3Y_BACKUP_LATEST_FILE_ID"), false);
+  assert.equal(h.properties.has("MAR3Y_BACKUP_LATEST_CLIENT_REVISION"), false);
+
+  const initial = { settings: { farmName: "QA baseline" }, _lastSavedAt: 5000 };
+  assert.equal(send(initial).ok, true);
+  const originalFileId = h.properties.get("MAR3Y_BACKUP_LATEST_FILE_ID");
+  const originalRevision = h.properties.get("MAR3Y_BACKUP_LATEST_CLIENT_REVISION");
+  const originalFileCount = h.activeFileCount();
+
+  const malformed = [
+    ["missing", { settings: {} }],
+    ["null", { settings: {}, _lastSavedAt: null }],
+    ["zero", { settings: {}, _lastSavedAt: 0 }],
+    ["negative", { settings: {}, _lastSavedAt: -1 }],
+    ["string garbage", { settings: {}, _lastSavedAt: "not-a-number" }],
+    ["numeric string", { settings: {}, _lastSavedAt: "6000" }],
+    ["NaN", { settings: {}, _lastSavedAt: NaN }],
+    ["Infinity", { settings: {}, _lastSavedAt: Infinity }],
+    ["unsafe integer", { settings: {}, _lastSavedAt: Number.MAX_SAFE_INTEGER + 1 }]
+  ];
+
+  for (const [label, backup] of malformed) {
+    const result = send(backup);
+    assert.equal(result.ok, false, label + " revision must be rejected");
+    assert.equal(result.error, "INVALID_BACKUP_REVISION", label + " should use the stable validation error");
+    assert.equal(h.activeFileCount(), originalFileCount, label + " must not create a Drive file");
+    assert.equal(h.properties.get("MAR3Y_BACKUP_LATEST_FILE_ID"), originalFileId, label + " must not replace latest file");
+    assert.equal(h.properties.get("MAR3Y_BACKUP_LATEST_CLIENT_REVISION"), originalRevision, label + " must not change revision");
+    assert.equal(h.post({ action: "restore", token }).backup.settings.farmName, "QA baseline",
+      label + " must leave restore pointed at the previous backup");
+  }
+});
+
+test("backup revision guard rejects corrupt stored revision state without Drive mutation", () => {
+  const h = createHarness();
+  const token = "test-secret-32-characters-minimum";
+  h.setToken(token);
+  h.properties.set("MAR3Y_BACKUP_LATEST_CLIENT_REVISION", "not-a-revision");
+  const result = h.post({
+    action: "backup",
+    token,
+    backup: { settings: {}, _lastSavedAt: 6000 }
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.error, "INVALID_STORED_BACKUP_REVISION");
+  assert.equal(h.folderCount(), 0);
+  assert.equal(h.activeFileCount(), 0);
 });
