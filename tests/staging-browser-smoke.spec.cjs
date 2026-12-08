@@ -108,6 +108,7 @@ test("Staging owner can sign in and load the cloud purchases workspace without c
       x.name.includes("التحصيل البنكي يُسجل في الحساب البنكي المحدد فقط") ||
       x.name.includes("رفض تسجيل حركة بنكية دون حساب صالح") ||
       x.name.includes("رفض تسجيل حركة خزنة بحساب غير موجود") ||
+      x.name.includes("V7.18: منع حذف صنف مرتبط بحركات المخزون أو الدورة أو التشغيلات") ||
       x.name.includes("الحركات اليدوية للخزنة والبنك تتحقق من التاريخ والحساب وتحفظ ذرياً") ||
       x.name.includes("إضافة عميل ومورد تحفظ الأرصدة الافتتاحية الموجبة والسالبة ذرياً") ||
       x.name.includes("التأمين المسترد يعالج مسار الدفع المباشر والخزنة والبنك دون ازدواج") ||
@@ -125,7 +126,7 @@ test("Staging owner can sign in and load the cloud purchases workspace without c
       x.name.includes("V7.17: الدفع المباشر من الشريك يقتصر على المدفوعات الصادرة ولا يسجل تحصيلاً كزيادة رأس مال")
     );
   });
-  expect(allocationQa).toHaveLength(50);
+  expect(allocationQa).toHaveLength(51);
   expect(allocationQa.filter(x => !x.pass)).toEqual([]);
 
   const settingsNav = page.locator("#sidebar-nav .nav-item").filter({ hasText: "الإعدادات وفحص QA" }).first();

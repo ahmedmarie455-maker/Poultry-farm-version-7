@@ -3660,6 +3660,29 @@ const TxService = {
     }, isSupplier ? "حذف مورد" : "حذف عميل", id, db);
   },
 
+  deleteInventoryItem(itemId, db = window.DB) {
+    AuthService.assert("delete", "warehouses");
+    return this.runAtomic(d => {
+      const item = (d.items || []).find(x => x.id === itemId);
+      if (!item) throw new Error("الصنف غير موجود");
+      const hasPurchaseHistory = (d.purchases || []).some(purchase =>
+        (purchase.items || []).some(line => line.itemId === itemId)
+      );
+      const hasStockHistory = (d.stockTx || []).some(tx => tx.itemId === itemId);
+      const hasTransferHistory = (d.stockTransfers || []).some(transfer => transfer.itemId === itemId);
+      const hasBatchHistory = (d.inventoryBatches || []).some(batch => batch.itemId === itemId);
+      const hasProductionHistory = (d.cycles || []).some(cycle =>
+        (cycle.logs || []).some(log => log.feedItemId === itemId)
+      );
+      const hasQuantity = Math.abs(Utils.num(item.qty, 0)) > 0.0001 ||
+        Math.abs(Utils.num(item.openingQty, 0)) > 0.0001;
+      if (hasPurchaseHistory || hasStockHistory || hasTransferHistory || hasBatchHistory || hasProductionHistory || hasQuantity) {
+        throw new Error("لا يمكن حذف الصنف لارتباطه بفواتير أو حركات مخزون أو تحويلات أو تشغيلات أو رصيد قائم. احتفظ بسجل الصنف حتى لا تضيع بيانات المخزون والتقارير.");
+      }
+      d.items = (d.items || []).filter(x => x.id !== itemId);
+      return true;
+    }, "حذف صنف مخزون", String((d.items || []).find(x => x.id === itemId)?.name || itemId), db);
+  },
   saveParty(kind, data, db = window.DB) {
     if (kind !== "supplier" && kind !== "customer") throw new Error("نوع الطرف غير صحيح؛ اختر مورداً أو عميلاً.");
     const isSupplier = kind === "supplier";
@@ -4862,10 +4885,13 @@ Views._saveItem = function(itemId) {
 
 Views._deleteItem = function(itemId) {
   UI.confirm("حذف الصنف نهائياً؟", () => {
-    AuthService.assert("delete", "warehouses");
-    DB.items = DB.items.filter(x => x.id !== itemId);
-    StorageEngine.save(DB);
-    App.render();
+    try {
+      TxService.deleteInventoryItem(itemId);
+      UI.toast("تم حذف الصنف", "success");
+      App.render();
+    } catch (e) {
+      UI.toast(e.message || "تعذر حذف الصنف", "danger");
+    }
   });
 };
 
@@ -7173,6 +7199,56 @@ const QAEngine = {
         <span style="color:${r.pass?"var(--success)":"var(--danger)"}">${Utils.esc(r.detail)}</span>
       </div>`).join("")}`;
   }
+};
+
+/* V7.18 QA: preserve inventory items with transaction or production history. */
+const _inventoryItemDeletionRunAll = QAEngine.runAll.bind(QAEngine);
+QAEngine.runAll = async function() {
+  const results = await _inventoryItemDeletionRunAll();
+  const name = "V7.18: منع حذف صنف مرتبط بحركات المخزون أو الدورة أو التشغيلات";
+  try {
+    const previousUser = AuthService.currentUser;
+    const db = createDefaultDB();
+    AuthService.currentUser = db.users[0];
+    try {
+      const protectedId = "QA-ITEM-DELETE-HISTORY";
+      const emptyId = "QA-ITEM-DELETE-EMPTY";
+      db.items.push(
+        { id: protectedId, name: "QA Item With History", qty: 5, openingQty: 5, unitCost: 20, openingUnitCost: 20, warehouseId: db.warehouses[0].id },
+        { id: emptyId, name: "QA Empty Item", qty: 0, openingQty: 0, unitCost: 0, openingUnitCost: 0, warehouseId: db.warehouses[0].id }
+      );
+      db.purchases.push({ id: "QA-ITEM-DELETE-PUR", items: [{ itemId: protectedId, qty: 5, unitPrice: 20 }] });
+      db.stockTx.push({ id: "QA-ITEM-DELETE-STX", itemId: protectedId, direction: "in", qty: 5, unitCost: 20 });
+      db.stockTransfers.push({ id: "QA-ITEM-DELETE-TRF", itemId: protectedId, qty: 1 });
+      db.inventoryBatches = [{ id: "QA-ITEM-DELETE-BATCH", itemId: protectedId, receivedQty: 5 }];
+      db.cycles.push({ id: "QA-ITEM-DELETE-CYCLE", logs: [{ feedItemId: protectedId }] });
+
+      const snapshot = JSON.stringify({
+        items: db.items, purchases: db.purchases, stockTx: db.stockTx,
+        stockTransfers: db.stockTransfers, inventoryBatches: db.inventoryBatches,
+        cycles: db.cycles, auditLogs: db.auditLogs
+      });
+      let rejected = false;
+      try { TxService.deleteInventoryItem(protectedId, db); } catch (e) {
+        rejected = true;
+        if (!String(e.message).includes("لا يمكن حذف الصنف")) throw e;
+      }
+      if (!rejected) throw new Error("تم حذف صنف مرتبط بتاريخ مالي أو مخزني.");
+      if (snapshot !== JSON.stringify({
+        items: db.items, purchases: db.purchases, stockTx: db.stockTx,
+        stockTransfers: db.stockTransfers, inventoryBatches: db.inventoryBatches,
+        cycles: db.cycles, auditLogs: db.auditLogs
+      })) throw new Error("تغيرت سجلات المخزون أو المشتريات رغم رفض الحذف.");
+      TxService.deleteInventoryItem(emptyId, db);
+      if (db.items.some(item => item.id === emptyId)) throw new Error("تعذر حذف صنف فارغ لا يملك حركات أو رصيداً.");
+    } finally {
+      AuthService.currentUser = previousUser;
+    }
+    results.push({ name, pass: true, detail: "نجح الاختبار" });
+  } catch (e) {
+    results.push({ name, pass: false, detail: e.message });
+  }
+  return results;
 };
 
 /* ============================================================================

@@ -137,7 +137,7 @@ test("finance money services round to cents and edited partner-loan repayments e
   assert.match(loanService, /amount > currentOutstanding \+ 0\.001/);
   assert.match(html, /V7\.14: الحركات المالية تقرّب للقرش وتعديل سداد قرض الشريك يحسب الرصيد دون ازدواج/);
   assert.match(smokeText, /x\.name\.includes\("الحركات المالية تقرّب للقرش وتعديل سداد قرض الشريك يحسب الرصيد دون ازدواج"\)/);
-  assert.ok(smokeText.includes("expect(allocationQa).toHaveLength(50)"));
+  assert.ok(smokeText.includes("expect(allocationQa).toHaveLength(51)"));
 });
 
 test("MWAC receipts offset prior negative quantity before valuing the remaining on-hand stock", () => {
@@ -150,7 +150,7 @@ test("MWAC receipts offset prior negative quantity before valuing the remaining 
   assert.match(engine, /remainingReceiptQty \* cost/);
   assert.match(html, /V7\.13: توريد المخزون يصحح الرصيد السالب التاريخي دون تضخيم MWAC/);
   assert.match(smokeText, /x\.name\.includes\("توريد المخزون يصحح الرصيد السالب التاريخي دون تضخيم MWAC"\)/);
-  assert.ok(smokeText.includes("expect(allocationQa).toHaveLength(50)"));
+  assert.ok(smokeText.includes("expect(allocationQa).toHaveLength(51)"));
 });
 
 test("exported management P&L declares that it is not a final accrual statement", () => {
@@ -211,7 +211,7 @@ test("refundable deposit QA covers direct, treasury and bank paths before the in
 
 test("Staging browser smoke selects refundable deposit routing QA and updates its expected scenario count", () => {
   assert.match(smokeText, /x\.name\.includes\("التأمين المسترد يعالج مسار الدفع المباشر والخزنة والبنك دون ازدواج"\)/);
-  assert.ok(smokeText.includes("expect(allocationQa).toHaveLength(50)"));
+  assert.ok(smokeText.includes("expect(allocationQa).toHaveLength(51)"));
 });
 
 test("refundable deposits are cash inflows; only withdrawals and capital returns are cash outflows", () => {
@@ -307,12 +307,12 @@ test("Balance Sheet QA verifies refundable deposit asset and partner loan liabil
 
 test("Staging browser smoke selects warehouse and negative-stock recovery QA", () => {
   assert.match(smokeText, /x\.name\.includes\("تقرير المخزون يطابق MWAC لكل مخزن وتقرير الربح يوضح طبيعته الإدارية"\)/);
-  assert.ok(smokeText.includes("expect(allocationQa).toHaveLength(50)"));
+  assert.ok(smokeText.includes("expect(allocationQa).toHaveLength(51)"));
 });
 
-test("Staging browser smoke selects multi-line purchase QA and expects 49 finance scenarios", () => {
+test("Staging browser smoke selects multi-line purchase QA and expects 51 finance scenarios", () => {
   assert.match(smokeText, /x\.name\.includes\("فاتورة شراء متعددة البنود وتعديلها يبدلان المخزون وحركة السداد دون ازدواج"\)/);
-  assert.ok(smokeText.includes("expect(allocationQa).toHaveLength(50)"));
+  assert.ok(smokeText.includes("expect(allocationQa).toHaveLength(51)"));
 });
 
 
@@ -336,7 +336,7 @@ test("direct partner payment method is outgoing-only and cannot be used to post 
 
   assert.match(html, /V7\.17 QA: direct partner funding is valid only for company outflows/);
   assert.ok(smokeText.includes('x.name.includes("V7.17: الدفع المباشر من الشريك يقتصر على المدفوعات الصادرة ولا يسجل تحصيلاً كزيادة رأس مال")'));
-  assert.ok(smokeText.includes("expect(allocationQa).toHaveLength(50)"));
+  assert.ok(smokeText.includes("expect(allocationQa).toHaveLength(51)"));
 });
 
 
@@ -360,4 +360,37 @@ test("linked transaction deletion screens display service errors without hiding 
     assert.ok(handler.includes('UI.toast(e.message || "' + fallback + '", "danger")'),
       "service failure must be shown to the user: " + marker);
   }
+});
+
+
+test("inventory item deletion is atomic and blocked while any stock or production history remains", () => {
+  const serviceStart = html.indexOf("deleteInventoryItem(itemId, db = window.DB)");
+  const serviceEnd = html.indexOf("saveParty(kind, data, db = window.DB)", serviceStart);
+  assert.ok(serviceStart >= 0 && serviceEnd > serviceStart, "atomic inventory item deletion service must exist");
+  const service = html.slice(serviceStart, serviceEnd);
+  for (const marker of [
+    'AuthService.assert("delete", "warehouses")',
+    'this.runAtomic(',
+    '(d.purchases || []).some',
+    '(d.stockTx || []).some',
+    '(d.stockTransfers || []).some',
+    '(d.inventoryBatches || []).some',
+    '(d.cycles || []).some',
+    'log.feedItemId === itemId',
+    'item.openingQty',
+    'لا يمكن حذف الصنف لارتباطه',
+    'd.items = (d.items || []).filter'
+  ]) assert.ok(service.includes(marker), "missing inventory deletion safeguard: " + marker);
+
+  const uiStart = html.indexOf("Views._deleteItem = function(itemId)");
+  const uiEnd = html.indexOf("\n};", uiStart);
+  assert.ok(uiStart >= 0 && uiEnd > uiStart, "inventory item delete UI must exist");
+  const ui = html.slice(uiStart, uiEnd);
+  assert.match(ui, /TxService\.deleteInventoryItem\(itemId\)/);
+  assert.doesNotMatch(ui, /DB\.items\s*=|StorageEngine\.save\(DB\)/);
+  assert.match(ui, /catch\s*\(e\)/);
+  assert.match(ui, /UI\.toast\(e\.message\s*\|\|.*?,\s*"danger"\)/);
+  assert.match(html, /V7\.18 QA: preserve inventory items with transaction or production history/);
+  assert.ok(smokeText.includes('x.name.includes("V7.18: منع حذف صنف مرتبط بحركات المخزون أو الدورة أو التشغيلات")'));
+  assert.ok(smokeText.includes("expect(allocationQa).toHaveLength(51)"));
 });
