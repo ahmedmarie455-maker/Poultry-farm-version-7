@@ -7300,8 +7300,14 @@ const QAEngine = {
     await test("1. تشفير PBKDF2/SHA-256 وتحويل الأرقام العربية", async () => {
       assert(Utils.toEnDigits("١٢٣٤") === "1234", "فشل تحويل الأرقام العربية");
       const h = await CryptoHelper.hashPassword("١٢٣٤");
-      const ok = await CryptoHelper.verifyPassword("1234", { passwordHash: h.hash, passwordSalt: h.salt, passwordAlgo: h.algo });
+      assert(h.iterations === 600000, "كلمة المرور الجديدة لا تستخدم 600,000 دورة PBKDF2");
+      const ok = await CryptoHelper.verifyPassword("1234", { passwordHash: h.hash, passwordSalt: h.salt, passwordAlgo: h.algo, passwordIterations: h.iterations });
       assert(ok, "فشل التحقق من كلمة المرور المشفرة");
+      const legacyHash = await CryptoHelper.hashPassword("legacy-passphrase", undefined, 15000);
+      const legacyPbkdf2Ok = await CryptoHelper.verifyPassword("legacy-passphrase", {
+        passwordHash: legacyHash.hash, passwordSalt: legacyHash.salt, passwordAlgo: "pbkdf2", passwordIterations: 15000
+      });
+      assert(legacyPbkdf2Ok, "فشل التوافق مع تجزئات PBKDF2 القديمة ذات 15,000 دورة");
       const legacyOk = await CryptoHelper.verifyPassword("١٢٣٤", { password: "1234" });
       assert(legacyOk, "فشل التوافق مع كلمات المرور النصية القديمة");
     });
