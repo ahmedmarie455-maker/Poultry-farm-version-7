@@ -365,3 +365,32 @@ Latest test head: `cec36045a0945c0d8774a025f690f706b36bd2f5`.
 The earlier failed browser runs #954/#955 correctly exposed the duplicate-renderNav issue; the active override was fixed in commit `4c97761d5ef28b0bac5e7b230ea0b47fa93a6509`. Corrected exact-head Push/PR runs #959/#961 then passed, followed by the stronger role-mapping regression on #966/#967.
 
 Production remains unchanged. PR #7 remains Draft/Open/Unmerged. Persistent Staging farm/shed/cycle records and actual authenticated write acceptance remain separate open gates.
+
+
+## 17. Fresh Production versus Staging cycle-start and shed-grant comparison — 8 December 2026
+
+A fresh read-only comparison confirms the Production drift remains present and has not been changed:
+
+| Behavior / privilege | Production | Staging |
+|---|---|---|
+| Function search_path | `public, private` | `pg_catalog, auth, pg_temp` |
+| Enforce actual date >= planned_start_date | No | Yes |
+| Require positive registered shed capacity | No; NULL capacity bypasses the limit | Yes |
+| Reject actual birds above current capacity | Yes, when capacity is non-NULL | Yes |
+| Authenticated EXECUTE on start RPC | Yes | Yes |
+| anon / PUBLIC EXECUTE | No / No | No / No |
+| Authenticated table-wide UPDATE on sheds | Yes | No |
+| Authenticated UPDATE on capacity_birds | Yes | Yes |
+| Authenticated UPDATE on shed name / organization_id | Yes | No |
+
+Production's existing data is not empty. The current cycle remains `CYCLE 1 / 2026`, status `planned`, planned date `2026-12-03`, planned birds 2,500, actual birds not yet recorded. Its assigned shed `SHED-01` currently has capacity 10,000. This data is compatible with the Staging positive-capacity requirement, but no Production cycle start was attempted.
+
+### Production release implications
+
+- The current Production function still permits an actual stocking date earlier than the planned date and permits a cycle with NULL shed capacity to start without an upper bound. Its body also retains the older `public, private` search_path.
+- Production still grants authenticated users table-wide UPDATE on sheds, unlike Staging's capacity-only column grant.
+- The corrective Staging migrations already in the repository address these function and privilege differences, but they have **not** been applied to Production.
+- Production has 9 migration ledger entries; Staging has 29. The 20 Staging-only migrations require ordered dependency review, a verified restorable Production backup, Production-like rehearsal, authenticated role-matrix tests, and explicit release/cutover approval.
+- Do not run `supabase db push`, do not apply individual migrations to Production opportunistically, and do not update Production function bodies or grants directly.
+
+No Production schema, data, function, grant, RLS, Auth, or setting was modified during this audit.
