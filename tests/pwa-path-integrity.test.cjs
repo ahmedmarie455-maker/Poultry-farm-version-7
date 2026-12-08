@@ -20,9 +20,9 @@ test("Personal Farm root and cloud Staging intentionally use separate app shells
   const rootHtml = fs.readFileSync("index.html", "utf8");
   const stagingHtml = fs.readFileSync("staging/index.html", "utf8");
   assert.match(rootHtml, /const MAR3Y_BACKEND = "local"/);
-  assert.doesNotMatch(rootHtml, /cdn\\.jsdelivr\\.net\\/npm\\/@supabase\\/supabase-js/);
+  assert.ok(!rootHtml.includes("cdn.jsdelivr.net/npm/@supabase/supabase-js"));
   assert.match(stagingHtml, /get\("backend"\) === "staging"/);
-  assert.match(stagingHtml, /cdn\\.jsdelivr\\.net\\/npm\\/@supabase\\/supabase-js/);
+  assert.ok(stagingHtml.includes("cdn.jsdelivr.net/npm/@supabase/supabase-js"));
   assert.ok(rootHtml.includes("navigator.serviceWorker.register('./sw.js', { scope: './' })"));
   assert.ok(stagingHtml.includes("navigator.serviceWorker.register('./sw.js', { scope: './' })"));
   for (const [rootPath, stagingPath] of mirrors) {
