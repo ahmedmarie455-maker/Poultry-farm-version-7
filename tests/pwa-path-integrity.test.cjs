@@ -61,7 +61,7 @@ test("PWA launcher and browser icons use the approved Ahmed Marei signature artw
   assert.ok(!html.includes("icons/icon-512.png"));
   assert.ok(!html.includes("icons/favicon-32.png"));
   const worker = fs.readFileSync("sw.js", "utf8");
-  assert.match(worker, /CACHE_VERSION\s*=\s*['"]mar3y-erp-v30['"]/);
+  assert.match(worker, /CACHE_VERSION\s*=\s*['"]mar3y-erp-v31['"]/);
   assert.ok(worker.includes("./icons/mar3y-logo.svg"));
   assert.ok(worker.includes("./icons/apple-touch-icon.png"));
   assert.ok(!worker.includes("icons/icon-192.png"));
