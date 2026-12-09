@@ -5912,15 +5912,12 @@ Views.partners = function() {
       <div class="kpi-card warning"><div class="kpi-label">تأمينات مستردة / مسحوبات</div><div class="kpi-value num">${Utils.fmtMoney(sum.totalDeposits)}</div><div class="kpi-sub">مسحوبات: ${Utils.fmtMoney(sum.totalDrawings)}</div></div>
     </div>
 
-    <div class="v5-inline-note" style="margin:0 0 14px"><strong>إجمالي الملكية المسجل: ${sum.totalOwnershipPct}%</strong> · ${sum.totalOwnershipPct > 100 ? "هناك تجاوز في البيانات القديمة؛ راجع نسب الملكية." : sum.totalOwnershipPct < 99.99 ? `متبقي ${Utils.round(100-sum.totalOwnershipPct,2)}% غير موزع أو غير مسجل.` : "تم توزيع الملكية بالكامل."}<br/><strong>إجمالي توزيع الأرباح المحسوب: ${sum.totalProfitSharePct}%</strong> · ${Math.abs(sum.profitShareRemainingPct) < 0.01 ? "التوزيع مكتمل." : sum.profitShareRemainingPct > 0 ? `هناك ${sum.profitShareRemainingPct}% غير موزعة؛ تحقق من إعدادات الشركاء.` : `هناك تجاوز قدره ${Math.abs(sum.profitShareRemainingPct)}%؛ راجع النسب المحددة.`}<br/>الملكية مستقلة عن توزيع الأرباح. نسبة الربح الفارغة تُوزّع آلياً على أساس المساهمة الرأسمالية بعد خصم النسب المحددة يدوياً. لا تُعتبر النسب القانونية أو التعاقدية محسومة إلا بعد اعتمادها في اتفاق الشركاء.</div>
+    <div class="v5-inline-note" style="margin:0 0 14px"><strong>إجمالي الملكية المسجل: ${sum.totalOwnershipPct}%</strong> · ${sum.totalOwnershipPct > 100 ? "هناك تجاوز في البيانات القديمة؛ راجع نسب الملكية." : sum.totalOwnershipPct < 99.99 ? `متبقي ${Utils.round(100-sum.totalOwnershipPct,2)}% غير موزع أو غير مسجل.` : "تم توزيع الملكية بالكامل."}<br/><strong>إجمالي توزيع الأرباح المحسوب: ${sum.totalProfitSharePct}%</strong> · ${Math.abs(sum.profitShareRemainingPct) < 0.01 ? "التوزيع مكتمل." : sum.profitShareRemainingPct > 0 ? `هناك ${sum.profitShareRemainingPct}% غير موزعة؛ تحقق من إعدادات الشركاء.` : `هناك تجاوز قدره ${Math.abs(sum.profitShareRemainingPct)}%؛ راجع النسب المحددة.`}<br/>الملكية القانونية مستقلة عن توزيع أرباح الدورة. التوزيع الفعلي يعتمد على رأس المال غير المسترد عند الإغلاق، ويشمل مساهمات التشغيل والتأسيس والتأمينات الممولة من الشركاء بعد خصم ردود رأس المال. نسب الأرباح اليدوية القديمة لا تؤثر في الحساب. يجب أن يتوافق هذا الأساس مع اتفاق الشركاء المعتمد، وتُحتسب نسبة الإدارة بصورة منفصلة وفق إعداد الدورة.</div>
     <div class="card">
       <div class="card-header">
         <div class="card-title">👥 هيكل الشراكة وتوزيع الأرباح</div>
         <div class="toolbar-filters">
-          <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;cursor:pointer">
-            <input type="checkbox" ${sum.includeCapex ? "checked" : ""} onchange="DB.settings.includeCapexInShare=this.checked; StorageEngine.save(DB); App.render()" />
-            إدخال التأسيس (CAPEX) في نسبة الربح
-          </label>
+          <span style="font-size:12.5px;color:var(--text-muted)">تدخل مساهمات التأسيس (CAPEX) تلقائيًا ضمن أساس رأس المال.</span>
           ${canAdd ? `<button class="btn btn-secondary btn-sm" onclick="Views._openPartnerTxModal()">+ حركة شريك</button>` : ""}
           ${canAdd ? `<button class="btn btn-primary btn-sm" onclick="Views._openPartnerModal()">+ شريك جديد</button>` : ""}
         </div>
