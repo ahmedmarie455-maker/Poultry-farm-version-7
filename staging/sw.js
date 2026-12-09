@@ -1,5 +1,5 @@
 /* Isolated Staging PWA worker. Never clears the Production cache namespace. */
-const CACHE_VERSION = 'mar3y-staging-erp-v6';
+const CACHE_VERSION = 'mar3y-staging-erp-v7';
 const APP_SHELL = [
   './',
   './index.html',
@@ -9,7 +9,8 @@ const APP_SHELL = [
   './js/cloud-migration-planner.js',
   './js/partner-allocation-engine.js',
   './icons/mar3y-logo.svg',
-  './icons/apple-touch-icon.png'
+  './icons/apple-touch-icon.png',
+  './icons/mar3y-pwa.svg'
 ];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_VERSION).then(cache => cache.addAll(APP_SHELL)).then(() => self.skipWaiting()));
