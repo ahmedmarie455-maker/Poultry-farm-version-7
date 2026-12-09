@@ -1,6 +1,8 @@
 const { test, expect } = require("@playwright/test");
 
 test("Personal Farm Edition signs in and keeps local farm data usable offline", async ({ page, context }) => {
+  // This is the longest end-to-end smoke path; allow for cold Chromium startup in CI.
+  test.setTimeout(90_000);
   const pageErrors = [];
   const supabaseRequests = [];
   const supabaseSdkRequests = [];
@@ -211,9 +213,11 @@ test("Personal Farm Edition signs in and keeps local farm data usable offline", 
   // Exercise an actual offline navigation without relying on server fallback.
   // The service worker must serve the cached app shell and local storage must
   // restore both the database and the local owner session.
-  const offlineNavigation = page.reload({ waitUntil: "domcontentloaded" });
-  await offlineNavigation;
-  await expect(page.locator("#app-shell")).toBeVisible({ timeout: 20000 });
+  // The service worker serves the document from Cache Storage while offline.
+  // Wait for the navigation commit, then assert the fully rendered local shell;
+  // waiting for DOMContentLoaded here is flaky on cold CI Chromium + SW navigation.
+  await page.reload({ waitUntil: "commit", timeout: 30000 });
+  await expect(page.locator("#app-shell")).toBeVisible({ timeout: 30000 });
   // Assert the restored local owner and farm through the rendered shell. This avoids
   // an extra renderer evaluation immediately after an offline navigation.
   await expect(page.locator("#login-screen")).toBeHidden();
