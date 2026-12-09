@@ -337,3 +337,74 @@ test("Personal Farm preserves a corrupt local database for recovery", async ({ p
     noDefaultOwnerCreated: true
   });
 });
+
+test("Personal Farm rejects malformed Drive restore payloads before local snapshot or database replacement", async ({ page }) => {
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await expect(page.locator("#local-owner-setup")).toBeVisible();
+  await page.locator("#local-owner-name").fill("Backup Guard QA Owner");
+  await page.locator("#local-owner-username").fill("backupqa");
+  await page.locator("#local-owner-password").fill("Mar3yBackupGuard#2026");
+  await page.locator("#local-owner-confirm").fill("Mar3yBackupGuard#2026");
+  await page.locator("#btn-create-local-owner").click();
+  await expect(page.locator("#app-shell")).toBeVisible();
+
+  const cases = [
+    { label:"missing revision", backup:{ settings:{ farmName:"MALFORMED MISSING REVISION" } } },
+    { label:"string revision", backup:{ settings:{ farmName:"MALFORMED STRING REVISION" }, _lastSavedAt:"9000" } },
+    { label:"null revision", backup:{ settings:{ farmName:"MALFORMED NULL REVISION" }, _lastSavedAt:null } },
+    { label:"zero revision", backup:{ settings:{ farmName:"MALFORMED ZERO REVISION" }, _lastSavedAt:0 } },
+    { label:"negative revision", backup:{ settings:{ farmName:"MALFORMED NEGATIVE REVISION" }, _lastSavedAt:-1 } },
+    { label:"unsafe revision", backup:{ settings:{ farmName:"MALFORMED UNSAFE REVISION" }, _lastSavedAt:Number.MAX_SAFE_INTEGER + 1 } },
+    { label:"array settings", backup:{ settings:[], _lastSavedAt:9000 } }
+  ];
+  const result = await page.evaluate(async scenarios => {
+    DB.settings.cloudWebhookUrl = "https://apps-script.invalid/backup";
+    DB.settings.cloudBackupToken = "test-backup-token-that-is-not-real";
+    DB.settings.farmName = "Local Farm Must Survive Restore Rejection";
+    if (!StorageEngine.save(DB, { skipCloud:true })) throw new Error("Could not persist local baseline");
+    const baselineDb = JSON.stringify(DB);
+    const baselineStorage = localStorage.getItem(STORAGE_KEY);
+    const originalFetch = window.fetch;
+    const originalSaveSnapshot = StorageEngine.saveSnapshot;
+    let snapshotCalls = 0;
+    StorageEngine.saveSnapshot = function() {
+      snapshotCalls++;
+      return originalSaveSnapshot.apply(this, arguments);
+    };
+    const outcomes = [];
+    try {
+      for (const scenario of scenarios) {
+        window.fetch = async () => ({
+          ok:true,
+          json:async () => ({ ok:true, backup:scenario.backup })
+        });
+        const restored = await CloudSync.pull(true);
+        outcomes.push({
+          label:scenario.label,
+          restored,
+          localDbUnchanged:JSON.stringify(DB) === baselineDb,
+          persistedDbUnchanged:localStorage.getItem(STORAGE_KEY) === baselineStorage
+        });
+      }
+    } finally {
+      window.fetch = originalFetch;
+      StorageEngine.saveSnapshot = originalSaveSnapshot;
+    }
+    return {
+      outcomes,
+      snapshotCalls,
+      finalDbUnchanged:JSON.stringify(DB) === baselineDb,
+      finalPersistedDbUnchanged:localStorage.getItem(STORAGE_KEY) === baselineStorage
+    };
+  }, cases);
+
+  expect(result.outcomes).toHaveLength(7);
+  expect(result.outcomes.every(item =>
+    item.restored === false &&
+    item.localDbUnchanged &&
+    item.persistedDbUnchanged
+  )).toBe(true);
+  expect(result.snapshotCalls).toBe(0);
+  expect(result.finalDbUnchanged).toBe(true);
+  expect(result.finalPersistedDbUnchanged).toBe(true);
+});
