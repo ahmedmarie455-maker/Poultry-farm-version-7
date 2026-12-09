@@ -35,6 +35,9 @@ The script stores up to 30 timestamped backup files in the **Mar3y ERP Backups**
 - On a clean device, create its local owner account before restoring and use the same username as the source device if you want that local credential to be retained. Custom accounts that have no matching local credential are restored disabled and must be recreated/reset by the administrator.
 - The shared token is stored in the device's local app settings. Anyone with full access to browser/device storage may be able to retrieve it. This bridge is a simple private backup transport, not enterprise-grade identity or concurrent multi-user authorization.
 - A backup is successful only when Apps Script returns a successful JSON response. If the browser blocks access to the Apps Script response, do not treat the upload as successful.
+
+- Restore refuses malformed JSON, invalid settings payloads, or a missing/non-numeric/non-positive/unsafe `_lastSavedAt` revision. It returns an error instead of treating a damaged snapshot as revision zero or silently falling back to an older file.
+- The ERP independently validates the restored revision and settings before creating a pre-restore snapshot or writing to LocalStorage. This client-side guard protects local farm data even if a deployed bridge is older or returns a malformed response.
 - Restore should be rehearsed on a clean second device before relying on it for the only copy of farm data.
 
 ## Changes to the Apps Script
