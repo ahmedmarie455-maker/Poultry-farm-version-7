@@ -294,6 +294,10 @@ test("Personal Farm Edition signs in and keeps local farm data usable offline", 
   expect(supabaseSdkRequests).toEqual([]);
   expect(pageErrors).toEqual([]);
 
+  // Database-corruption recovery is independent from the offline-navigation test above.
+  // Re-enable network before the final reload so this assertion tests storage recovery,
+  // not a browser navigation waiting on an offline service-worker lifecycle event.
+  await context.setOffline(false);
   // A corrupt local database must never be silently replaced by an empty default DB.
   const corruptRaw = "{deliberately-corrupt-local-db";
   await page.evaluate(raw => localStorage.setItem(STORAGE_KEY, raw), corruptRaw);
