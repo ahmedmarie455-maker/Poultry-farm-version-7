@@ -51,14 +51,26 @@ The desired simpler architecture is implemented in the integration candidate:
 - The local cycle form displays planned count, actual placed count and current capacity. Updating capacity after expansion affects future cycle starts; it does not rewrite old cycle counts.
 - The local mode keeps the existing visual design and does not add new reports or SaaS functionality.
 
-## 5. Validation already completed on the current code candidate
+## 5. Validation completed on the current integration candidate — 9 December 2026
 
-**Validated code/test commit:** `6d22ff9fec9a76624789b443db71825640aa696f`
+**Validated code/test commit:** `776c8d73c8aa76106376b709607bcbbd144fd37f`
 
-- Exact-head PR CI #1044 passed: 98/98 Node/Supabase/migration tests, 0 failures; 3/3 Chromium browser smoke tests passed.
-- The Personal Farm browser smoke test verified first-use local owner setup, local password hashing, no Supabase SDK/Auth requests, local sign-out/sign-in, partner management-fee/profit allocation, backup-restore owner identity merging, local shed-capacity enforcement, planned-versus-actual bird counts, local persistence after reload, and reopening the PWA while offline.
-- The isolated Staging browser checks remain in the suite.
-- Automated browser checks do not replace the final Android PWA test or a live Google Drive backup/restore rehearsal.
+Both CI workflows passed on this exact head:
+- Push CI #1081: https://github.com/ahmedmarie455-maker/Poultry-farm-version-7/actions/runs/48267396655
+- PR CI #1082: https://github.com/ahmedmarie455-maker/Poultry-farm-version-7/actions/runs/48267404446
+- Each workflow passed all static validation, migration-history checks, Node regression suites, and 5/5 Chromium browser tests.
+
+The browser regression coverage includes:
+- First-use local owner setup, PBKDF2 password hashing, local sign-in/sign-out, and no default owner credentials.
+- Local database persistence after reload and PWA reopening while offline; the rendered farm and owner remain available without Supabase SDK/network dependency.
+- 53 finance/farm QA regression scenarios executed against the Personal Farm local backend, including partner capital allocation, management fee/profit allocation, MWAC inventory, purchase/sales and cash/bank effects, cycle-close protections, and reports.
+- Simulated localStorage quota failure with rollback to the last committed in-memory/database state.
+- Corrupt local database protection: original bytes and a protected copy are retained, a stale session is not trusted, and no empty default database or owner silently replaces it.
+- Separate Staging browser smoke tests remain passing.
+
+PWA integrity tests also confirm that the root manifest and browser/Apple icon references use the approved Ahmed Marei signature artwork, and root/Staging service-worker caches remain separate.
+
+Automated checks do not replace the final live Google Drive upload/restore rehearsal, real Android PWA test, or owner-led financial walkthrough listed below.
 
 ## 6. Minimum remaining release gates
 
