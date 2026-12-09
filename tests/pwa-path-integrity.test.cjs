@@ -45,7 +45,10 @@ test("Personal Farm root and cloud Staging intentionally use separate app shells
 
 test("PWA launcher and browser icons use the approved Ahmed Marei signature artwork", () => {
   const manifest = JSON.parse(fs.readFileSync("manifest.webmanifest", "utf8"));
-  assert.deepEqual(manifest.icons, [{ src: "./icons/mar3y-logo.svg", sizes: "any", type: "image/svg+xml", purpose: "any" }]);
+  assert.deepEqual(manifest.icons, [
+    { src: "./icons/apple-touch-icon.png", sizes: "180x180", type: "image/png", purpose: "any" },
+    { src: "./icons/mar3y-logo.svg", sizes: "any", type: "image/svg+xml", purpose: "any" }
+  ]);
   const svg = fs.readFileSync("icons/mar3y-logo.svg", "utf8");
   assert.match(svg, /href="\.\/apple-touch-icon\.png"/);
   const apple = fs.readFileSync("icons/apple-touch-icon.png");
