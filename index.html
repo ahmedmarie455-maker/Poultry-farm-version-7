@@ -7363,7 +7363,7 @@ const QAEngine = {
       const mock = createDefaultDB();
       mock.items.push({ id: "I1", code: "F1", name: "بادي", category: "أعلاف", unit: "كيلو", qty: 0, unitCost: 0, minQty: 100, warehouseId: "WH-1" });
       const savedUser = AuthService.currentUser;
-      AuthService.currentUser = mock.users[0];
+      AuthService.currentUser = QAEngine._ensureTestAdmin(mock);
       try {
         TxService.savePurchase({ date: "2026-11-01", items: [{ itemId: "I1", qty: 1000, unitPrice: 20 }], paid: 20000, paymentMethod: "نقدي (خزنة)" }, mock);
         TxService.savePurchase({ date: "2026-11-05", items: [{ itemId: "I1", qty: 1000, unitPrice: 30 }], paid: 30000, paymentMethod: "نقدي (خزنة)" }, mock);
@@ -7385,7 +7385,7 @@ const QAEngine = {
         { id: "P3", name: "Manager", manualPct: 25 }
       ];
       const savedUser = AuthService.currentUser;
-      AuthService.currentUser = mock.users[0];
+      AuthService.currentUser = QAEngine._ensureTestAdmin(mock);
       try {
         TxService.saveExpense({ date: "2026-11-01", category: "إيجار المزرعة", description: "Rent", amount: 60000, isCapex: true, paymentMethod: "دفع مباشر من شريك", partnerId: "P1" }, mock);
         TxService.saveExpense({ date: "2026-11-01", category: "إيجار المزرعة", description: "Rent", amount: 40000, isCapex: true, paymentMethod: "دفع مباشر من شريك", partnerId: "P2" }, mock);
@@ -8602,12 +8602,12 @@ QAEngine.runAll=async function(){
   });
   await test("V7: التحويل لا يغير إجمالي كمية الصنف",async()=>{
     const db=createDefaultDB(); db.items=[{id:"I",name:"Feed",qty:0,unitCost:0,warehouseId:"WH-1"}]; db.stockTx=[{id:"S",itemId:"I",warehouseId:"WH-1",date:"2026-01-01",direction:"in",qty:100,unitCost:10}];
-    const user=AuthService.currentUser; AuthService.currentUser=db.users[0];
+    const user=AuthService.currentUser; AuthService.currentUser=QAEngine._ensureTestAdmin(db);
     try{TxService.transferStock({itemId:"I",fromWarehouseId:"WH-1",toWarehouseId:"WH-2",qty:30,date:"2026-01-02"},db); const a=InventoryEngine.getWarehouseBalance("I","WH-1",db),b=InventoryEngine.getWarehouseBalance("I","WH-2",db); assert(a.qty===70&&b.qty===30,"أرصدة التحويل خاطئة");}
     finally{AuthService.currentUser=user;}
   });
   await test("V7: منع تحويل مخزني يتجاوز رصيد المصدر",async()=>{
-    const db=createDefaultDB(); db.items=[{id:"I",name:"Feed",qty:0,unitCost:0,warehouseId:"WH-1"}]; db.stockTx=[{id:"S",itemId:"I",warehouseId:"WH-1",date:"2026-01-01",direction:"in",qty:10,unitCost:10}]; const user=AuthService.currentUser; AuthService.currentUser=db.users[0];
+    const db=createDefaultDB(); db.items=[{id:"I",name:"Feed",qty:0,unitCost:0,warehouseId:"WH-1"}]; db.stockTx=[{id:"S",itemId:"I",warehouseId:"WH-1",date:"2026-01-01",direction:"in",qty:10,unitCost:10}]; const user=AuthService.currentUser; AuthService.currentUser=QAEngine._ensureTestAdmin(db);
     try{let failed=false;try{TxService.transferStock({itemId:"I",fromWarehouseId:"WH-1",toWarehouseId:"WH-2",qty:11},db);}catch(e){failed=true;}assert(failed,"تم السماح بتحويل أكبر من الرصيد");}finally{AuthService.currentUser=user;}
   });
   await test("V7: سحب الأرباح لا يخفض أساس رأس المال",async()=>{
@@ -8620,11 +8620,11 @@ QAEngine.runAll=async function(){
     const a={cost:12000,salvageValue:0,usefulLifeMonths:12,acquisitionDate:"2026-01-01"}; const d=AssetEngine.getDepreciation(a,"2026-06-30");assert(d.accumulatedDepreciation>=5000&&d.accumulatedDepreciation<=6000,"قيمة الإهلاك غير منطقية");
   });
   await test("V7: منع بيع طيور أكثر من رصيد الدورة",async()=>{
-    const db=createDefaultDB(),prior=AuthService.currentUser; db.cycles=[{id:"C",name:"Cycle",startDate:"2026-01-01",initialCount:10,status:"نشطة",locked:false,logs:[]}]; AuthService.currentUser=db.users[0];
+    const db=createDefaultDB(),prior=AuthService.currentUser; db.cycles=[{id:"C",name:"Cycle",startDate:"2026-01-01",initialCount:10,status:"نشطة",locked:false,logs:[]}]; AuthService.currentUser=QAEngine._ensureTestAdmin(db);
     try{let failed=false;try{TxService.saveSale({cycleId:"C",birdsCount:11,totalWeightKg:22,pricePerKg:70},db);}catch(e){failed=true;}assert(failed,"تم السماح ببيع 11 طائراً من رصيد 10");}finally{AuthService.currentUser=prior;}
   });
   await test("V7: منع النافق الزائد واليومية المكررة",async()=>{
-    const db=createDefaultDB(),prior=AuthService.currentUser; db.cycles=[{id:"C",name:"Cycle",startDate:"2026-01-01",initialCount:10,status:"نشطة",locked:false,logs:[]}]; AuthService.currentUser=db.users[0];
+    const db=createDefaultDB(),prior=AuthService.currentUser; db.cycles=[{id:"C",name:"Cycle",startDate:"2026-01-01",initialCount:10,status:"نشطة",locked:false,logs:[]}]; AuthService.currentUser=QAEngine._ensureTestAdmin(db);
     try{let excess=false;try{TxService.saveDailyLog("C",{date:Utils.today(),mortality:11,feedKg:0},db);}catch(e){excess=true;}assert(excess,"تم قبول نافق أكبر من القطيع"); db.cycles[0].logs.push({id:"EXISTING",date:Utils.today(),mortality:0,feedKg:0}); let duplicate=false;try{TxService.saveDailyLog("C",{date:Utils.today(),mortality:0,feedKg:0},db);}catch(e){duplicate=true;}assert(duplicate,"تم قبول يومية مكررة");}finally{AuthService.currentUser=prior;}
   });
   await test("V7: السحب الرأسمالي العام يقلل أساس المساهمة",async()=>{
@@ -8640,7 +8640,7 @@ QAEngine.runAll = async function() {
   const test = async (name, fn) => { try { await fn(); results.push({name, pass:true, detail:"نجح الاختبار"}); } catch(e) { results.push({name, pass:false, detail:e.message}); } };
   const assert = (condition, message) => { if (!condition) throw new Error(message); };
   const near = (a,b,msg) => assert(Math.abs(Number(a)-Number(b)) < 0.01, `${msg}: المتوقع ${b} / الفعلي ${a}`);
-  const withAdmin = async (fn) => { const prior=AuthService.currentUser; const db=createDefaultDB(); AuthService.currentUser=db.users[0]; try { await fn(db); } finally { AuthService.currentUser=prior; } };
+  const withAdmin = async (fn) => { const prior=AuthService.currentUser; const db=createDefaultDB(); AuthService.currentUser=QAEngine._ensureTestAdmin(db); try { await fn(db); } finally { AuthService.currentUser=prior; } };
 
   await test("V7.5: زيادة رأس المال لا تغيّر نسبة الملكية أو تخلطها بحصة الأرباح", async()=>withAdmin(async db=>{
     db.partners=[{id:"P1",name:"Partner 1",ownershipPct:50,profitSharePct:40}];
@@ -9546,12 +9546,12 @@ QAEngine.runAll=async function(){
   const assert=(c,m)=>{if(!c)throw new Error(m);};
   await add("V7.2: حذف فاتورة شراء يحافظ على الرصيد الافتتاحي",async()=>{
     const db=createDefaultDB();db.items=[{id:"OPEN-1",name:"Feed",qty:40,unitCost:12,openingQty:40,openingUnitCost:12,warehouseId:"WH-1"}];
-    const prior=AuthService.currentUser;AuthService.currentUser=db.users[0];
+    const prior=AuthService.currentUser;AuthService.currentUser=QAEngine._ensureTestAdmin(db);
     try{db.suppliers=[{id:"QA-SUPPLIER",name:"QA Supplier"}];const p=TxService.savePurchase({date:"2026-01-01",supplierId:"QA-SUPPLIER",items:[{itemId:"OPEN-1",qty:60,unitPrice:18}],paid:0},db);assert(db.items[0].qty===100,"لم يجمع الرصيد الافتتاحي مع المشتريات");TxService.deletePurchase(p.id,db);assert(db.items[0].qty===40,"لم يرجع الرصيد إلى الرصيد الافتتاحي بعد الحذف");}finally{AuthService.currentUser=prior;}
   });
   await add("V7.2: حذف فاتورة شراء دون رصيد افتتاحي يعيد الصفر",async()=>{
     const db=createDefaultDB();db.items=[{id:"ZERO-1",name:"Feed",qty:0,unitCost:0,openingQty:0,openingUnitCost:0,warehouseId:"WH-1"}];
-    const prior=AuthService.currentUser;AuthService.currentUser=db.users[0];
+    const prior=AuthService.currentUser;AuthService.currentUser=QAEngine._ensureTestAdmin(db);
     try{db.suppliers=[{id:"QA-SUPPLIER",name:"QA Supplier"}];const p=TxService.savePurchase({date:"2026-01-01",supplierId:"QA-SUPPLIER",items:[{itemId:"ZERO-1",qty:75,unitPrice:20}],paid:0},db);assert(db.items[0].qty===75,"لم يتم تسجيل كمية المشتريات");TxService.deletePurchase(p.id,db);assert(db.items[0].qty===0,"لم يعد الرصيد إلى الصفر بعد حذف الفاتورة");}finally{AuthService.currentUser=prior;}
   });
   await add("V7.2: الرصيد الافتتاحي يستمر مع الوارد والصادر",async()=>{
@@ -9566,7 +9566,7 @@ QAEngine.runAll=async function(){
     const db=createDefaultDB();db.items=[{id:"I",name:"Feed",qty:0,unitCost:0,warehouseId:"WH-1"}];db.inventoryBatches=[{id:"B",itemId:"I",warehouseId:"WH-1",batchNo:"LOT-1",expiryDate:"2027-01-01",receivedDate:"2026-01-01",unitCost:10}];db.stockTx=[{id:"IN",batchId:"B",date:"2026-01-01",itemId:"I",warehouseId:"WH-1",direction:"in",qty:50,unitCost:10},{id:"TO",transferId:"T",date:"2026-01-02",timestamp:1,itemId:"I",warehouseId:"WH-1",direction:"out",qty:15},{id:"TI",transferId:"T",date:"2026-01-02",timestamp:1,itemId:"I",warehouseId:"WH-2",direction:"in",qty:15}];db.stockTransfers=[{id:"T",itemId:"I",fromWarehouseId:"WH-1",toWarehouseId:"WH-2",qty:15,date:"2026-01-02"}];const l=InventoryBatchEngine.getLedger(db);const dst=l.lots.find(x=>x.warehouseId==="WH-2"&&x.id==="B");assert(dst&&dst.remainingQty===15,"بيانات التشغيلة لم تنتقل مع التحويل");
   });
   await add("V7.1: واجهات العمل الخمس تحتوي مساحات منفصلة",async()=>{
-    const prior=window.DB,priorUser=AuthService.currentUser;const db=createDefaultDB();db.users[0].permissions.sections=[...ALL_SECTIONS];window.DB=db;AuthService.currentUser=db.users[0];
+    const prior=window.DB,priorUser=AuthService.currentUser;const db=createDefaultDB();QAEngine._ensureTestAdmin(db).permissions.sections=[...ALL_SECTIONS];window.DB=db;AuthService.currentUser=QAEngine._ensureTestAdmin(db);
     try{const checks=[["dashboard",Views.dashboard(),"EXECUTIVE COMMAND CENTER"],["cycles",Views.cycles(),"v71-production"],["warehouses",Views.warehouses(),"v71-warehouse"],["accounts",Views.accounts(),"v71-finance"],["partners",Views.partners(),"v71-partners"]];for(const [n,h,marker] of checks)assert(h.includes(marker),`واجهة ${n} لم تُعرض بالتصميم الجديد`);}finally{window.DB=prior;AuthService.currentUser=priorUser;}
   });
   return results;
@@ -10064,7 +10064,7 @@ QAEngine.runAll = async function() {
   await add("V7.5: منع تسجيل حركات مالية ومخزنية بتاريخ مستقبلي", async()=>{
     const priorUser=AuthService.currentUser;
     const db=createDefaultDB();
-    AuthService.currentUser=db.users[0];
+    AuthService.currentUser=QAEngine._ensureTestAdmin(db);
     try {
     const tomorrow=new Date(); tomorrow.setDate(tomorrow.getDate()+1);
     const futureDate=[tomorrow.getFullYear(),String(tomorrow.getMonth()+1).padStart(2,"0"),String(tomorrow.getDate()).padStart(2,"0")].join("-");
@@ -10155,7 +10155,7 @@ QAEngine.runAll = async function() {
     const priorUser=AuthService.currentUser;
     const db=blankFinanceDB();
     db.users=createDefaultDB().users;
-    AuthService.currentUser=db.users[0];
+    AuthService.currentUser=QAEngine._ensureTestAdmin(db);
     try {
       db.suppliers=[
         {id:"SUP-HISTORY",name:"مورد له تاريخ",openingBalance:0},
@@ -10187,7 +10187,7 @@ QAEngine.runAll = async function() {
   await add("V7.5: تكلفة MWAC تحترم ترتيب الوارد والصرف في نفس اليوم", async()=>{
     const priorUser=AuthService.currentUser;
     const db=createDefaultDB();
-    AuthService.currentUser=db.users[0];
+    AuthService.currentUser=QAEngine._ensureTestAdmin(db);
     try {
       const today=Utils.today();
       const item={id:"QA-TIME-ITEM",name:"Feed chronology",qty:100,unitCost:10,openingQty:100,openingUnitCost:10,warehouseId:db.warehouses[0].id,unit:"كيلو"};
@@ -10212,7 +10212,7 @@ QAEngine.runAll = async function() {
     const db=blankFinanceDB();
     db.users=createDefaultDB().users;
     db.partners=[{id:"QA-PARTNER",name:"شريك اختبار"}];
-    AuthService.currentUser=db.users[0];
+    AuthService.currentUser=QAEngine._ensureTestAdmin(db);
     try {
       db.customers=[{id:"QA-CUSTOMER",name:"عميل اختبار",openingBalance:500}];
       let rejected=false;
@@ -10233,7 +10233,7 @@ QAEngine.runAll = async function() {
     const db=blankFinanceDB();
     db.users=createDefaultDB().users;
     db.treasuries=[{id:"QA-PAY-CASH",name:"خزنة اختبار",openingBalance:0}];
-    AuthService.currentUser=db.users[0];
+    AuthService.currentUser=QAEngine._ensureTestAdmin(db);
     try {
       let rejected=false;
       try { TxService.savePartyPayment({partyType:"customer",partyId:"MISSING",amount:100,paymentMethod:"نقدي (خزنة)",accountId:"QA-PAY-CASH"},db); } catch (_) { rejected=true; }
@@ -10249,7 +10249,7 @@ QAEngine.runAll = async function() {
     const priorUser=AuthService.currentUser;
     const db=createDefaultDB();
     db.items=[{id:"QA-NEG-PUR-ITEM",name:"QA Item",qty:0,unitCost:0,warehouseId:"WH-1",unit:"كيلو"}];
-    AuthService.currentUser=db.users[0];
+    AuthService.currentUser=QAEngine._ensureTestAdmin(db);
     try {
       let rejected=false;
       try { TxService.savePurchase({date:"2026-03-01",items:[{itemId:"QA-NEG-PUR-ITEM",warehouseId:"WH-1",qty:10,unitPrice:20}],paid:-50,paymentMethod:"نقدي (خزنة)",accountId:"TR-1"},db); } catch (_) { rejected=true; }
@@ -10483,7 +10483,7 @@ QAEngine.runAll = async function() {
     db.revenues = [];
     try {
       window.DB = db;
-      AuthService.currentUser = db.users[0] || previousUser;
+      AuthService.currentUser = QAEngine._ensureTestAdmin(db) || previousUser;
       const rejectCent = (label, fn) => {
         let rejected = false;
         try { fn(); } catch (_) { rejected = true; }
