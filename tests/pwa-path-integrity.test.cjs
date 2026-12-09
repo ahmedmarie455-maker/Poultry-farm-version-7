@@ -85,7 +85,7 @@ test("local owner username pattern is valid in modern Unicode regex mode and mat
   const html = fs.readFileSync("index.html", "utf8");
   const match = html.match(/id="local-owner-username"[^>]*pattern="([^"]+)"/);
   assert.ok(match, "local owner username field must define a browser validation pattern");
-  assert.equal(match[1], "[A-Za-z0-9._-]{3,32}");
+  assert.equal(match[1], "[A-Za-z0-9._\\x2d]{3,32}");
   const validator = new RegExp("^(?:" + match[1] + ")$", "v");
   for (const value of ["abc", "admin", "farm-owner", "a_b", "a.b", "-abc"]) {
     assert.equal(validator.test(value), true, "valid username rejected: " + value);
