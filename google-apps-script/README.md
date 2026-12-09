@@ -6,6 +6,8 @@ This folder documents the Apps Script backup bridge already used by the ERP.
 
 **Keep using the current deployed Web App.** You do not need to create a new Apps Script project, edit `Code.gs`, create a new deployment, change its URL, or replace its existing token for this integration work.
 
+**Deployment boundary:** the repository's `Code.gs` now contains additional fail-closed restore checks, but this source update has **not** been deployed to the existing Web App. The current deployed script was left unchanged and has not been independently inspected. The ERP client also validates restore payloads before writing to local storage. Do not assume the server-side checks are live until a separately approved deployment and verification are completed.
+
 In ERP Settings → Cloud Backup, keep the current Web App URL and token as they are. The ERP's Test connection sends the authenticated `ping` action and accepts the existing response contract:
 
 ```json
