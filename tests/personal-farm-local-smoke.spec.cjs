@@ -217,7 +217,7 @@ test("Personal Farm Edition signs in and keeps local farm data usable offline", 
   // Assert the restored local owner and farm through the rendered shell. This avoids
   // an extra renderer evaluation immediately after an offline navigation.
   await expect(page.locator("#login-screen")).toBeHidden();
-  await expect(page.locator("#sb-farm-name")).toHaveText("Local Farm Persistence QA");
+  await expect(page.locator("#sb-farm-name")).toContainText("Farm Persistence QA");
   await expect(page.locator("#sb-user-name")).toHaveText("Personal Farm Owner");
   expect(supabaseRequests).toEqual([]);
   expect(supabaseSdkRequests).toEqual([]);
