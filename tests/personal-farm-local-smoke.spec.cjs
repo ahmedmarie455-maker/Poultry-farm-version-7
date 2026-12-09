@@ -221,6 +221,38 @@ test("Personal Farm Edition signs in and keeps local farm data usable offline", 
   });
   await expect(page.locator("#f-cyc-planned")).toBeVisible();
   await expect(page.locator("#f-cyc-count")).toBeVisible();
+  const localSaveFailure = await page.evaluate(() => {
+    const committed = localStorage.getItem(STORAGE_KEY);
+    const originalSetItem = Storage.prototype.setItem;
+    let intercepted = false;
+    try {
+      Storage.prototype.setItem = function(key, value) {
+        if (key === STORAGE_KEY) {
+          intercepted = true;
+          throw new DOMException("Simulated storage quota exhaustion", "QuotaExceededError");
+        }
+        return originalSetItem.call(this, key, value);
+      };
+      DB.settings.farmName = "UNSAVED FAILURE TEST";
+      const saved = StorageEngine.save(DB, { skipCloud: true });
+      return {
+        saved,
+        intercepted,
+        rolledBackInMemory: DB.settings.farmName === "Local Farm Persistence QA",
+        persistedValueUnchanged: localStorage.getItem(STORAGE_KEY) === committed,
+        errorRecorded: Boolean(StorageEngine.lastSaveError)
+      };
+    } finally {
+      Storage.prototype.setItem = originalSetItem;
+    }
+  });
+  expect(localSaveFailure).toEqual({
+    saved: false,
+    intercepted: true,
+    rolledBackInMemory: true,
+    persistedValueUnchanged: true,
+    errorRecorded: true
+  });
   const cycleForm = await page.evaluate(() => ({
     plannedLabel: document.querySelector('label[for="f-cyc-planned"]')?.textContent || document.getElementById("modal-body")?.textContent.includes("العدد المخطط (للتخطيط فقط)"),
     actualLabel: document.getElementById("modal-body")?.textContent.includes("العدد الفعلي عند التسكين"),
@@ -261,4 +293,24 @@ test("Personal Farm Edition signs in and keeps local farm data usable offline", 
   expect(supabaseRequests).toEqual([]);
   expect(supabaseSdkRequests).toEqual([]);
   expect(pageErrors).toEqual([]);
+
+  // A corrupt local database must never be silently replaced by an empty default DB.
+  const corruptRaw = "{deliberately-corrupt-local-db";
+  await page.evaluate(raw => localStorage.setItem(STORAGE_KEY, raw), corruptRaw);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(page.locator("#login-screen")).toBeVisible({ timeout: 15000 });
+  await expect(page.locator("#app-shell")).toBeHidden();
+  expect(await page.evaluate(raw => ({
+    recoveryMode: Boolean(StorageEngine.loadError),
+    originalBytesPreserved: localStorage.getItem(STORAGE_KEY) === raw,
+    protectedCopyPreserved: localStorage.getItem("mar3y_erp_v7_corrupt_backup") === raw,
+    sessionNotTrusted: localStorage.getItem(SESSION_KEY) === null,
+    noDefaultOwnerCreated: (DB.users || []).length === 0
+  }), corruptRaw)).toEqual({
+    recoveryMode: true,
+    originalBytesPreserved: true,
+    protectedCopyPreserved: true,
+    sessionNotTrusted: true,
+    noDefaultOwnerCreated: true
+  });
 });
