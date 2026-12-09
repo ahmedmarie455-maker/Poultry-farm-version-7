@@ -1,6 +1,6 @@
 /* Mar3y ERP PWA service worker. Cache v31 refreshes the signed Arabic calligraphy icon at every installed size. */
-const CACHE_VERSION = 'mar3y-erp-v31';
-const APP_SHELL = ['./', './index.html', './manifest.webmanifest', './js/supabase-data-layer.js', './js/supabase-transaction-layer.js', './js/cloud-migration-planner.js', './js/partner-allocation-engine.js', './icons/mar3y-logo.svg', './icons/apple-touch-icon.png'];
+const CACHE_VERSION = 'mar3y-erp-v32';
+const APP_SHELL = ['./', './index.html', './manifest.webmanifest', './js/supabase-data-layer.js', './js/supabase-transaction-layer.js', './js/cloud-migration-planner.js', './js/partner-allocation-engine.js', './icons/mar3y-logo.svg', './icons/apple-touch-icon.png', './icons/favicon-32.png', './icons/icon-192.png', './icons/icon-512.png'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_VERSION).then(cache => cache.addAll(APP_SHELL)).then(() => self.skipWaiting()));
 });
