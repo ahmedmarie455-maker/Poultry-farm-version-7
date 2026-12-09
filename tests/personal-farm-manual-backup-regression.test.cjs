@@ -45,7 +45,7 @@ test("Personal Farm validates Drive restore settings and numeric revision before
     "restore must revalidate the backup before snapshot or local mutation");
 
   const pullStart = html.indexOf("async pull(silent = false)");
-  const pullEnd = html.indexOf("\\n  }", pullStart);
+  const pullEnd = html.indexOf("\n  }", pullStart);
   assert.ok(pullStart >= 0 && pullEnd > pullStart, "manual restore flow must exist");
   assert.ok(html.slice(pullStart, pullEnd).includes("this.validateRemoteBackup(result.backup);"),
     "manual Drive restore must validate the returned backup");
