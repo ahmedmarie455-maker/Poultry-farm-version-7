@@ -2091,9 +2091,21 @@ const CloudSync = {
       }
     }
   },
+  validateRemoteBackup(remote) {
+    if (!remote || typeof remote !== "object" || Array.isArray(remote) ||
+        !remote.settings || typeof remote.settings !== "object" ||
+        Array.isArray(remote.settings)) {
+      throw new Error("ملف النسخة السحابية غير صالح أو فارغ");
+    }
+    const revision = remote._lastSavedAt;
+    if (typeof revision !== "number" || !Number.isSafeInteger(revision) || revision <= 0) {
+      throw new Error("تاريخ النسخة السحابية غير صالح؛ تم إيقاف الاستعادة لحماية البيانات المحلية");
+    }
+    return revision;
+  },
   async applyRemote(remote, silent) {
     const localRevision = Number(DB._lastSavedAt || 0);
-    const remoteRevision = Number(remote._lastSavedAt || 0);
+    const remoteRevision = this.validateRemoteBackup(remote);
     const businessCollections = ["cycles","partners","partnerTx","partnerLoans","purchases","sales","expenses","revenues","treasuryTx","bankTx","stockTx","items","suppliers","customers","employees","partyPayments","fixedAssets","stockTransfers","inventoryBatches"];
     const localHasData = businessCollections.some(key => Array.isArray(DB[key]) && DB[key].length > 0);
     if (localHasData && localRevision > remoteRevision) {
@@ -2107,6 +2119,9 @@ const CloudSync = {
     return this.applyRemoteConfirmed(remote, silent);
   },
   applyRemoteConfirmed(remote, silent) {
+    // Revalidate immediately before taking a snapshot or mutating local storage.
+    // This also protects delayed confirmation callbacks from malformed backup objects.
+    this.validateRemoteBackup(remote);
     const localSettings = Object.assign({}, DB.settings);
     const localUsers = Utils.clone(DB.users || []);
     if (!StorageEngine.saveSnapshot("قبل استرجاع Google Drive")) {
@@ -2153,7 +2168,7 @@ const CloudSync = {
     this.setStatus("offline", "جاري استرجاع النسخة...");
     try {
       const result = await this.request("restore");
-      if (!result.backup || !result.backup.settings) throw new Error("ملف النسخة السحابية غير صالح أو فارغ");
+      this.validateRemoteBackup(result.backup);
       return this.applyRemote(result.backup, silent);
     } catch (err) {
       console.error("Cloud restore error:", err);
