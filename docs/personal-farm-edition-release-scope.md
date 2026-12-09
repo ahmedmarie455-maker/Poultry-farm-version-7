@@ -74,9 +74,11 @@ Automated checks do not replace the final live Google Drive upload/restore rehea
 
 ## 6. Minimum remaining release gates
 
+Use `docs/personal-farm-live-acceptance-runbook.md` as the operator procedure. Its live steps are intentionally non-destructive; the latest Drive backup must not be overwritten or corrupted as a test fixture.
+
 1. Review the full local finance workflow with known expected values: partner capital, configurable management fee and profit split; general/pre-cycle expenses and equipment; purchases/payments; inventory MWAC; cycle costs, mortality, sales, close and reports.
 2. Confirm all daily farm workflows use the local transaction/storage path; no cloud-only form may be required for normal farm operation.
-3. Test the existing Apps Script connection, manual Google Drive upload, restore on a clean second device, backup revision/stale conflict, corrupt backup rejection, and preservation of local credentials/configuration. Do not redeploy Apps Script unless a verified defect requires it.
+3. Follow `docs/personal-farm-live-acceptance-runbook.md` for a normal live connection test, manual Google Drive upload, clean second-device restore, credential/configuration preservation, and offline reopen. Before uploading, inspect the Drive folder: the current script keeps 30 matching backup files and trashes older ones. Do not corrupt or overwrite the current latest Drive file to test rejection; stale-revision and corrupt-backup scenarios are covered by mock-Drive CI tests and may be exercised live only in a separate isolated project/folder with explicit approval. Do not redeploy the existing Apps Script as part of this release rehearsal.
 4. Test recovery from failed local save, browser storage exhaustion/corruption, and failed/partial backup.
 5. Run a short real Android PWA test: install/open, record and reload data, go offline, reconnect, upload backup, and restore on another device.
 6. Fix release-blocking defects only. No new features or redesign.
