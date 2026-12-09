@@ -13,7 +13,8 @@ const mirrors = [
   ["icons/favicon-32.png", "staging/icons/favicon-32.png"],
   ["icons/icon-192.png", "staging/icons/icon-192.png"],
   ["icons/icon-512.png", "staging/icons/icon-512.png"],
-  ["icons/mar3y-logo.svg", "staging/icons/mar3y-logo.svg"]
+  ["icons/mar3y-logo.svg", "staging/icons/mar3y-logo.svg"],
+  ["icons/mar3y-pwa.svg", "staging/icons/mar3y-pwa.svg"]
 ];
 
 function pngDimensions(path) {
@@ -47,9 +48,11 @@ test("PWA launcher and browser icons use the approved Ahmed Marei signature artw
   const manifest = JSON.parse(fs.readFileSync("manifest.webmanifest", "utf8"));
   assert.deepEqual(manifest.icons, [
     { src: "./icons/apple-touch-icon.png", sizes: "180x180", type: "image/png", purpose: "any" },
-    { src: "./icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
-    { src: "./icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" }
+    { src: "./icons/mar3y-pwa.svg", sizes: "any", type: "image/svg+xml", purpose: "any" }
   ]);
+  const launcherSvg = fs.readFileSync("icons/mar3y-pwa.svg", "utf8");
+  assert.match(launcherSvg, /data:image\\/png;base64,/);
+  assert.match(launcherSvg, /viewBox="0 0 180 180"/);
   const svg = fs.readFileSync("icons/mar3y-logo.svg", "utf8");
   assert.match(svg, /href="\.\/apple-touch-icon\.png"/);
   const apple = fs.readFileSync("icons/apple-touch-icon.png");
@@ -60,11 +63,12 @@ test("PWA launcher and browser icons use the approved Ahmed Marei signature artw
   assert.ok(html.includes('./icons/apple-touch-icon.png'));
   assert.ok(html.includes('<img src="./icons/apple-touch-icon.png" alt="Mar3y Poultry Farm logo"'));
   const worker = fs.readFileSync("sw.js", "utf8");
-  assert.match(worker, /CACHE_VERSION\s*=\s*['"]mar3y-erp-v32['"]/);
+  assert.match(worker, /CACHE_VERSION\s*=\s*['"]mar3y-erp-v33['"]/);
   assert.ok(worker.includes("./icons/mar3y-logo.svg"));
   assert.ok(worker.includes("./icons/apple-touch-icon.png"));
-  assert.ok(worker.includes("./icons/icon-192.png"));
-  assert.ok(worker.includes("./icons/icon-512.png"));
+  assert.ok(worker.includes("./icons/mar3y-pwa.svg"));
+  assert.ok(!worker.includes("./icons/icon-192.png"));
+  assert.ok(!worker.includes("./icons/icon-512.png"));
   assert.ok(worker.includes("./icons/favicon-32.png"));
 });
 
