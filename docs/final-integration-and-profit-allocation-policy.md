@@ -42,6 +42,19 @@ At cycle close, calculate each partner's capital percentage from their positive,
 
 No fixed partner profit-share percentages are used.
 
+### Manager's separate funding participation
+
+The person receiving the management share is also a named capital-contributing partner for funding purposes. This funding obligation is separate from, and does not replace or reduce, the management share:
+
+- The manager funds 25% of approved company setup, foundation, construction and other initial CAPEX costs.
+- The manager funds 25% of approved operating costs attributable to each production cycle.
+- The manager's actual payments are recorded against the manager's partner capital account. Other partners fund the remaining 75% according to their agreed funding arrangement; do not infer an equal split among them.
+- For a company expense paid directly by the manager, record the expense once with the manager as the direct-paying partner and the correct capital class (CAPEX for qualifying construction/equipment assets; OPEX for operating costs). The linked direct-payment transaction increases the manager's capital basis once.
+- If the manager first contributes cash to the company and the company later pays the supplier, record the capital contribution and supplier payment as separate linked cash movements. Do not also record a direct partner-paid expense for the same amount.
+- For shared invoices, split the funding into separately attributable partner-paid portions or record the actual capital contributions and company payment so that total funding equals the invoice exactly. Never create an automatic notional contribution without an actual payment or approved payable.
+- Construction and qualifying setup assets remain CAPEX/fixed-asset records and are not charged to a cycle's operating profit. Operating costs are assigned to the relevant cycle and included in its profit calculation.
+- The manager continues to receive the separately calculated 25% management allocation from positive cycle net profit. The residual profit is then allocated by the partners' actual unrepaid capital balances, including the manager's recorded contributions.
+
 ### Management share
 
 - Default management share: 25% of positive net profit for the cycle.
