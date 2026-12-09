@@ -176,18 +176,24 @@ test("Personal Farm Edition signs in and keeps local farm data usable offline", 
   await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
 
   await context.setOffline(true);
-  await page.reload({ waitUntil: "commit" });
-  await expect(page.locator("#app-shell")).toBeVisible({ timeout: 15000 });
-  expect(await page.evaluate(() => ({
+  // Exercise an actual offline navigation without relying on server fallback.
+  // The service worker must serve the cached app shell and local storage must
+  // restore both the database and the local owner session.
+  const offlineNavigation = page.reload({ waitUntil: "domcontentloaded" });
+  await offlineNavigation;
+  await expect(page.locator("#app-shell")).toBeVisible({ timeout: 20000 });
+  await expect.poll(() => page.evaluate(() => ({
     backend: MAR3Y_BACKEND,
     farmName: DB.settings.farmName,
     user: AuthService.currentUser?.username,
-    hasSession: Boolean(localStorage.getItem(SESSION_KEY))
+    hasSession: Boolean(localStorage.getItem(SESSION_KEY)),
+    databaseUserExists: (DB.users || []).some(user => user.id === localStorage.getItem(SESSION_KEY))
   }))).toEqual({
     backend: "local",
     farmName: "Local Farm Persistence QA",
     user: "admin",
-    hasSession: true
+    hasSession: true,
+    databaseUserExists: true
   });
   expect(supabaseRequests).toEqual([]);
   expect(supabaseSdkRequests).toEqual([]);
