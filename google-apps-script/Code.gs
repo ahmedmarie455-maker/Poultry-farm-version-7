@@ -45,7 +45,9 @@ function doPost(e) {
     }
     if (req.action === "restore") return restoreLatest_();
     if (req.action !== "backup") return json_({ ok: false, error: "Unknown action" });
-    if (!req.backup || typeof req.backup !== "object" || !req.backup.settings) {
+    if (!req.backup || typeof req.backup !== "object" ||
+        !req.backup.settings || typeof req.backup.settings !== "object" ||
+        Array.isArray(req.backup.settings)) {
       return json_({ ok: false, error: "Invalid backup payload" });
     }
 
@@ -112,15 +114,23 @@ function restoreLatest_() {
   try {
     const file = DriveApp.getFileById(fileId);
     const backup = JSON.parse(file.getBlob().getDataAsString("UTF-8"));
-    if (!backup || typeof backup !== "object" || !backup.settings) {
+    if (!backup || typeof backup !== "object" || Array.isArray(backup) ||
+        !backup.settings || typeof backup.settings !== "object" ||
+        Array.isArray(backup.settings)) {
       return json_({ ok: false, error: "Stored backup is invalid" });
+    }
+    const rawRevision = backup._lastSavedAt;
+    if (typeof rawRevision !== "number" ||
+        !Number.isSafeInteger(rawRevision) ||
+        rawRevision <= 0) {
+      return json_({ ok: false, error: "Stored backup revision is invalid" });
     }
     return json_({
       ok: true,
       backup: backup,
       fileName: file.getName(),
       savedAt: file.getLastUpdated().toISOString(),
-      revision: Number(backup._lastSavedAt || 0)
+      revision: rawRevision
     });
   } catch (err) {
     return json_({ ok: false, error: "Cannot read latest backup: " + String(err && err.message || err) });
