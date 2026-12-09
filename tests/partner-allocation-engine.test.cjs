@@ -55,16 +55,22 @@ assert.throws(() => calculateByCapital({
   partners: [{ partnerId: "A", closingCapitalBalance: -1 }]
 }), /cannot be negative/, "must reject negative capital");
 
+assert.throws(() => calculateByCapital({
+  netProfit: 1000,
+  managementRatePct: 100,
+  partners: [{ partnerId: "A", closingCapitalBalance: 0 }]
+}), /positive closing partner capital/, "100% management must not bypass the positive-capital requirement");
+
 {
   const result = calculateByCapital({
     netProfit: 1000,
     managementRatePct: 100,
-    partners: [{ partnerId: "A", closingCapitalBalance: 0 }]
+    partners: [{ partnerId: "A", closingCapitalBalance: 500 }]
   });
   equal(result.managementAllocation, 1000, "100% management allocation");
   equal(result.residualProfit, 0, "no residual partner pool");
-  equal(result.capitalPercentages[0].capitalPct, 0, "zero capital percentage with no partner capital");
-  equal(result.capitalPercentages[0].allocation, 0, "no partner allocation when residual is zero");
+  equal(result.capitalPercentages[0].capitalPct, 100, "funded partner capital percentage");
+  equal(result.capitalPercentages[0].allocation, 0, "no partner allocation when management rate is 100%");
 }
 
 
