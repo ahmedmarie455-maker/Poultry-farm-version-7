@@ -51,7 +51,7 @@ test("PWA launcher and browser icons use the approved Ahmed Marei signature artw
     { src: "./icons/mar3y-pwa.svg", sizes: "any", type: "image/svg+xml", purpose: "any" }
   ]);
   const launcherSvg = fs.readFileSync("icons/mar3y-pwa.svg", "utf8");
-  assert.match(launcherSvg, /data:image\\/png;base64,/);
+  assert.ok(launcherSvg.includes("data:image/png;base64,"));
   assert.match(launcherSvg, /viewBox="0 0 180 180"/);
   const svg = fs.readFileSync("icons/mar3y-logo.svg", "utf8");
   assert.match(svg, /href="\.\/apple-touch-icon\.png"/);
