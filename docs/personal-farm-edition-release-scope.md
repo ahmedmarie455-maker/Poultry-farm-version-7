@@ -53,24 +53,28 @@ The desired simpler architecture is implemented in the integration candidate:
 
 ## 5. Validation completed on the current integration candidate — 9 December 2026
 
-**Validated code/test commit:** `776c8d73c8aa76106376b709607bcbbd144fd37f`
+**Current PR head:** `027631476df57e57bc08534133ab01e8ade1794e`  
+**Latest application/test source commit:** `d834330dc34c80f6f6370e4386b6343b8909e927`
 
-Both CI workflows passed on this exact head:
-- Push CI #1081: https://github.com/ahmedmarie455-maker/Poultry-farm-version-7/actions/runs/48267396655
-- PR CI #1082: https://github.com/ahmedmarie455-maker/Poultry-farm-version-7/actions/runs/48267404446
-- Each workflow passed all static validation, migration-history checks, Node regression suites, and 5/5 Chromium browser tests.
+Both CI workflows passed on the current PR head:
+- Push CI #1101: https://github.com/ahmedmarie455-maker/Poultry-farm-version-7/actions/runs/48296742311
+- PR CI #1102: https://github.com/ahmedmarie455-maker/Poultry-farm-version-7/actions/runs/48296755197
+- Each passed **103/103 Node/Supabase/migration/Apps Script tests** and **6/6 Chromium browser tests**, with no test failures.
 
-The browser regression coverage includes:
+Coverage includes:
 - First-use local owner setup, PBKDF2 password hashing, local sign-in/sign-out, and no default owner credentials.
-- Local database persistence after reload and PWA reopening while offline; the rendered farm and owner remain available without Supabase SDK/network dependency.
-- 53 finance/farm QA regression scenarios executed against the Personal Farm local backend, including partner capital allocation, management fee/profit allocation, MWAC inventory, purchase/sales and cash/bank effects, cycle-close protections, and reports.
-- Simulated localStorage quota failure with rollback to the last committed in-memory/database state.
-- Corrupt local database protection: original bytes and a protected copy are retained, a stale session is not trusted, and no empty default database or owner silently replaces it.
+- Local PWA persistence and offline reopen with the local farm and owner still rendered; no Supabase SDK/network dependency in Personal Farm mode.
+- 53 finance/farm QA regression scenarios against the actual local backend, including capital-based partner distribution, management fee, MWAC, purchase/sales effects, cycle-close protections, and reports.
+- Simulated localStorage quota failure with rollback to the last committed database.
+- Corrupt local database recovery without creating a default owner or discarding the protected original bytes.
+- Google Drive restore guards: missing, string, null, zero, negative and unsafe revisions, invalid settings, malformed JSON, and latest-file corruption are rejected before a local snapshot or LocalStorage replacement. Mock-Drive tests also prove the handler does not silently fall back to an older file.
 - Separate Staging browser smoke tests remain passing.
 
-PWA integrity tests also confirm that the root manifest and browser/Apple icon references use the approved Ahmed Marei signature artwork, and root/Staging service-worker caches remain separate.
+PWA integrity tests confirm the root manifest and browser/Apple icon references use the approved Ahmed Marei signature artwork, and root/Staging service-worker cache namespaces remain separate.
 
-Automated checks do not replace the final live Google Drive upload/restore rehearsal, real Android PWA test, or owner-led financial walkthrough listed below.
+**Deployment boundary:** the new server-side restore checks are in the tracked `google-apps-script/Code.gs` source and tested through a mock Drive harness. They have **not** been deployed to the existing Apps Script Web App, and the live deployment has not been independently inspected. The ERP-side validator is in the release candidate, but no GitHub Pages/app deployment or Apps Script redeployment was performed.
+
+Automated checks do not replace the live Google Drive upload/restore rehearsal, real Android PWA test, or owner-led financial walkthrough below.
 
 ## 6. Minimum remaining release gates
 
