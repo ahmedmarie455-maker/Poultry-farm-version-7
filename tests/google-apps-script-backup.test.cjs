@@ -130,6 +130,11 @@ test("Apps Script rejects malformed requests and unknown actions", () => {
   assert.equal(h.post(null).error, "Empty request");
   assert.equal(h.post({ action: "unknown", token: "test-secret-32-characters-minimum" }).error, "Unknown action");
   assert.equal(h.post({ action: "backup", token: "test-secret-32-characters-minimum", backup: {} }).error, "Invalid backup payload");
+  assert.equal(h.post({
+    action: "backup",
+    token: "test-secret-32-characters-minimum",
+    backup: { settings: "not-an-object", _lastSavedAt: 1 }
+  }).error, "Invalid backup payload");
 });
 
 test("backup stores a JSON snapshot and restore returns the latest payload", () => {
@@ -198,6 +203,61 @@ test("the deployed source does not contain a hard-coded backup secret", () => {
   assert.doesNotMatch(source, /CHANGE_ME_WITH_A_LONG_RANDOM_SECRET|const MAR3Y_BACKUP_TOKEN\s*=/);
 });
 
+
+test("restore refuses corrupt or malformed latest Drive content without falling back to an older backup", () => {
+  const token = "test-secret-32-characters-minimum";
+  const cases = [
+    ["malformed JSON", "{not-json", /Cannot read latest backup:/],
+    ["missing settings", JSON.stringify({ _lastSavedAt: 2000 }), "Stored backup is invalid"],
+    ["non-object settings", JSON.stringify({ settings: "bad", _lastSavedAt: 2000 }), "Stored backup is invalid"],
+    ["array settings", JSON.stringify({ settings: [], _lastSavedAt: 2000 }), "Stored backup is invalid"]
+  ];
+
+  for (const [label, rawContent, expectedError] of cases) {
+    const h = createHarness();
+    h.setToken(token);
+    assert.equal(h.post({ action: "backup", token, backup: { settings: { farmName: "Older valid backup" }, _lastSavedAt: 1000 } }).ok, true);
+    assert.equal(h.post({ action: "backup", token, backup: { settings: { farmName: "Latest backup" }, _lastSavedAt: 2000 } }).ok, true);
+    const latestId = h.properties.get("MAR3Y_BACKUP_LATEST_FILE_ID");
+    h.files.get(latestId).content = rawContent;
+
+    const restored = h.post({ action: "restore", token });
+    assert.equal(restored.ok, false, label + " must be rejected");
+    if (expectedError instanceof RegExp) assert.match(restored.error, expectedError, label);
+    else assert.equal(restored.error, expectedError, label);
+    assert.equal(h.properties.get("MAR3Y_BACKUP_LATEST_FILE_ID"), latestId, label + " must not repoint to an older file");
+    assert.equal(h.activeFileCount(), 2, label + " must not delete or replace either backup");
+  }
+});
+
+test("restore refuses missing, string, non-positive and unsafe latest backup revisions", () => {
+  const token = "test-secret-32-characters-minimum";
+  const invalidRevisions = [
+    ["missing", undefined, true],
+    ["null", null, false],
+    ["zero", 0, false],
+    ["negative", -1, false],
+    ["numeric string", "2000", false],
+    ["unsafe integer", Number.MAX_SAFE_INTEGER + 1, false]
+  ];
+
+  for (const [label, revision, omitRevision] of invalidRevisions) {
+    const h = createHarness();
+    h.setToken(token);
+    assert.equal(h.post({ action: "backup", token, backup: { settings: { farmName: "Older valid backup" }, _lastSavedAt: 1000 } }).ok, true);
+    assert.equal(h.post({ action: "backup", token, backup: { settings: { farmName: "Latest backup" }, _lastSavedAt: 2000 } }).ok, true);
+    const latestId = h.properties.get("MAR3Y_BACKUP_LATEST_FILE_ID");
+    const corruptBackup = { settings: { farmName: "Corrupt latest backup" } };
+    if (!omitRevision) corruptBackup._lastSavedAt = revision;
+    h.files.get(latestId).content = JSON.stringify(corruptBackup);
+
+    const restored = h.post({ action: "restore", token });
+    assert.equal(restored.ok, false, label + " revision must be rejected");
+    assert.equal(restored.error, "Stored backup revision is invalid", label);
+    assert.equal(h.properties.get("MAR3Y_BACKUP_LATEST_FILE_ID"), latestId, label + " must not repoint to an older file");
+    assert.equal(h.activeFileCount(), 2, label + " must not delete or replace either backup");
+  }
+});
 
 test("backup revision guard rejects missing and malformed revisions before any Drive or backup-property mutation", () => {
   const h = createHarness();
