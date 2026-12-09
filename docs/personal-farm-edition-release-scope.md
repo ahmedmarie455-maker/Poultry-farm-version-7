@@ -53,10 +53,10 @@ The desired simpler architecture is implemented in the integration candidate:
 
 ## 5. Validation completed on the current integration candidate — 9 December 2026
 
-**Current PR head:** `027631476df57e57bc08534133ab01e8ade1794e`  
-**Latest application/test source commit:** `d834330dc34c80f6f6370e4386b6343b8909e927`
+**Latest application/test source commit:** `d834330dc34c80f6f6370e4386b6343b8909e927`  
+**Validation candidate used by the latest CI pair:** `027631476df57e57bc08534133ab01e8ade1794e` (documentation-only changes after the application/test source commit).  
 
-Both CI workflows passed on the current PR head:
+Both CI workflows passed on that validation candidate:
 - Push CI #1101: https://github.com/ahmedmarie455-maker/Poultry-farm-version-7/actions/runs/48296742311
 - PR CI #1102: https://github.com/ahmedmarie455-maker/Poultry-farm-version-7/actions/runs/48296755197
 - Each passed **103/103 Node/Supabase/migration/Apps Script tests** and **6/6 Chromium browser tests**, with no test failures.
