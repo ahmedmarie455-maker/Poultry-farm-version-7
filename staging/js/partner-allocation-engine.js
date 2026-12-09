@@ -39,7 +39,7 @@
     }
     const managementAllocation = money(netProfit * rate / 100);
     const residualProfit = money(netProfit - managementAllocation);
-    if (residualProfit > 0 && totalCapital <= 0) throw new Error("Cannot distribute partner profit without positive closing partner capital.");
+    if (totalCapital <= 0) throw new Error("Cannot distribute positive partner profit without positive closing partner capital.");
     let allocated = 0;
     const lastFundedIndex = rows.reduce((last,row,index) => row.closingCapitalBalance > 0 ? index : last, -1);
     const capitalPercentages = rows.map((row,index) => {
